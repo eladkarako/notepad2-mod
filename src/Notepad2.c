@@ -880,7 +880,7 @@ HWND InitInstance(HINSTANCE hInstance,LPSTR pszCmdLine,int nCmdShow)
 
     // Open from Directory
     if (PathIsDirectory(lpFileArg)) {
-      WCHAR tchFile[MAX_PATH];
+      WCHAR tchFile[MAX_PATH_LONG];
       if (OpenFileDlg(hwndMain,tchFile,COUNTOF(tchFile),lpFileArg))
         bOpened = FileLoad(FALSE,FALSE,FALSE,FALSE,tchFile);
     }
@@ -1179,7 +1179,7 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 
     case WM_DROPFILES:
       {
-        WCHAR szBuf[MAX_PATH+40];
+        WCHAR szBuf[MAX_PATH_LONG];
         HDROP hDrop = (HDROP)wParam;
 
         // Reset Change Notify
@@ -1193,7 +1193,7 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
         DragQueryFile(hDrop,0,szBuf,COUNTOF(szBuf));
 
         if (PathIsDirectory(szBuf)) {
-          WCHAR tchFile[MAX_PATH];
+          WCHAR tchFile[MAX_PATH_LONG];
           if (OpenFileDlg(hwndMain,tchFile,COUNTOF(tchFile),szBuf))
             FileLoad(FALSE,FALSE,FALSE,FALSE,tchFile);
         }
@@ -1234,7 +1234,7 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
             iSrcEncoding = params->iSrcEncoding;
 
             if (PathIsDirectory(&params->wchData)) {
-              WCHAR tchFile[MAX_PATH];
+              WCHAR tchFile[MAX_PATH_LONG];
               if (OpenFileDlg(hwndMain,tchFile,COUNTOF(tchFile),&params->wchData))
                 bOpened = FileLoad(FALSE,FALSE,FALSE,FALSE,tchFile);
             }
@@ -1753,7 +1753,7 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
   BITMAP bmp;
   HBITMAP hbmp, hbmpCopy = NULL;
   HIMAGELIST himl;
-  WCHAR szTmp[MAX_PATH];
+  WCHAR szTmp[MAX_PATH_LONG];
   BOOL bExternalBitmap = FALSE;
 
   DWORD dwToolbarStyle = WS_TOOLBAR;
@@ -2419,15 +2419,15 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
     case IDM_FILE_BROWSE:
       {
         SHELLEXECUTEINFO sei;
-        WCHAR tchParam[MAX_PATH+4] = L"";
-        WCHAR tchExeFile[MAX_PATH+4];
-        WCHAR tchTemp[MAX_PATH+4];
+        WCHAR tchParam[MAX_PATH_LONG+4] = L"";
+        WCHAR tchExeFile[MAX_PATH_LONG+4];
+        WCHAR tchTemp[MAX_PATH_LONG+4];
 
         if (!IniGetString(L"Settings2",L"filebrowser.exe",L"",tchTemp,COUNTOF(tchTemp))) {
           if (!SearchPath(NULL,L"metapath.exe",NULL,COUNTOF(tchExeFile),tchExeFile,NULL)) {
-            GetModuleFileName(NULL,tchExeFile,COUNTOF(tchExeFile));
-            PathRemoveFileSpec(tchExeFile);
-            PathAppend(tchExeFile,L"metapath.exe");
+            PathGetModuleFileName(NULL,tchExeFile,COUNTOF(tchExeFile));
+            PathRemoveFileSpecLong(tchExeFile,COUNTOF(tchExeFile));
+            PathAppendLong(tchExeFile,COUNTOF(tchExeFile),L"metapath.exe");
           }
         }
 
@@ -2435,10 +2435,10 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
           ExtractFirstArgument(tchTemp,tchExeFile,tchParam);
           if (PathIsRelative(tchExeFile)) {
             if (!SearchPath(NULL,tchExeFile,NULL,COUNTOF(tchTemp),tchTemp,NULL)) {
-              GetModuleFileName(NULL,tchTemp,COUNTOF(tchTemp));
-              PathRemoveFileSpec(tchTemp);
-              PathAppend(tchTemp,tchExeFile);
-              lstrcpy(tchExeFile,tchTemp);
+              PathGetModuleFileName(NULL,tchTemp,COUNTOF(tchTemp));
+              PathRemoveFileSpecLong(tchTemp,COUNTOF(tchTemp));
+              PathAppendLong(tchTemp,COUNTOF(tchTemp),tchExeFile);
+              lstrcpyn(tchExeFile,tchTemp,COUNTOF(tchExeFile));
             }
           }
         }
@@ -2475,9 +2475,9 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
     case IDM_FILE_NEWWINDOW2:
       {
         SHELLEXECUTEINFO sei;
-        WCHAR szModuleName[MAX_PATH];
-        WCHAR szFileName[MAX_PATH];
-        WCHAR szParameters[2*MAX_PATH+64];
+        WCHAR szModuleName[MAX_PATH_LONG];
+        WCHAR szFileName[MAX_PATH_LONG];
+        WCHAR szParameters[2*MAX_PATH_LONG+64];
 
         MONITORINFO mi;
         HMONITOR hMonitor;
@@ -2488,24 +2488,24 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
         if (bSaveBeforeRunningTools && !FileSave(FALSE,TRUE,FALSE,FALSE))
           break;
 
-        GetModuleFileName(NULL,szModuleName,COUNTOF(szModuleName));
+        PathGetModuleFileName(NULL,szModuleName,COUNTOF(szModuleName));
 
         wsprintf(tch,L"\"-appid=%s\"",g_wchAppUserModelID);
-        lstrcpy(szParameters,tch);
+        lstrcpyn(szParameters,tch,COUNTOF(szParameters));
 
         wsprintf(tch,L" \"-sysmru=%i\"",(flagUseSystemMRU == 2) ? 1 : 0);
-        lstrcat(szParameters,tch);
+        StrCatBuff(szParameters,tch,COUNTOF(szParameters));
 
-        lstrcat(szParameters,L" -f");
+        StrCatBuff(szParameters,L" -f",COUNTOF(szParameters));
         if (lstrlen(szIniFile)) {
-          lstrcat(szParameters,L" \"");
+          StrCatBuff(szParameters,L" \"",COUNTOF(szParameters));
           StrCatBuff(szParameters,szIniFile,COUNTOF(szParameters));
-          lstrcat(szParameters,L"\"");
+          StrCatBuff(szParameters,L"\"",COUNTOF(szParameters));
         }
         else
-          lstrcat(szParameters,L"0");
+          StrCatBuff(szParameters,L"0",COUNTOF(szParameters));
 
-        lstrcat(szParameters,L" -n");
+        StrCatBuff(szParameters,L" -n",COUNTOF(szParameters));
 
         wndpl.length = sizeof(WINDOWPLACEMENT);
         GetWindowPlacement(hwnd,&wndpl);
@@ -2529,12 +2529,12 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
         imax = IsZoomed(hwnd);
 
         wsprintf(tch,L" -pos %i,%i,%i,%i,%i",x,y,cx,cy,imax);
-        lstrcat(szParameters,tch);
+        StrCatBuff(szParameters,tch,COUNTOF(szParameters));
 
         if (LOWORD(wParam) != IDM_FILE_NEWWINDOW2 && lstrlen(szCurFile)) {
           StrCpyN(szFileName,szCurFile,COUNTOF(szFileName));
           PathQuoteSpaces(szFileName);
-          lstrcat(szParameters,L" ");
+          StrCatBuff(szParameters,L" ",COUNTOF(szParameters));
           StrCatBuff(szParameters,szFileName,COUNTOF(szParameters));
         }
 
@@ -2557,7 +2557,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
     case IDM_FILE_LAUNCH:
       {
         SHELLEXECUTEINFO sei;
-        WCHAR wchDirectory[MAX_PATH] = L"";
+        WCHAR wchDirectory[MAX_PATH_LONG] = L"";
 
         if (!lstrlen(szCurFile))
           break;
@@ -2567,7 +2567,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
         if (lstrlen(szCurFile)) {
           StrCpyN(wchDirectory,szCurFile,COUNTOF(wchDirectory));
-          PathRemoveFileSpec(wchDirectory);
+          PathRemoveFileSpecLong(wchDirectory,COUNTOF(wchDirectory));
         }
 
         ZeroMemory(&sei,sizeof(SHELLEXECUTEINFO));
@@ -2588,7 +2588,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
     case IDM_FILE_RUN:
       {
-        WCHAR tchCmdLine[MAX_PATH+4];
+        WCHAR tchCmdLine[MAX_PATH_LONG+4];
 
         if (bSaveBeforeRunningTools && !FileSave(FALSE,TRUE,FALSE,FALSE))
           break;
@@ -2723,7 +2723,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
     case IDM_FILE_RECENT:
       if (MRU_Enum(pFileMRU,0,NULL,0) > 0) {
         if (FileSave(FALSE,TRUE,FALSE,FALSE)) {
-          WCHAR tchFile[MAX_PATH];
+          WCHAR tchFile[MAX_PATH_LONG];
           if (FileMRUDlg(hwnd,tchFile))
             FileLoad(TRUE,FALSE,FALSE,FALSE,tchFile);
           }
@@ -3324,7 +3324,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
         WCHAR tchDateTime[256];
         WCHAR tchTemplate[256];
         SYSTEMTIME st;
-        char  mszBuf[MAX_PATH*3];
+        char  mszBuf[256*3];
         UINT  uCP;
         //int   iSelStart;
 
@@ -3369,7 +3369,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
         SHFILEINFO shfi;
         WCHAR *pszInsert;
         WCHAR tchUntitled[32];
-        char  mszBuf[MAX_PATH*3];
+        char  mszBuf[MAX_PATH_LONG*3];
         UINT  uCP;
         //int   iSelStart;
 
@@ -4601,7 +4601,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
         LPWSTR lpszCommand;
         LPWSTR lpszArgs;
         SHELLEXECUTEINFO sei;
-        WCHAR wchDirectory[MAX_PATH] = L"";
+        WCHAR wchDirectory[MAX_PATH_LONG] = L"";
 
         lpszTemplateName = (LOWORD(wParam) == CMD_WEBACTION1) ? L"WebTemplate1" : L"WebTemplate2";
 
@@ -4633,7 +4633,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
               UINT uCP = (SendMessage(hwndEdit,SCI_GETCODEPAGE,0,0) == SC_CP_UTF8) ? CP_UTF8 : CP_ACP;
               MultiByteToWideChar(uCP,0,mszSelection,-1,wszSelection,COUNTOF(wszSelection));
 
-              lpszCommand = GlobalAlloc(GPTR,sizeof(WCHAR)*(512+COUNTOF(szCmdTemplate)+MAX_PATH+32));
+              lpszCommand = GlobalAlloc(GPTR,sizeof(WCHAR)*(512+COUNTOF(szCmdTemplate)+MAX_PATH_LONG+32));
               wsprintf(lpszCommand,szCmdTemplate,wszSelection);
               ExpandEnvironmentStringsEx(lpszCommand,(DWORD)GlobalSize(lpszCommand)/sizeof(WCHAR));
 
@@ -4642,7 +4642,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
               if (lstrlen(szCurFile)) {
                 StrCpyN(wchDirectory,szCurFile,COUNTOF(wchDirectory));
-                PathRemoveFileSpec(wchDirectory);
+                PathRemoveFileSpecLong(wchDirectory,COUNTOF(wchDirectory));
               }
 
               ZeroMemory(&sei,sizeof(SHELLEXECUTEINFO));
@@ -5820,7 +5820,7 @@ void SaveSettings(BOOL bSaveSettingsNow)
   WCHAR *pIniSection = NULL;
   int   cchIniSection = 0;
 
-  WCHAR wchTmp[MAX_PATH];
+  WCHAR wchTmp[MAX_PATH_LONG];
 
   if (lstrlen(szIniFile) == 0)
     return;
@@ -6308,19 +6308,19 @@ void ParseCommandLine()
       if (lpFileArg)
         GlobalFree(lpFileArg);
 
-      lpFileArg = GlobalAlloc(GPTR,sizeof(WCHAR)*(MAX_PATH+2)); // changed for ActivatePrevInst() needs
-      StrCpyN(lpFileArg,lp3,MAX_PATH);
+      lpFileArg = GlobalAlloc(GPTR,sizeof(WCHAR)*(MAX_PATH_LONG+2)); // changed for ActivatePrevInst() needs
+      StrCpyN(lpFileArg,lp3,MAX_PATH_LONG);
 
       PathFixBackslashes(lpFileArg);
 
       if (!PathIsRelative(lpFileArg) && !PathIsUNC(lpFileArg) &&
             PathGetDriveNumber(lpFileArg) == -1 /*&& PathGetDriveNumber(g_wchWorkingDirectory) != -1*/) {
 
-        WCHAR wchPath[MAX_PATH];
-        lstrcpy(wchPath,g_wchWorkingDirectory);
+        WCHAR wchPath[MAX_PATH_LONG];
+        lstrcpyn(wchPath,g_wchWorkingDirectory,COUNTOF(wchPath));
         PathStripToRoot(wchPath);
-        PathAppend(wchPath,lpFileArg);
-        lstrcpy(lpFileArg,wchPath);
+        PathAppendLong(wchPath,COUNTOF(wchPath),lpFileArg);
+        StrCpyN(lpFileArg,wchPath,MAX_PATH_LONG);
       }
 
       StrTrim(lpFileArg,L" \"");
@@ -7300,7 +7300,7 @@ BOOL CALLBACK EnumWndProc2(HWND hwnd,LPARAM lParam)
       DWORD dwReuseLock = GetDlgItemInt(hwnd,IDC_REUSELOCK,NULL,FALSE);
       if (GetTickCount() - dwReuseLock >= REUSEWINDOWLOCKTIMEOUT) {
 
-        WCHAR tchFileName[MAX_PATH] = L"";
+        WCHAR tchFileName[MAX_PATH_LONG] = L"";
 
         if (IsWindowEnabled(hwnd))
           bContinue = FALSE;
@@ -7326,31 +7326,31 @@ BOOL ActivatePrevInst()
   if (flagSingleFileInstance && lpFileArg) {
 
     // Search working directory from second instance, first!
-    // lpFileArg is at least MAX_PATH+2 bytes
-    WCHAR tchTmp[MAX_PATH];
+    // lpFileArg is at least MAX_PATH_LONG+2 bytes
+    WCHAR tchTmp[MAX_PATH_LONG];
 
     ExpandEnvironmentStringsEx(lpFileArg,(DWORD)GlobalSize(lpFileArg)/sizeof(WCHAR));
 
     if (PathIsRelative(lpFileArg)) {
       StrCpyN(tchTmp,g_wchWorkingDirectory,COUNTOF(tchTmp));
-      PathAppend(tchTmp,lpFileArg);
-      if (PathFileExists(tchTmp))
-        lstrcpy(lpFileArg,tchTmp);
+      PathAppendLong(tchTmp,COUNTOF(tchTmp),lpFileArg);
+      if (PathFileExistsLong(tchTmp))
+        lstrcpyn(lpFileArg,tchTmp,(int)(GlobalSize(lpFileArg)/sizeof(WCHAR)));
       else {
         if (SearchPath(NULL,lpFileArg,NULL,COUNTOF(tchTmp),tchTmp,NULL))
-          lstrcpy(lpFileArg,tchTmp);
+          lstrcpyn(lpFileArg,tchTmp,(int)(GlobalSize(lpFileArg)/sizeof(WCHAR)));
         else {
           StrCpyN(tchTmp,g_wchWorkingDirectory,COUNTOF(tchTmp));
-          PathAppend(tchTmp,lpFileArg);
-          lstrcpy(lpFileArg,tchTmp);
+          PathAppendLong(tchTmp,COUNTOF(tchTmp),lpFileArg);
+          lstrcpyn(lpFileArg,tchTmp,(int)(GlobalSize(lpFileArg)/sizeof(WCHAR)));
         }
       }
     }
 
     else if (SearchPath(NULL,lpFileArg,NULL,COUNTOF(tchTmp),tchTmp,NULL))
-      lstrcpy(lpFileArg,tchTmp);
+      lstrcpyn(lpFileArg,tchTmp,(int)(GlobalSize(lpFileArg)/sizeof(WCHAR)));
 
-    GetLongPathNameEx(lpFileArg,MAX_PATH);
+    GetLongPathNameEx(lpFileArg,(DWORD)(GlobalSize(lpFileArg)/sizeof(WCHAR)));
 
     EnumWindows(EnumWndProc2,(LPARAM)&hwnd);
 
@@ -7447,8 +7447,8 @@ BOOL ActivatePrevInst()
       if (lpFileArg)
       {
         // Search working directory from second instance, first!
-        // lpFileArg is at least MAX_PATH+2 bytes
-        WCHAR tchTmp[MAX_PATH];
+        // lpFileArg is at least MAX_PATH_LONG+2 bytes
+        WCHAR tchTmp[MAX_PATH_LONG];
         LPNP2PARAMS params;
         DWORD cb = sizeof(NP2PARAMS);
         int cchTitleExcerpt;
@@ -7457,17 +7457,17 @@ BOOL ActivatePrevInst()
 
         if (PathIsRelative(lpFileArg)) {
           StrCpyN(tchTmp,g_wchWorkingDirectory,COUNTOF(tchTmp));
-          PathAppend(tchTmp,lpFileArg);
-          if (PathFileExists(tchTmp))
-            lstrcpy(lpFileArg,tchTmp);
+          PathAppendLong(tchTmp,COUNTOF(tchTmp),lpFileArg);
+          if (PathFileExistsLong(tchTmp))
+            lstrcpyn(lpFileArg,tchTmp,(int)(GlobalSize(lpFileArg)/sizeof(WCHAR)));
           else {
             if (SearchPath(NULL,lpFileArg,NULL,COUNTOF(tchTmp),tchTmp,NULL))
-              lstrcpy(lpFileArg,tchTmp);
+              lstrcpyn(lpFileArg,tchTmp,(int)(GlobalSize(lpFileArg)/sizeof(WCHAR)));
           }
         }
 
         else if (SearchPath(NULL,lpFileArg,NULL,COUNTOF(tchTmp),tchTmp,NULL))
-          lstrcpy(lpFileArg,tchTmp);
+          lstrcpyn(lpFileArg,tchTmp,(int)(GlobalSize(lpFileArg)/sizeof(WCHAR)));
 
         cb += (lstrlen(lpFileArg) + 1) * sizeof(WCHAR);
 
