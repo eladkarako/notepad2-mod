@@ -12,10 +12,19 @@ check.cmd                 :: scan src/ and report issues
 check.cmd --strict        :: fail on any issue (use in CI)
 check.cmd --quiet         :: summary only
 lexlink.cmd --check       :: verify Scintilla lexer pruning is up to date
+test.cmd                  :: compile and run the C helper tests
+test.cmd path-helper-files:: run a single test by name
 ```
 
 Run `check.cmd` before committing. New rules go in
 `resources/tools/lib/checks.js`; keep them fast and deterministic.
+
+When behaviour can be verified with a tiny program (path logic, string
+helpers, encoding, number parsing), write a real test instead of a throwaway
+script: add a `*.c` file with `wmain()` to `resources/tools/tests/` and list any
+helper sources it needs on a `// uses:` line. `test.cmd` compiles it with the
+same toolset and flags as the product (`/W4 /WX /MT`) and runs it. Never leave
+ad-hoc `.c`/`.cmd` probes in a temp folder once the check is worth keeping.
 
 ## Build gate
 

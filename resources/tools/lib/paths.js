@@ -11,6 +11,7 @@ const paths = {
   scintilla: path.join(root, 'scintilla'),
   resources: path.join(root, 'resources'),
   tools: path.join(root, 'resources', 'tools'),
+  tests: path.join(root, 'resources', 'tools', 'tests'),
   icons: path.join(root, 'resources', 'icons'),
   manifest: path.join(root, 'resources', 'manifest'),
   config: path.join(root, 'resources', 'config'),

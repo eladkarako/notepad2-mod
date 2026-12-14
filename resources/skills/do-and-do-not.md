@@ -20,6 +20,8 @@ ask before making a sweeping change.
 * Do target Windows x86, x64 and arm64 only.
 * Do make small, themed commits and build after each one. Do not push.
 * Do run `resources/tools/bin/check.cmd` before committing.
+* Do turn a repeatable check into a `resources/tools/tests/*.c` case run by
+  `test.cmd`, not a scratch file in a temp directory.
 * Do move long-running work off the UI thread when it is safe and measurable.
 * Do free every handle, GDI object and allocation on every path.
 * Do read a file before editing it; preserve UTF-16 resources and existing

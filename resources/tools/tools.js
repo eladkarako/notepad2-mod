@@ -9,6 +9,7 @@ const buildLib = require('./lib/build');
 const checksLib = require('./lib/checks');
 const versionLib = require('./lib/version');
 const lexlinkLib = require('./lib/lexlink');
+const testLib = require('./lib/test');
 const vs = require('./lib/vs');
 const paths = require('./lib/paths');
 
@@ -93,6 +94,12 @@ async function main(argv) {
       break;
     }
 
+    case 'test': {
+      const only = rest.find((token) => !token.startsWith('-')) || null;
+      await testLib.test({ only });
+      break;
+    }
+
     case 'info': {
       logger.step('Environment');
       logger.info(`Node.js   : ${process.version} (${process.arch})`);
@@ -130,6 +137,7 @@ function printHelp() {
     '  version                             Generate src/VersionRev.h from git',
     '  check                               Static code-quality scan (use --strict)',
     '  lexlink                             Enable only the lexers Notepad2 uses',
+    '  test [name]                         Compile and run the C tests in tests/',
     '  info                                Show toolchain/environment information',
     '  help                                Show this help',
     '',
@@ -141,6 +149,8 @@ function printHelp() {
     '  node tools.js build x64 release',
     '  node tools.js build --arch=all --config=release --verbose',
     '  node tools.js clean --arch=x86',
+    '  node tools.js test',
+    '  node tools.js test path-helper-files',
     '',
   ];
   console.log(lines.join('\n'));

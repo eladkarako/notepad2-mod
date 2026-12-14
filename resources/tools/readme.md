@@ -24,6 +24,7 @@ bin\build.cmd x64 debug    :: build x64 Debug
 bin\clean.cmd all release  :: clean all Release outputs
 bin\version.cmd            :: regenerate src\VersionRev.h from version.txt
 bin\check.cmd              :: static code-quality scan
+bin\test.cmd               :: compile and run the C helper tests
 bin\info.cmd               :: show toolchain information
 ```
 
@@ -44,6 +45,7 @@ node tools.js check --strict
 | `version` | Generate `src/VersionRev.h` from the date in `version.txt` (`YY.MM.DD`). |
 | `check` | Scan `src/` for ANSI APIs, `MAX_PATH`, trailing whitespace and mixed line endings. `--strict` fails on findings. |
 | `lexlink` | Enable only the Scintilla lexers used by Notepad2. `--check` is a dry run. |
+| `test [name]` | Compile and run the C helper tests in `tests/`. Pass a test name to run just one. |
 | `info` | Print Node.js and Visual Studio details. |
 | `help` | Print usage. |
 
@@ -58,6 +60,7 @@ tools/
   tools.js        entry point / argument parsing / command dispatch
   lib/            reusable modules (no side effects on require)
   bin/            thin .cmd wrappers around tools.js
+  tests/          self-contained C test programs (see tests/readme.md)
 ```
 
 Each `bin/*.cmd` only forwards to a subcommand, so new variations are one small
