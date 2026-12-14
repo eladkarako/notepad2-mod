@@ -580,9 +580,18 @@ int WINAPI WinMain(HINSTANCE hInstance,HINSTANCE hPrevInst,LPSTR lpCmdLine,int n
   // Set global variable g_hInstance
   g_hInstance = hInstance;
 
-  // Set the Windows version global variable
-  g_uWinVer = LOWORD(GetVersion());
-  g_uWinVer = MAKEWORD(HIBYTE(g_uWinVer),LOBYTE(g_uWinVer));
+  // Set the Windows version global variable. GetVersion is deprecated in
+  // modern SDKs, so query RtlGetVersion from ntdll instead.
+  {
+    typedef LONG (WINAPI *PFN_RTLGETVERSION)(OSVERSIONINFOW *);
+    PFN_RTLGETVERSION pRtlGetVersion = (PFN_RTLGETVERSION)GetProcAddress(
+        GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion");
+    OSVERSIONINFOW osvi;
+    ZeroMemory(&osvi, sizeof(osvi));
+    osvi.dwOSVersionInfoSize = sizeof(osvi);
+    if (pRtlGetVersion && pRtlGetVersion(&osvi) == 0)
+      g_uWinVer = MAKEWORD(osvi.dwMinorVersion, osvi.dwMajorVersion);
+  }
 
   // Don't keep working directory locked
   GetCurrentDirectory(COUNTOF(g_wchWorkingDirectory),g_wchWorkingDirectory);

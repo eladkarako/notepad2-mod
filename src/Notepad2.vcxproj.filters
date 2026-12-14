@@ -67,34 +67,37 @@
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <None Include="..\res\Copy.cur">
+    <None Include="..\resources\icons\Copy.cur">
       <Filter>Resource Files</Filter>
     </None>
-    <None Include="..\res\Encoding.bmp">
+    <None Include="..\resources\icons\Encoding.bmp">
       <Filter>Resource Files</Filter>
     </None>
-    <None Include="..\res\Next.bmp">
+    <None Include="..\resources\icons\Next.bmp">
       <Filter>Resource Files</Filter>
     </None>
-    <None Include="..\res\Notepad2.ico">
+    <None Include="..\resources\icons\Notepad2.ico">
       <Filter>Resource Files</Filter>
     </None>
-    <None Include="..\res\Open.bmp">
+    <None Include="..\resources\icons\Open.bmp">
       <Filter>Resource Files</Filter>
     </None>
-    <None Include="..\res\Pick.bmp">
+    <None Include="..\resources\icons\Pick.bmp">
       <Filter>Resource Files</Filter>
     </None>
-    <None Include="..\res\Prev.bmp">
+    <None Include="..\resources\icons\Prev.bmp">
       <Filter>Resource Files</Filter>
     </None>
-    <None Include="..\res\Run.ico">
+    <None Include="..\resources\icons\Run.ico">
       <Filter>Resource Files</Filter>
     </None>
-    <None Include="..\res\Styles.ico">
+    <None Include="..\resources\icons\Styles.ico">
       <Filter>Resource Files</Filter>
     </None>
-    <None Include="..\res\Toolbar.bmp">
+    <None Include="..\resources\icons\Toolbar.bmp">
+      <Filter>Resource Files</Filter>
+    </None>
+    <None Include="..\resources\manifest\app.manifest">
       <Filter>Resource Files</Filter>
     </None>
     <None Include="Notepad2.ver">

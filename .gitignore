@@ -1,20 +1,16 @@
+# Build outputs
+/bin/
+/build/.vs/
+/build/*.db
+
+# Generated version information
+/src/VersionRev.h
+
+# Editor / IDE user state
 *.aps
 *.opensdf
-*.pyc
 *.sdf
 *.suo
 *.user
-/bin
-/build.user.bat
-/build/*.db
-/build/.vs
-/build/cov-int
-/build/Notepad2-mod.lzma
-/build/Notepad2-mod.tar
-/build/Notepad2-mod.tgz
-/build/packages
-/build/temp_zip*
-/distrib/Notepad2-mod.*.exe
-/res/Notepad2.exe.manifest
-/signinfo.txt
-/src/VersionRev.h
+.vs/
+*.vcxproj.user
