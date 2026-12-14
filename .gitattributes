@@ -1,1 +1,4 @@
-*.sh    eol=lf
+*.sh  eol=lf
+*.cmd eol=crlf
+*.bat eol=crlf
+*.js  eol=lf

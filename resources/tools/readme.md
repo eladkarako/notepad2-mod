@@ -1,0 +1,64 @@
+# resources/tools
+
+Dependency-free Node.js tooling for building and maintaining Notepad2-mod.
+No npm packages are used: everything is implemented with the Node.js standard
+library so the tools keep working offline and on a clean machine.
+
+## Requirements
+
+* Node.js (any reasonably recent LTS or newer)
+* Visual Studio 2026 with the **Desktop development with C++** workload
+  (the toolset `v145` / MSVC 14.5x)
+
+Visual Studio is discovered with `vswhere.exe` (with a filesystem fallback).
+Set `VS_INSTALL` to override the detected installation path.
+
+## Quick start
+
+Run the wrappers from `bin/` (double-click or from any shell):
+
+```bat
+bin\build-all.cmd          :: build x86, x64 and arm64 Release
+bin\build-x64.cmd          :: build x64 Release
+bin\build.cmd x64 debug    :: build x64 Debug
+bin\clean.cmd all release  :: clean all Release outputs
+bin\version.cmd            :: regenerate src\VersionRev.h from git
+bin\check.cmd              :: static code-quality scan
+bin\info.cmd               :: show toolchain information
+```
+
+Or call the script directly:
+
+```bat
+node tools.js build --arch=all --config=release --verbose
+node tools.js check --strict
+```
+
+## Commands
+
+| Command | Description |
+| --- | --- |
+| `build [arch] [config] [target]` | Build the solution. Defaults to all Release. |
+| `clean [arch] [config]` | Clean build outputs. |
+| `rebuild [arch] [config]` | Clean then build. |
+| `version` | Generate `src/VersionRev.h` from git history. |
+| `check` | Scan `src/` for ANSI APIs, `MAX_PATH`, trailing whitespace and mixed line endings. `--strict` fails on findings. |
+| `lexlink` | Enable only the Scintilla lexers used by Notepad2. `--check` is a dry run. |
+| `info` | Print Node.js and Visual Studio details. |
+| `help` | Print usage. |
+
+Architectures: `x86`, `x64`, `arm64`, `all`.
+Configurations: `Debug`, `Release`, `all`.
+Targets: `build`, `clean`, `rebuild`.
+
+## Layout
+
+```
+tools/
+  tools.js        entry point / argument parsing / command dispatch
+  lib/            reusable modules (no side effects on require)
+  bin/            thin .cmd wrappers around tools.js
+```
+
+Each `bin/*.cmd` only forwards to a subcommand, so new variations are one small
+file away. Add new behaviour to `lib/`, not to the wrappers.
