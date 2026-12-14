@@ -923,7 +923,7 @@ BOOL DirList_SelectItem(HWND hwnd,LPCWSTR lpszDisplayName,LPCWSTR lpszFullPath)
     SHGetFileInfo(lpszFullPath,0,&shfi,sizeof(SHFILEINFO),SHGFI_DISPLAYNAME);
   else
     // shfi.szDisplayName is a fixed MAX_PATH field inside SHFILEINFO.
-    lstrcpyn(shfi.szDisplayName,lpszDisplayName,MAX_PATH);
+    lstrcpyn(shfi.szDisplayName,lpszDisplayName,MAX_PATH);  // check:allow max-path
 
   lvfi.flags = LVFI_STRING;
   lvfi.psz   = shfi.szDisplayName;

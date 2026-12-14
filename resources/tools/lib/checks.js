@@ -105,11 +105,44 @@ function stripComments(text) {
   return out.join('');
 }
 
+// Parse inline opt-outs from a source line. A comment of the form
+//   // check:allow <rule>[,<rule>...]
+// or, with no rule, `// check:allow`, suppresses findings for that rule (or all
+// rules) on the same line. Returns a Set of rule names, or null for "all".
+function allowedRules(line) {
+  const match = line.match(/check:allow(?:\s+([a-z0-9,\s-]+))?/i);
+  if (!match) {
+    return null;
+  }
+  const list = (match[1] || '').trim();
+  if (!list) {
+    return new Set(); // empty Set means "all rules on this line"
+  }
+  return new Set(list.split(',').map((name) => name.trim()).filter(Boolean));
+}
+
+function isAllowed(allowances, line, rule) {
+  const rules = allowances.get(line);
+  if (!rules) {
+    return false;
+  }
+  return rules.size === 0 || rules.has(rule);
+}
+
 function scanFile(file) {
   const text = fs.readFileSync(file, 'utf8');
   const code = stripComments(text);
   const relative = relativeToRoot(file, paths.root);
   const problems = [];
+
+  // Collect inline allow comments keyed by line number.
+  const allowances = new Map();
+  text.split(/\r?\n/).forEach((line, index) => {
+    const rules = allowedRules(line);
+    if (rules) {
+      allowances.set(index + 1, rules);
+    }
+  });
 
   // Trailing whitespace.
   text.split(/\r?\n/).forEach((line, index) => {
@@ -127,9 +160,11 @@ function scanFile(file) {
 
   // ANSI Win32 APIs (comments are ignored via `code`).
   for (const match of code.matchAll(ANSI_RE)) {
+    const line = lineNumberAt(code, match.index);
+    if (isAllowed(allowances, line, 'ansi-api')) continue;
     problems.push({
       file: relative,
-      line: lineNumberAt(code, match.index),
+      line,
       rule: 'ansi-api',
       message: `avoid ${match[1]}; prefer the W or ExW variant`,
     });
@@ -139,9 +174,11 @@ function scanFile(file) {
   // code is scanned, so prose in comments does not inflate the count.
   const maxPathRe = /\bMAX_PATH\b/g;
   for (const match of code.matchAll(maxPathRe)) {
+    const line = lineNumberAt(code, match.index);
+    if (isAllowed(allowances, line, 'max-path')) continue;
     problems.push({
       file: relative,
-      line: lineNumberAt(code, match.index),
+      line,
       rule: 'max-path',
       message: 'MAX_PATH fixed-size path buffer; consider a dynamic/wide path',
     });

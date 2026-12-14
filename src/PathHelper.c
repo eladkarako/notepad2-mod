@@ -393,7 +393,8 @@ static LPCWSTR PathApiPath(LPCWSTR lpPath, LPWSTR lpBuffer, DWORD cchBuffer)
   if (lpPath == NULL)
     return NULL;
 
-  if (lstrlenW(lpPath) < MAX_PATH)
+  // Below MAX_PATH the classic form is fine; only longer paths need \\?\.
+  if (lstrlenW(lpPath) < MAX_PATH)  // check:allow max-path
     return lpPath;
 
   PathToExtendedPath(lpPath, lpBuffer, cchBuffer);
