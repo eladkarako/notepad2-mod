@@ -55,3 +55,6 @@ After changes that touch editing, files or UI, verify:
 * Keep expected-failure baselines explicit and shrink them over time; do not
   blanket-disable a rule.
 * A rule must print `file:line` and a fix hint so it is actionable.
+* For a genuinely intentional finding, append `// check:allow <rule>` to the
+  line (comma-separate rules, or omit the rule for all rules on that line) and
+  explain why in a nearby comment. Do not use it to silence a real defect.

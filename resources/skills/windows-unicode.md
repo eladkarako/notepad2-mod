@@ -44,12 +44,17 @@ Long-path support needs both the manifest flag and correct code:
   * `PathToExtendedPath` / `PathFromExtendedPath` to add or strip a `\\?\`
     (or `\\?\UNC\`) prefix for file APIs.
   * `PathCreateDirectoryTree` to create a directory chain beyond `MAX_PATH`.
+  * `PathCreateFile`, `PathGetFileAttributes`, `PathSetFileAttributes`,
+    `PathFileExistsLong`, `PathFindFirstFile` are drop-in file API wrappers
+    that add the extended prefix automatically only when a path is long.
 * Do not format a path into `WCHAR buf[MAX_PATH]`. Use `MAX_PATH_LONG` (or a
   heap buffer sized from the real length) for full paths; reserve `MAX_PATH`
   for display-only excerpts.
 * Prefer size-query calls (e.g. `GetFullPathNameW` twice) over assuming a size.
-* `MAX_PATH` occurrences are tracked by `check.cmd`. Reduce them over time;
-  `MAX_PATH_LONG` is the intended replacement and is not flagged.
+* `MAX_PATH` occurrences are tracked by `check.cmd`; the code base now reports
+  zero. Keep it there: `MAX_PATH_LONG` is the intended replacement and is not
+  flagged. If a fixed `MAX_PATH` is genuinely required (a Win32 struct field, a
+  length threshold), append `// check:allow max-path` and explain why.
 
 ## Encoding
 
