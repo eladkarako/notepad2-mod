@@ -97,7 +97,7 @@ WCHAR      szIniFile2[MAX_PATH_LONG] = L"";
 BOOL      bSaveSettings;
 BOOL      bSaveRecentFiles;
 BOOL      bSaveFindReplace;
-WCHAR      tchLastSaveCopyDir[MAX_PATH] = L"";
+WCHAR      tchLastSaveCopyDir[MAX_PATH_LONG] = L"";
 WCHAR      tchOpenWithDir[MAX_PATH];
 WCHAR      tchFavoritesDir[MAX_PATH];
 WCHAR      tchDefaultDir[MAX_PATH];
@@ -213,7 +213,7 @@ LPMRULIST  mruFind;
 LPMRULIST  mruReplace;
 
 DWORD     dwLastIOError;
-WCHAR      szCurFile[MAX_PATH+40];
+WCHAR      szCurFile[MAX_PATH_LONG];
 FILEVARS   fvCurFile;
 BOOL      bModified;
 BOOL      bReadOnly = FALSE;
@@ -273,7 +273,7 @@ HINSTANCE g_hInstance;
 HANDLE    g_hScintilla;
 UINT16    g_uWinVer;
 WCHAR     g_wchAppUserModelID[32] = L"";
-WCHAR     g_wchWorkingDirectory[MAX_PATH] = L"";
+WCHAR     g_wchWorkingDirectory[MAX_PATH_LONG] = L"";
 
 
 
@@ -575,7 +575,7 @@ int WINAPI WinMain(HINSTANCE hInstance,HINSTANCE hPrevInst,LPSTR lpCmdLine,int n
   HACCEL hAccFindReplace;
   INITCOMMONCONTROLSEX icex;
   //HMODULE hSciLexer;
-  WCHAR wchWorkingDirectory[MAX_PATH];
+  WCHAR wchWorkingDirectory[MAX_PATH_LONG];
 
   // Set global variable g_hInstance
   g_hInstance = hInstance;
@@ -595,8 +595,8 @@ int WINAPI WinMain(HINSTANCE hInstance,HINSTANCE hPrevInst,LPSTR lpCmdLine,int n
 
   // Don't keep working directory locked
   GetCurrentDirectory(COUNTOF(g_wchWorkingDirectory),g_wchWorkingDirectory);
-  GetModuleFileName(NULL,wchWorkingDirectory,COUNTOF(wchWorkingDirectory));
-  PathRemoveFileSpec(wchWorkingDirectory);
+  PathGetModuleFileName(NULL,wchWorkingDirectory,COUNTOF(wchWorkingDirectory));
+  PathRemoveFileSpecLong(wchWorkingDirectory,COUNTOF(wchWorkingDirectory));
   SetCurrentDirectory(wchWorkingDirectory);
 
   SetErrorMode(SEM_FAILCRITICALERRORS|SEM_NOOPENFILEERRORBOX);
@@ -1415,7 +1415,7 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
           if (iFileWatchingMode == 1 || bModified || iEncoding != iOriginalEncoding)
             SetForegroundWindow(hwnd);
 
-          if (PathFileExists(szCurFile)) {
+          if (PathFileExistsLong(szCurFile)) {
 
             if ((iFileWatchingMode == 2 && !bModified && iEncoding == iOriginalEncoding) ||
                  MsgBox(MBYESNO,IDS_FILECHANGENOTIFY) == IDYES) {
@@ -2337,7 +2337,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
       {
         if (lstrlen(szCurFile)) {
 
-          WCHAR tchCurFile2[MAX_PATH];
+          WCHAR tchCurFile2[MAX_PATH_LONG];
 
           int iCurPos     = (int)SendMessage(hwndEdit,SCI_GETCURRENTPOS,0,0);
           int iAnchorPos  = (int)SendMessage(hwndEdit,SCI_GETANCHOR,0,0);
@@ -2393,19 +2393,19 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
       //UpdateStatusbar();
       if (lstrlen(szCurFile))
       {
-        DWORD dwFileAttributes = GetFileAttributes(szCurFile);
+        DWORD dwFileAttributes = PathGetFileAttributes(szCurFile);
         if (dwFileAttributes != INVALID_FILE_ATTRIBUTES) {
           if (bReadOnly)
             dwFileAttributes = (dwFileAttributes & ~FILE_ATTRIBUTE_READONLY);
           else
             dwFileAttributes |= FILE_ATTRIBUTE_READONLY;
-          if (!SetFileAttributes(szCurFile,dwFileAttributes))
+          if (!PathSetFileAttributes(szCurFile,dwFileAttributes))
             MsgBox(MBWARN,IDS_READONLY_MODIFY,szCurFile);
         }
         else
           MsgBox(MBWARN,IDS_READONLY_MODIFY,szCurFile);
 
-        dwFileAttributes = GetFileAttributes(szCurFile);
+        dwFileAttributes = PathGetFileAttributes(szCurFile);
         if (dwFileAttributes != INVALID_FILE_ATTRIBUTES)
           bReadOnly = (dwFileAttributes & FILE_ATTRIBUTE_READONLY);
 
@@ -2447,7 +2447,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
           StrCatBuff(tchParam,L" ",COUNTOF(tchParam));
 
         if (lstrlen(szCurFile)) {
-          lstrcpy(tchTemp,szCurFile);
+          StrCpyN(tchTemp,szCurFile,COUNTOF(tchTemp));
           PathQuoteSpaces(tchTemp);
           StrCatBuff(tchParam,tchTemp,COUNTOF(tchParam));
         }
@@ -2499,7 +2499,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
         lstrcat(szParameters,L" -f");
         if (lstrlen(szIniFile)) {
           lstrcat(szParameters,L" \"");
-          lstrcat(szParameters,szIniFile);
+          StrCatBuff(szParameters,szIniFile,COUNTOF(szParameters));
           lstrcat(szParameters,L"\"");
         }
         else
@@ -2532,10 +2532,10 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
         lstrcat(szParameters,tch);
 
         if (LOWORD(wParam) != IDM_FILE_NEWWINDOW2 && lstrlen(szCurFile)) {
-          lstrcpy(szFileName,szCurFile);
+          StrCpyN(szFileName,szCurFile,COUNTOF(szFileName));
           PathQuoteSpaces(szFileName);
           lstrcat(szParameters,L" ");
-          lstrcat(szParameters,szFileName);
+          StrCatBuff(szParameters,szFileName,COUNTOF(szParameters));
         }
 
         ZeroMemory(&sei,sizeof(SHELLEXECUTEINFO));
@@ -2566,7 +2566,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
           break;
 
         if (lstrlen(szCurFile)) {
-          lstrcpy(wchDirectory,szCurFile);
+          StrCpyN(wchDirectory,szCurFile,COUNTOF(wchDirectory));
           PathRemoveFileSpec(wchDirectory);
         }
 
@@ -2593,7 +2593,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
         if (bSaveBeforeRunningTools && !FileSave(FALSE,TRUE,FALSE,FALSE))
           break;
 
-        lstrcpy(tchCmdLine,szCurFile);
+        StrCpyN(tchCmdLine,szCurFile,COUNTOF(tchCmdLine));
         PathQuoteSpaces(tchCmdLine);
 
         RunDlg(hwnd,tchCmdLine);
@@ -2785,7 +2785,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
       {
         if (lstrlen(szCurFile)) {
 
-          WCHAR tchCurFile2[MAX_PATH];
+          WCHAR tchCurFile2[MAX_PATH_LONG];
 
           int iNewEncoding = -1;
           if (iEncoding != CPI_DEFAULT)
@@ -4445,7 +4445,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
     case CMD_RECODEDEFAULT:
       {
-        WCHAR tchCurFile2[MAX_PATH];
+        WCHAR tchCurFile2[MAX_PATH_LONG];
         if (lstrlen(szCurFile)) {
           if (iDefaultEncoding == CPI_UNICODEBOM)
             iSrcEncoding = CPI_UNICODE;
@@ -4464,7 +4464,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
     case CMD_RELOADANSI:
       {
-        WCHAR tchCurFile2[MAX_PATH];
+        WCHAR tchCurFile2[MAX_PATH_LONG];
         if (lstrlen(szCurFile)) {
           iSrcEncoding = CPI_DEFAULT;
           lstrcpy(tchCurFile2,szCurFile);
@@ -4476,7 +4476,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
     case CMD_RELOADOEM:
       {
-        WCHAR tchCurFile2[MAX_PATH];
+        WCHAR tchCurFile2[MAX_PATH_LONG];
         if (lstrlen(szCurFile)) {
           iSrcEncoding = CPI_OEM;
           lstrcpy(tchCurFile2,szCurFile);
@@ -4488,7 +4488,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
     case CMD_RELOADASCIIASUTF8:
       {
-        WCHAR tchCurFile2[MAX_PATH];
+        WCHAR tchCurFile2[MAX_PATH_LONG];
         BOOL _bLoadASCIIasUTF8 = bLoadASCIIasUTF8;
         if (lstrlen(szCurFile)) {
           bLoadASCIIasUTF8 = 1;
@@ -4502,7 +4502,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
     case CMD_RELOADNOFILEVARS:
       {
-        WCHAR tchCurFile2[MAX_PATH];
+        WCHAR tchCurFile2[MAX_PATH_LONG];
         if (lstrlen(szCurFile)) {
           int _fNoFileVariables = fNoFileVariables;
           BOOL _bNoEncodingTags = bNoEncodingTags;
@@ -4641,7 +4641,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
               ExtractFirstArgument(lpszCommand,lpszCommand,lpszArgs);
 
               if (lstrlen(szCurFile)) {
-                lstrcpy(wchDirectory,szCurFile);
+                StrCpyN(wchDirectory,szCurFile,COUNTOF(wchDirectory));
                 PathRemoveFileSpec(wchDirectory);
               }
 
@@ -6810,7 +6810,7 @@ BOOL FileIO(BOOL fLoad,LPCWSTR psz,BOOL bNoEncDetect,int *ienc,int *ieol,
             BOOL *pbUnicodeErr,BOOL *pbFileTooBig,
             BOOL *pbCancelDataLoss,BOOL bSaveCopy)
 {
-  WCHAR tch[MAX_PATH+40];
+  WCHAR tch[MAX_PATH_LONG];
   BOOL fSuccess;
   DWORD dwFileAttributes;
 
@@ -6829,7 +6829,7 @@ BOOL FileIO(BOOL fLoad,LPCWSTR psz,BOOL bNoEncDetect,int *ienc,int *ieol,
   else
     fSuccess = EditSaveFile(hwndEdit,psz,*ienc,pbCancelDataLoss,bSaveCopy);
 
-  dwFileAttributes = GetFileAttributes(psz);
+  dwFileAttributes = PathGetFileAttributes(psz);
   bReadOnly = (dwFileAttributes != INVALID_FILE_ATTRIBUTES && dwFileAttributes & FILE_ATTRIBUTE_READONLY);
 
   StatusSetSimple(hwndStatus,FALSE);
@@ -6847,8 +6847,8 @@ BOOL FileIO(BOOL fLoad,LPCWSTR psz,BOOL bNoEncDetect,int *ienc,int *ieol,
 //
 BOOL FileLoad(BOOL bDontSave,BOOL bNew,BOOL bReload,BOOL bNoEncDetect,LPCWSTR lpszFile)
 {
-  WCHAR tch[MAX_PATH] = L"";
-  WCHAR szFileName[MAX_PATH] = L"";
+  WCHAR tch[MAX_PATH_LONG] = L"";
+  WCHAR szFileName[MAX_PATH_LONG] = L"";
   BOOL fSuccess;
   BOOL bUnicodeErr = FALSE;
   BOOL bFileTooBig = FALSE;
@@ -6901,9 +6901,9 @@ BOOL FileLoad(BOOL bDontSave,BOOL bNew,BOOL bReload,BOOL bNoEncDetect,LPCWSTR lp
 
   if (PathIsRelative(tch)) {
     StrCpyN(szFileName,g_wchWorkingDirectory,COUNTOF(szFileName));
-    PathAppend(szFileName,tch);
-    if (!PathFileExists(szFileName)) {
-      WCHAR wchFullPath[MAX_PATH];
+    PathAppendLong(szFileName,COUNTOF(szFileName),tch);
+    if (!PathFileExistsLong(szFileName)) {
+      WCHAR wchFullPath[MAX_PATH_LONG];
       if (SearchPath(NULL,tch,NULL,COUNTOF(wchFullPath),wchFullPath,NULL)) {
         lstrcpy(szFileName,wchFullPath);
       }
@@ -6912,17 +6912,17 @@ BOOL FileLoad(BOOL bDontSave,BOOL bNew,BOOL bReload,BOOL bNoEncDetect,LPCWSTR lp
   else
     lstrcpy(szFileName,tch);
 
-  PathCanonicalizeEx(szFileName);
+  PathCanonicalizeLong(szFileName,COUNTOF(szFileName));
   GetLongPathNameEx(szFileName,COUNTOF(szFileName));
 
   if (PathIsLnkFile(szFileName))
     PathGetLnkPath(szFileName,szFileName,COUNTOF(szFileName));
 
   // Ask to create a new file...
-  if (!bReload && !PathFileExists(szFileName))
+  if (!bReload && !PathFileExistsLong(szFileName))
   {
     if (flagQuietCreate || MsgBox(MBYESNO,IDS_ASK_CREATE,szFileName) == IDYES) {
-      HANDLE hFile = CreateFile(szFileName,
+      HANDLE hFile = PathCreateFile(szFileName,
                       GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,
                       NULL,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,NULL);
       dwLastIOError = GetLastError();
@@ -7014,7 +7014,7 @@ BOOL FileLoad(BOOL bDontSave,BOOL bNew,BOOL bReload,BOOL bNoEncDetect,LPCWSTR lp
 //
 BOOL FileSave(BOOL bSaveAlways,BOOL bAsk,BOOL bSaveAs,BOOL bSaveCopy)
 {
-  WCHAR tchFile[MAX_PATH];
+  WCHAR tchFile[MAX_PATH_LONG];
   BOOL fSuccess = FALSE;
   BOOL bCancelDataLoss = FALSE;
 
@@ -7038,7 +7038,7 @@ BOOL FileSave(BOOL bSaveAlways,BOOL bAsk,BOOL bSaveAs,BOOL bSaveCopy)
   if (bAsk)
   {
     // File or "Untitled" ...
-    WCHAR tch[MAX_PATH];
+    WCHAR tch[MAX_PATH_LONG];
     if (lstrlen(szCurFile))
       lstrcpy(tch,szCurFile);
     else
@@ -7055,7 +7055,7 @@ BOOL FileSave(BOOL bSaveAlways,BOOL bAsk,BOOL bSaveAs,BOOL bSaveCopy)
   // Read only...
   if (!bSaveAs && !bSaveCopy && lstrlen(szCurFile))
   {
-    DWORD dwFileAttributes = GetFileAttributes(szCurFile);
+    DWORD dwFileAttributes = PathGetFileAttributes(szCurFile);
     if (dwFileAttributes != INVALID_FILE_ATTRIBUTES)
       bReadOnly = (dwFileAttributes & FILE_ATTRIBUTE_READONLY);
     if (bReadOnly) {
@@ -7072,11 +7072,11 @@ BOOL FileSave(BOOL bSaveAlways,BOOL bAsk,BOOL bSaveAs,BOOL bSaveCopy)
   // Save As...
   if (bSaveAs || bSaveCopy || lstrlen(szCurFile) == 0)
   {
-    WCHAR tchInitialDir[MAX_PATH] = L"";
+    WCHAR tchInitialDir[MAX_PATH_LONG] = L"";
     if (bSaveCopy && lstrlen(tchLastSaveCopyDir)) {
       lstrcpy(tchInitialDir,tchLastSaveCopyDir);
       lstrcpy(tchFile,tchLastSaveCopyDir);
-      PathAppend(tchFile,PathFindFileName(szCurFile));
+      PathAppendLong(tchFile,COUNTOF(tchFile),PathFindFileName(szCurFile));
     }
     else
       lstrcpy(tchFile,szCurFile);
@@ -7098,7 +7098,7 @@ BOOL FileSave(BOOL bSaveAlways,BOOL bAsk,BOOL bSaveAs,BOOL bSaveCopy)
         }
         else {
           lstrcpy(tchLastSaveCopyDir,tchFile);
-          PathRemoveFileSpec(tchLastSaveCopyDir);
+          PathRemoveFileSpecLong(tchLastSaveCopyDir,COUNTOF(tchLastSaveCopyDir));
         }
       }
     }
@@ -7153,9 +7153,9 @@ BOOL FileSave(BOOL bSaveAlways,BOOL bAsk,BOOL bSaveAs,BOOL bSaveCopy)
 BOOL OpenFileDlg(HWND hwnd,LPWSTR lpstrFile,int cchFile,LPCWSTR lpstrInitialDir)
 {
   OPENFILENAME ofn;
-  WCHAR szFile[MAX_PATH];
+  WCHAR szFile[MAX_PATH_LONG];
   WCHAR szFilter[NUMLEXERS*1024];
-  WCHAR tchInitialDir[MAX_PATH] = L"";
+  WCHAR tchInitialDir[MAX_PATH_LONG] = L"";
 
   lstrcpy(szFile,L"");
   Style_GetOpenDlgFilterStr(szFilter,COUNTOF(szFilter));
@@ -7163,16 +7163,17 @@ BOOL OpenFileDlg(HWND hwnd,LPWSTR lpstrFile,int cchFile,LPCWSTR lpstrInitialDir)
   if (!lpstrInitialDir) {
     if (lstrlen(szCurFile)) {
       lstrcpy(tchInitialDir,szCurFile);
-      PathRemoveFileSpec(tchInitialDir);
+      PathRemoveFileSpecLong(tchInitialDir,COUNTOF(tchInitialDir));
     }
     else if (lstrlen(tchDefaultDir)) {
       ExpandEnvironmentStrings(tchDefaultDir,tchInitialDir,COUNTOF(tchInitialDir));
       if (PathIsRelative(tchInitialDir)) {
-        WCHAR tchModule[MAX_PATH];
-        GetModuleFileName(NULL,tchModule,COUNTOF(tchModule));
-        PathRemoveFileSpec(tchModule);
-        PathAppend(tchModule,tchInitialDir);
-        PathCanonicalize(tchInitialDir,tchModule);
+        WCHAR tchModule[MAX_PATH_LONG];
+        PathGetModuleFileName(NULL,tchModule,COUNTOF(tchModule));
+        PathRemoveFileSpecLong(tchModule,COUNTOF(tchModule));
+        PathAppendLong(tchModule,COUNTOF(tchModule),tchInitialDir);
+        lstrcpyn(tchInitialDir,tchModule,COUNTOF(tchInitialDir));
+        PathCanonicalizeLong(tchInitialDir,COUNTOF(tchInitialDir));
       }
     }
     else
@@ -7209,9 +7210,9 @@ BOOL OpenFileDlg(HWND hwnd,LPWSTR lpstrFile,int cchFile,LPCWSTR lpstrInitialDir)
 BOOL SaveFileDlg(HWND hwnd,LPWSTR lpstrFile,int cchFile,LPCWSTR lpstrInitialDir)
 {
   OPENFILENAME ofn;
-  WCHAR szNewFile[MAX_PATH];
+  WCHAR szNewFile[MAX_PATH_LONG];
   WCHAR szFilter[NUMLEXERS*1024];
-  WCHAR tchInitialDir[MAX_PATH] = L"";
+  WCHAR tchInitialDir[MAX_PATH_LONG] = L"";
 
   lstrcpy(szNewFile,lpstrFile);
   Style_GetOpenDlgFilterStr(szFilter,COUNTOF(szFilter));
@@ -7220,16 +7221,17 @@ BOOL SaveFileDlg(HWND hwnd,LPWSTR lpstrFile,int cchFile,LPCWSTR lpstrInitialDir)
     lstrcpy(tchInitialDir,lpstrInitialDir);
   else if (lstrlen(szCurFile)) {
     lstrcpy(tchInitialDir,szCurFile);
-    PathRemoveFileSpec(tchInitialDir);
+    PathRemoveFileSpecLong(tchInitialDir,COUNTOF(tchInitialDir));
   }
   else if (lstrlen(tchDefaultDir)) {
     ExpandEnvironmentStrings(tchDefaultDir,tchInitialDir,COUNTOF(tchInitialDir));
     if (PathIsRelative(tchInitialDir)) {
-      WCHAR tchModule[MAX_PATH];
-      GetModuleFileName(NULL,tchModule,COUNTOF(tchModule));
-      PathRemoveFileSpec(tchModule);
-      PathAppend(tchModule,tchInitialDir);
-      PathCanonicalize(tchInitialDir,tchModule);
+      WCHAR tchModule[MAX_PATH_LONG];
+      PathGetModuleFileName(NULL,tchModule,COUNTOF(tchModule));
+      PathRemoveFileSpecLong(tchModule,COUNTOF(tchModule));
+      PathAppendLong(tchModule,COUNTOF(tchModule),tchInitialDir);
+      lstrcpyn(tchInitialDir,tchModule,COUNTOF(tchInitialDir));
+      PathCanonicalizeLong(tchInitialDir,COUNTOF(tchInitialDir));
     }
   }
   else
@@ -7241,7 +7243,7 @@ BOOL SaveFileDlg(HWND hwnd,LPWSTR lpstrFile,int cchFile,LPCWSTR lpstrInitialDir)
   ofn.lpstrFilter = szFilter;
   ofn.lpstrFile = szNewFile;
   ofn.lpstrInitialDir = tchInitialDir;
-  ofn.nMaxFile = MAX_PATH;
+  ofn.nMaxFile = COUNTOF(szNewFile);
   ofn.Flags = OFN_HIDEREADONLY /*| OFN_NOCHANGEDIR*/ |
             /*OFN_NODEREFERENCELINKS |*/ OFN_OVERWRITEPROMPT |
             OFN_DONTADDTORECENT | OFN_PATHMUSTEXIST;
@@ -7765,7 +7767,8 @@ void SetNotifyIconTitle(HWND hwnd)
 void InstallFileWatching(LPCWSTR lpszFile)
 {
 
-  WCHAR tchDirectory[MAX_PATH];
+  WCHAR tchDirectory[MAX_PATH_LONG];
+  WCHAR tchExtended[MAX_PATH_LONG];
   HANDLE hFind;
 
   // Terminate
@@ -7801,16 +7804,17 @@ void InstallFileWatching(LPCWSTR lpszFile)
       SetTimer(NULL,ID_WATCHTIMER,dwFileCheckInverval,WatchTimerProc);
 
     lstrcpy(tchDirectory,lpszFile);
-    PathRemoveFileSpec(tchDirectory);
+    PathRemoveFileSpecLong(tchDirectory,COUNTOF(tchDirectory));
 
     // Save data of current file
-    hFind = FindFirstFile(szCurFile,&fdCurFile);
+    hFind = PathFindFirstFile(szCurFile,&fdCurFile);
     if (hFind != INVALID_HANDLE_VALUE)
       FindClose(hFind);
     else
       ZeroMemory(&fdCurFile,sizeof(WIN32_FIND_DATA));
 
-    hChangeHandle = FindFirstChangeNotification(tchDirectory,FALSE,
+    PathToExtendedPath(tchDirectory,tchExtended,COUNTOF(tchExtended));
+    hChangeHandle = FindFirstChangeNotification(tchExtended,FALSE,
       FILE_NOTIFY_CHANGE_FILE_NAME  | \
       FILE_NOTIFY_CHANGE_DIR_NAME   | \
       FILE_NOTIFY_CHANGE_ATTRIBUTES | \
@@ -7849,7 +7853,7 @@ void CALLBACK WatchTimerProc(HWND hwnd,UINT uMsg,UINT_PTR idEvent,DWORD dwTime)
     {
       // Check if the changes affect the current file
       WIN32_FIND_DATA fdUpdated;
-      HANDLE hFind = FindFirstFile(szCurFile,&fdUpdated);
+      HANDLE hFind = PathFindFirstFile(szCurFile,&fdUpdated);
       if (INVALID_HANDLE_VALUE != hFind)
         FindClose(hFind);
       else

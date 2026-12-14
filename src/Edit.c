@@ -1210,7 +1210,7 @@ BOOL EditLoadFile(
   *pbUnicodeErr = FALSE;
   *pbFileTooBig = FALSE;
 
-  hFile = CreateFile(pszFile,
+  hFile = PathCreateFile(pszFile,
                      GENERIC_READ,
                      FILE_SHARE_READ|FILE_SHARE_WRITE,
                      NULL,
@@ -1449,7 +1449,7 @@ BOOL EditSaveFile(
 
   *pbCancelDataLoss = FALSE;
 
-  hFile = CreateFile(pszFile,
+  hFile = PathCreateFile(pszFile,
                      GENERIC_WRITE,
                      FILE_SHARE_READ|FILE_SHARE_WRITE,
                      NULL,
@@ -1461,11 +1461,11 @@ BOOL EditSaveFile(
   // failure could be due to missing attributes (2k/XP)
   if (hFile == INVALID_HANDLE_VALUE)
   {
-    DWORD dwAttributes = GetFileAttributes(pszFile);
+    DWORD dwAttributes = PathGetFileAttributes(pszFile);
     if (dwAttributes != INVALID_FILE_ATTRIBUTES)
     {
       dwAttributes = dwAttributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM);
-      hFile = CreateFile(pszFile,
+      hFile = PathCreateFile(pszFile,
                         GENERIC_WRITE,
                         FILE_SHARE_READ|FILE_SHARE_WRITE,
                         NULL,

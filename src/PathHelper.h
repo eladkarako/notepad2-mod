@@ -61,4 +61,15 @@ BOOL PathRemoveFileSpecLong(LPWSTR lpPath, DWORD cchPath);
 // Replace (or add) the trailing file extension. lpExtension includes the dot.
 BOOL PathRenameExtensionLong(LPWSTR lpPath, DWORD cchPath, LPCWSTR lpExtension);
 
+// File API wrappers that transparently switch to the extended-length form for
+// paths at or beyond MAX_PATH, so callers do not have to special-case them.
+HANDLE PathCreateFile(LPCWSTR lpPath, DWORD dwDesiredAccess, DWORD dwShareMode,
+                      LPSECURITY_ATTRIBUTES lpSecurityAttributes,
+                      DWORD dwCreationDisposition, DWORD dwFlagsAndAttributes,
+                      HANDLE hTemplateFile);
+DWORD  PathGetFileAttributes(LPCWSTR lpPath);
+BOOL   PathSetFileAttributes(LPCWSTR lpPath, DWORD dwAttributes);
+BOOL   PathFileExistsLong(LPCWSTR lpPath);
+HANDLE PathFindFirstFile(LPCWSTR lpPath, LPWIN32_FIND_DATAW lpFindFileData);
+
 #endif

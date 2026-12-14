@@ -48,7 +48,7 @@ extern int fNoFileVariables;
 extern BOOL bNoEncodingTags;
 extern BOOL bFixLineEndings;
 extern BOOL bAutoStripBlanks;
-extern WCHAR szCurFile[MAX_PATH+40];
+extern WCHAR szCurFile[MAX_PATH_LONG];
 
 
 //=============================================================================
@@ -410,7 +410,7 @@ INT_PTR CALLBACK RunDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
               }
 
               if (lstrlen(szCurFile)) {
-                lstrcpy(wchDirectory,szCurFile);
+                StrCpyN(wchDirectory,szCurFile,COUNTOF(wchDirectory));
                 PathRemoveFileSpec(wchDirectory);
               }
 
@@ -645,7 +645,7 @@ BOOL OpenWithDlg(HWND hwnd,LPCWSTR lpstrFile)
     WCHAR wchDirectory[MAX_PATH] = L"";
 
     if (lstrlen(szCurFile)) {
-      lstrcpy(wchDirectory,szCurFile);
+      StrCpyN(wchDirectory,szCurFile,COUNTOF(wchDirectory));
       PathRemoveFileSpec(wchDirectory);
     }
 

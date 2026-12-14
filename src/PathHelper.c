@@ -385,6 +385,88 @@ BOOL PathRenameExtensionLong(LPWSTR lpPath, DWORD cchPath, LPCWSTR lpExtension)
 }
 
 
+// Return a path suitable for passing to a Win32 file API. Short paths are
+// returned unchanged; long paths are converted to extended-length form in
+// lpBuffer. Returns lpPath when the conversion is not possible.
+static LPCWSTR PathApiPath(LPCWSTR lpPath, LPWSTR lpBuffer, DWORD cchBuffer)
+{
+  if (lpPath == NULL)
+    return NULL;
+
+  if (lstrlenW(lpPath) < MAX_PATH)
+    return lpPath;
+
+  PathToExtendedPath(lpPath, lpBuffer, cchBuffer);
+  return lpBuffer;
+}
+
+
+//=============================================================================
+//
+//  PathCreateFile()
+//
+HANDLE PathCreateFile(LPCWSTR lpPath, DWORD dwDesiredAccess, DWORD dwShareMode,
+                      LPSECURITY_ATTRIBUTES lpSecurityAttributes,
+                      DWORD dwCreationDisposition, DWORD dwFlagsAndAttributes,
+                      HANDLE hTemplateFile)
+{
+  WCHAR tchPath[MAX_PATH_LONG];
+  LPCWSTR pszPath = PathApiPath(lpPath, tchPath, MAX_PATH_LONG);
+
+  return CreateFileW(pszPath, dwDesiredAccess, dwShareMode, lpSecurityAttributes,
+                     dwCreationDisposition, dwFlagsAndAttributes, hTemplateFile);
+}
+
+
+//=============================================================================
+//
+//  PathGetFileAttributes()
+//
+DWORD PathGetFileAttributes(LPCWSTR lpPath)
+{
+  WCHAR tchPath[MAX_PATH_LONG];
+  LPCWSTR pszPath = PathApiPath(lpPath, tchPath, MAX_PATH_LONG);
+
+  return GetFileAttributesW(pszPath);
+}
+
+
+//=============================================================================
+//
+//  PathSetFileAttributes()
+//
+BOOL PathSetFileAttributes(LPCWSTR lpPath, DWORD dwAttributes)
+{
+  WCHAR tchPath[MAX_PATH_LONG];
+  LPCWSTR pszPath = PathApiPath(lpPath, tchPath, MAX_PATH_LONG);
+
+  return SetFileAttributesW(pszPath, dwAttributes);
+}
+
+
+//=============================================================================
+//
+//  PathFileExistsLong()
+//
+BOOL PathFileExistsLong(LPCWSTR lpPath)
+{
+  return PathGetFileAttributes(lpPath) != INVALID_FILE_ATTRIBUTES;
+}
+
+
+//=============================================================================
+//
+//  PathFindFirstFile()
+//
+HANDLE PathFindFirstFile(LPCWSTR lpPath, LPWIN32_FIND_DATAW lpFindFileData)
+{
+  WCHAR tchPath[MAX_PATH_LONG];
+  LPCWSTR pszPath = PathApiPath(lpPath, tchPath, MAX_PATH_LONG);
+
+  return FindFirstFileW(pszPath, lpFindFileData);
+}
+
+
 //=============================================================================
 //
 //  PathFromExtendedPath()

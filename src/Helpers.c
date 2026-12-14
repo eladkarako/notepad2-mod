@@ -1094,13 +1094,9 @@ BOOL PathGetLnkPath(LPCWSTR pszLnkFile,LPWSTR pszResPath,int cchResPath)
 
     if (SUCCEEDED(psl->lpVtbl->QueryInterface(psl,&IID_IPersistFile,&ppf)))
     {
-      WORD wsz[MAX_PATH];
-
-      /*MultiByteToWideChar(CP_ACP,MB_PRECOMPOSED,
-                          pszLnkFile,-1,wsz,MAX_PATH);*/
-      lstrcpy(wsz,pszLnkFile);
-
-      if (SUCCEEDED(ppf->lpVtbl->Load(ppf,wsz,STGM_READ)))
+      /* IPersistFile::Load takes a long path directly, so no fixed MAX_PATH
+         copy is needed. */
+      if (SUCCEEDED(ppf->lpVtbl->Load(ppf,pszLnkFile,STGM_READ)))
       {
         if (NOERROR == psl->lpVtbl->GetPath(psl,pszResPath,cchResPath,&fd,0))
           bSucceeded = TRUE;
@@ -1116,7 +1112,7 @@ BOOL PathGetLnkPath(LPCWSTR pszLnkFile,LPWSTR pszResPath,int cchResPath)
 
   if (bSucceeded) {
     ExpandEnvironmentStringsEx(pszResPath,cchResPath);
-    PathCanonicalizeEx(pszResPath);
+    PathCanonicalizeLong(pszResPath,cchResPath);
   }
 
   return(bSucceeded);
