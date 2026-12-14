@@ -1,0 +1,48 @@
+# Testing and quality
+
+Automated tests for a Win32 editor are limited, so quality comes from a mix of
+static checks, clean builds and deliberate manual smoke tests.
+
+## Tooling
+
+`resources/tools/` is the single place for repeatable checks:
+
+```bat
+check.cmd                 :: scan src/ and report issues
+check.cmd --strict        :: fail on any issue (use in CI)
+check.cmd --quiet         :: summary only
+lexlink.cmd --check       :: verify Scintilla lexer pruning is up to date
+```
+
+Run `check.cmd` before committing. New rules go in
+`resources/tools/lib/checks.js`; keep them fast and deterministic.
+
+## Build gate
+
+Every change must build for the architectures it affects:
+
+* At minimum `build-x64.cmd` for a normal change.
+* `build-all.cmd` before tagging a release or changing shared/platform code.
+
+Treat warnings as defects. Do not disable a warning to hide a real problem.
+
+## Manual smoke test
+
+After changes that touch editing, files or UI, verify:
+
+1. Launch, open a text file, edit, undo/redo, save, save-as.
+2. Open a UTF-8 file with non-ASCII text; confirm round-trip is lossless.
+3. Open a long path (over 260 chars) if the change touches path handling.
+4. Open at least one highlighted file type (C, HTML, Python) and check colours.
+5. Toggle folding, bookmarks and the toolbar.
+6. Confirm settings persist to `Notepad2.ini` and nothing is written to the
+   registry (`reg query HKCU\Software\Notepad2` should show nothing new).
+7. Resize across monitors with different DPI (if touching layout).
+
+## Adding automated checks
+
+* Prefer a `check` rule for anything that can be verified statically
+  (banned APIs, size limits, formatting).
+* Keep expected-failure baselines explicit and shrink them over time; do not
+  blanket-disable a rule.
+* A rule must print `file:line` and a fix hint so it is actionable.

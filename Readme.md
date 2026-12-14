@@ -19,7 +19,8 @@
 
 ## Supported Operating Systems:
 
-* XP (SP3, SP2 might or might not work), Vista, 7, 8, 8.1 and 10 both 32-bit and 64-bit
+* Windows 10 and 11 (x86, x64 and ARM64)
+* The executable is portable: no installer, no registry writes, static C runtime
 
 ## [Screenshots](https://xhmikosr.github.io/notepad2-mod/screenshots)
 
@@ -49,4 +50,19 @@
 * <kbd>Ctrl+Alt+Shift+F2</kbd> Expand selection to previous match.
 * <kbd>Ctrl+Shift+Enter</kbd>  New line with toggled auto indent option.
 
-You can use MSVC 2017 to build Notepad2-mod.
+## Building
+
+Requirements: Visual Studio 2026 with the **Desktop development with C++**
+workload and Node.js. The solution is `build/Notepad2.sln` and builds x86,
+x64 and ARM64.
+
+Convenience wrappers live in `resources/tools/bin`:
+
+```bat
+resources\tools\bin\build-all.cmd     :: x86 + x64 + ARM64, Release
+resources\tools\bin\build-x64.cmd     :: x64 Release
+resources\tools\bin\check.cmd         :: static code-quality scan
+```
+
+See `resources/tools/readme.md` for the full command reference and
+`resources/skills/readme.md` for project conventions.

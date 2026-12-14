@@ -1,0 +1,56 @@
+# Performance and threading
+
+The long-term direction is to move work off the main (UI) thread and use modern
+multi-threading where it is safe. This is a gradual migration; correctness and
+the look and feel come first.
+
+## Principles
+
+* The window procedure and message handlers must stay responsive. Never block
+  the UI thread on I/O, hashing, large scans, or waiting for another thread.
+* Prefer message-passing to shared mutable state. Post results back to the UI
+  thread with `PostMessage`/`SendMessage` and a well-defined message.
+* Do not touch HWNDs, GDI objects, or Scintilla from a worker thread unless the
+  engine explicitly supports it.
+* Keep the number of threads bounded; do not create a thread per keystroke.
+* Avoid premature threading. Measure first.
+
+## Patterns
+
+* **File load/save**: parse/convert on a worker, hand the buffer to the UI
+  thread for insertion. Use a dedicated struct for the transfer and free it in
+  the UI thread.
+* **Large searches / replace-all**: run the scan on a worker, post progress,
+  and apply edits in batches on the UI thread.
+* **Syntax / word counts**: compute off-thread, publish immutable results.
+* **Cancellation**: use an atomic flag (e.g. `Interlocked*`) checked in loops;
+  never `TerminateThread`.
+
+## Synchronization
+
+* Use `CRITICAL_SECTION` for short, non-blocking critical sections; never call
+  into the UI or block on I/O while holding one.
+* Use `SRWLOCK` for read-mostly shared data.
+* Use `CONDITION_VARIABLE` instead of sleeping/polling.
+* Use thread-safe queues for producer/consumer hand-off.
+* Every lock needs a documented owner and scope. Prefer lock-free immutable
+  snapshots over fine-grained locking.
+
+## Scintilla
+
+* Scintilla is largely single-threaded for editing. Do document preparation off
+  thread, then call into Scintilla on the UI thread.
+* Batch `SCI_*` calls; avoid one call per character.
+
+## Measuring
+
+* `bin\build-x64.cmd` produces an optimized binary; profile Release, not Debug.
+* Prefer wall-clock timing around real operations and keep instrumentation out
+  of shipped code or behind a debug macro.
+
+## Rules
+
+* No busy-wait loops; no `Sleep()` as synchronization.
+* No detached threads that outlive application shutdown without a join point.
+* No data races. If unsure, protect it and add a comment explaining the
+  ownership.
