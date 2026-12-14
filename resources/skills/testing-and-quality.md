@@ -35,7 +35,7 @@ After changes that touch editing, files or UI, verify:
 3. Open a long path (over 260 chars) if the change touches path handling.
 4. Open at least one highlighted file type (C, HTML, Python) and check colours.
 5. Toggle folding, bookmarks and the toolbar.
-6. Confirm settings persist to `Notepad2.ini` and nothing is written to the
+6. Confirm settings persist to `notepad2.ini` and nothing is written to the
    registry (`reg query HKCU\Software\Notepad2` should show nothing new).
 7. Resize across monitors with different DPI (if touching layout).
 

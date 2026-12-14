@@ -30,8 +30,8 @@
   <PropertyGroup Label="Globals">
     <Keyword>Win32Proj</Keyword>
     <ProjectGuid>{BAAD32AB-CD47-12FD-873C-0BBC204B7641}</ProjectGuid>
-    <ProjectName>Notepad2</ProjectName>
-    <RootNamespace>Notepad2</RootNamespace>
+    <ProjectName>notepad2</ProjectName>
+    <RootNamespace>notepad2</RootNamespace>
   </PropertyGroup>
 
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
@@ -61,7 +61,7 @@
   <PropertyGroup>
     <OutDir>..\bin\$(Platform)\$(Configuration)\</OutDir>
     <IntDir>..\bin\$(Platform)\$(Configuration)\obj\</IntDir>
-    <TargetName>Notepad2</TargetName>
+    <TargetName>notepad2</TargetName>
     <!-- The manifest is embedded through Notepad2.rc (RT_MANIFEST). -->
     <GenerateManifest>false</GenerateManifest>
     <LinkIncremental Condition="'$(Configuration)'=='Debug'">true</LinkIncremental>

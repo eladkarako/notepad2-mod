@@ -22,7 +22,7 @@ bin\build-all.cmd          :: build x86, x64 and arm64 Release
 bin\build-x64.cmd          :: build x64 Release
 bin\build.cmd x64 debug    :: build x64 Debug
 bin\clean.cmd all release  :: clean all Release outputs
-bin\version.cmd            :: regenerate src\VersionRev.h from git
+bin\version.cmd            :: regenerate src\VersionRev.h from version.txt
 bin\check.cmd              :: static code-quality scan
 bin\info.cmd               :: show toolchain information
 ```
@@ -41,7 +41,7 @@ node tools.js check --strict
 | `build [arch] [config] [target]` | Build the solution. Defaults to all Release. |
 | `clean [arch] [config]` | Clean build outputs. |
 | `rebuild [arch] [config]` | Clean then build. |
-| `version` | Generate `src/VersionRev.h` from git history. |
+| `version` | Generate `src/VersionRev.h` from the date in `version.txt` (`YY.MM.DD`). |
 | `check` | Scan `src/` for ANSI APIs, `MAX_PATH`, trailing whitespace and mixed line endings. `--strict` fails on findings. |
 | `lexlink` | Enable only the Scintilla lexers used by Notepad2. `--check` is a dry run. |
 | `info` | Print Node.js and Visual Studio details. |
@@ -62,3 +62,11 @@ tools/
 
 Each `bin/*.cmd` only forwards to a subcommand, so new variations are one small
 file away. Add new behaviour to `lib/`, not to the wrappers.
+
+## Versioning
+
+The version is date based and lives in `version.txt` at the repository root in
+`YY.MM.DD` form (for example `26.12.15`). `version` (and every build) reads that
+file and writes the numeric macros to `src/VersionRev.h`. To cut a release,
+update `version.txt`; do not edit `VersionRev.h` by hand. If `version.txt` is
+missing it is created with today's date.

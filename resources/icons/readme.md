@@ -1,6 +1,6 @@
 # resources/icons
 
-Binary assets embedded into `Notepad2.exe` by `src/Notepad2.rc`.
+Binary assets embedded into `notepad2.exe` by `src/Notepad2.rc`.
 
 | File | Used as |
 | --- | --- |

@@ -49,9 +49,11 @@ ARM64 does not take the x86 SSE option or large-address flag.
 
 ## Versioning
 
-`src/VersionRev.h` is generated from git (`version.cmd`) and is git-ignored.
-`src/Version.h` falls back to zeroed values when the file is absent, so an IDE
-build on a fresh checkout still compiles.
+The version is date based. `version.txt` at the repository root holds the
+release date in `YY.MM.DD` form (for example `26.12.15`). The `version` task (run
+by the build) writes the numeric macros to `src/VersionRev.h`, which is
+git-ignored. Update `version.txt` to bump the version; `Version.h` falls back to
+`0.0.0` if the generated header is absent.
 
 ## What we do not ship
 

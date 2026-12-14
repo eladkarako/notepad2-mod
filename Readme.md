@@ -54,7 +54,9 @@
 
 Requirements: Visual Studio 2026 with the **Desktop development with C++**
 workload and Node.js. The solution is `build/Notepad2.sln` and builds x86,
-x64 and ARM64.
+x64 and ARM64, producing `notepad2.exe`. The version is date based and comes
+from `version.txt` (`YY.MM.DD`); the configuration file follows the executable
+name (`notepad2.exe` → `notepad2.ini`).
 
 Convenience wrappers live in `resources/tools/bin`:
 

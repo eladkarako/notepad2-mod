@@ -41,7 +41,7 @@ Creating a Compact Executable Program File
   Linking to the system CRT slightly improves disk footprint, memory
   usage and startup because the pages for the system CRT are already
   loaded and shared in memory. To achieve this, the release version of
-  Notepad2.exe is built using the Windows Driver Kit (WDK) 7.1.0 tools,
+  notepad2.exe is built using the Windows Driver Kit (WDK) 7.1.0 tools,
   available as a free download from Microsoft. The appropriate build
   scripts can be found in the "wdkbuild" subdirectory. Set %WDKBASEDIR%
   to the directory of the WDK tools on your system.

@@ -2,7 +2,7 @@
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
   <!--
     Application manifest for Notepad2-mod.
-    Embedded into Notepad2.exe through src/Notepad2.rc (RT_MANIFEST 1).
+    Embedded into notepad2.exe through src/Notepad2.rc (RT_MANIFEST 1).
     Keep this file portable: no version substitution is performed.
   -->
   <assemblyIdentity

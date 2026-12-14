@@ -6456,7 +6456,7 @@ int CheckIniFile(LPWSTR lpszFile,LPCWSTR lpszModule)
 int CheckIniFileRedirect(LPWSTR lpszFile,LPCWSTR lpszModule)
 {
   WCHAR tch[MAX_PATH];
-  if (GetPrivateProfileString(L"Notepad2",L"Notepad2.ini",L"",tch,COUNTOF(tch),lpszFile)) {
+  if (GetPrivateProfileString(L"Notepad2",L"notepad2.ini",L"",tch,COUNTOF(tch),lpszFile)) {
     if (CheckIniFile(tch,lpszModule)) {
       lstrcpy(lpszFile,tch);
       return(1);
@@ -6506,11 +6506,6 @@ int FindIniFile() {
   PathRenameExtension(tchTest,L".ini");
   bFound = CheckIniFile(tchTest,tchModule);
 
-  if (!bFound) {
-    lstrcpy(tchTest,L"Notepad2.ini");
-    bFound = CheckIniFile(tchTest,tchModule);
-  }
-
   if (bFound) {
     // allow two redirections: administrator -> user -> custom
     if (CheckIniFileRedirect(tchTest,tchModule))
@@ -6541,11 +6536,8 @@ int TestIniFile() {
     PathAppend(szIniFile,PathFindFileName(wchModule));
     PathRenameExtension(szIniFile,L".ini");
     if (!PathFileExists(szIniFile)) {
-      lstrcpy(PathFindFileName(szIniFile),L"Notepad2.ini");
-      if (!PathFileExists(szIniFile)) {
-        lstrcpy(PathFindFileName(szIniFile),PathFindFileName(wchModule));
-        PathRenameExtension(szIniFile,L".ini");
-      }
+      lstrcpy(PathFindFileName(szIniFile),PathFindFileName(wchModule));
+      PathRenameExtension(szIniFile,L".ini");
     }
   }
 
@@ -6585,7 +6577,7 @@ int CreateIniFileEx(LPCWSTR lpszIniFile) {
     if (hFile != INVALID_HANDLE_VALUE) {
       if (GetFileSize(hFile,NULL) == 0) {
         DWORD dw;
-        WriteFile(hFile,(LPCVOID)L"\xFEFF[Notepad2]\r\n",26,&dw,NULL);
+        WriteFile(hFile,(LPCVOID)L"\xFEFF[notepad2]\r\n",26,&dw,NULL);
       }
       CloseHandle(hFile);
       return(1);

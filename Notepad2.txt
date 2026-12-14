@@ -64,7 +64,7 @@ New in Version 4.2.25 (released May 06, 2011)
   - Move window to default position on current screen (Ctrl+Shift+P)
   - Fixed Notepad .LOG feature (broken since 4.1.24)
   - Launch command uses current file directory as working directory
-  - Don't lock any directories except the one containing Notepad2.exe
+  - Don't lock any directories except the one containing notepad2.exe
   - Forward system MRU, taskbar and jump list behaviour to new windows
   - Always show file name extensions (ignore Windows Explorer setting)
   - Check availability of "Consolas" when set as default font
@@ -83,7 +83,7 @@ New in Version 4.2.25 (released May 06, 2011)
   - Improved overall look of toolbar buttons on Windows 2k
   - Lower frequency of NFS access delays by caching file display names
   - Improved compatibility with Windows 7
-  - Released x64 build of Notepad2.exe
+  - Released x64 build of notepad2.exe
   - Updated Scintilla library to 2.24
 
 
@@ -116,7 +116,7 @@ New in Version 4.0.23 (released October 06, 2009)
   - Added missing keywords to JavaScript schemes
   - Further simplified syntax schemes by consolidating certain styles
   - More accurate "mode" file variable matching with tightened rules
-  - Avoid repetitive zone checks when running Notepad2.exe internally
+  - Avoid repetitive zone checks when running notepad2.exe internally
   - Fixed choice of encoding conversion prompt being ignored
   - Fixed recent file dialog hang with inaccessible UNC paths
   - Internal changes to allow complete internationalization (future)
@@ -156,7 +156,7 @@ New in Version 4.0.22 (released July 28, 2009)
   - Remapped "Title Case" hotkey to Ctrl+Alt+I
   - Remapped "Sentence Case" hotkey to Ctrl+Alt+O
   - Fixed various minor bugs
-  - Notepad2.exe program file no longer compressed with UPX
+  - notepad2.exe program file no longer compressed with UPX
   - Updated Scintilla library to 1.79
 
 
@@ -208,7 +208,7 @@ New in Version 3.1.21 (released June 21, 2009)
   - Fixed some find and replace problems
   - Fixed several memory leaks when saving files
   - Fixed several memory leaks for editing operations
-  - Reduced size of Notepad2.exe program file
+  - Reduced size of notepad2.exe program file
 
 
 New in Version 3.0.20 (released October 31, 2008)
@@ -287,7 +287,7 @@ New in Version 2.0.18 (released July 26, 2007)
   - "Select To Next" (F2) and "Select To Previous" (Shift+F2)
   - "Save Find Text" (Alt+F3) for later use with F2, F3, etc.
   - "Swap" (Ctrl+K) to exchange selected text with clipboard contents
-  - Notepad2.exe program file is compressed with UPX by default
+  - notepad2.exe program file is compressed with UPX by default
 
 
 New in Version 2.0.17 (released July 24, 2007)
@@ -517,7 +517,7 @@ New in Version 1.0.01 (released April 15, 2004)
 
 Installation and Uninstallation
 
-  Just put a copy of Notepad2.exe and Notepad2.ini to any directory on
+  Just put a copy of notepad2.exe and notepad2.ini to any directory on
   your computer. To uninstall Notepad2, simply delete these two files.
   Notepad2 does not create any registry entries on your computer.
 
@@ -797,7 +797,7 @@ Regular Expression Syntax
 
 Command Line Switches
 
-  Notepad2.exe [encoding] [line-ending-mode] [/e id] [/g ln[,col]]
+  notepad2.exe [encoding] [line-ending-mode] [/e id] [/g ln[,col]]
                [/m[-][r|b] text] [/l|/l0] [/q] [/s ext] [/d] [/h] [/x]
                [/c] [/b] [/n|/ns] [/r|/rs]
                [/p x,y,cx,cy[,max]|/p0|/ps|/p[f|l|t|r|b|m]]

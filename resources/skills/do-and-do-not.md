@@ -47,9 +47,12 @@ ask before making a sweeping change.
 | Toolset | Visual Studio 2026 / `v145` |
 | Architectures | x86 (`Win32`), `x64`, `ARM64` |
 | Runtime | static CRT (`/MT`) |
-| Config | `resources/config/Notepad2.ini` |
+| Config | `resources/config/notepad2.ini` |
 | Manifest | `resources/manifest/app.manifest` |
 | Icons | `resources/icons/` |
 | Tooling | `resources/tools/` (`bin/*.cmd`, `lib/*.js`) |
-| Version file | `src/VersionRev.h` (generated, ignored) |
+| Version file | `version.txt` (YY.MM.DD, tracked) |
+| Generated version | `src/VersionRev.h` (ignored) |
+| Executable | `notepad2.exe` |
+| Config file | `notepad2.ini` (matches the executable name) |
 | Solution | `build/Notepad2.sln` |
