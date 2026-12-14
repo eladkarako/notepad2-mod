@@ -9,6 +9,9 @@ ask before making a sweeping change.
   change is explicitly requested.
 * Do use wide Win32 APIs (`...W`, or `...ExW` when an extended variant is
   needed). Prefer explicit `W` names in new code.
+* Do use `src/PathHelper.h` (`MAX_PATH_LONG`, `Path*Long`, `PathToExtendedPath`)
+  for any path that may exceed `MAX_PATH` instead of the legacy SHLWAPI
+  `Path*` helpers.
 * Do keep the app portable: local `.ini`, no registry, no installer, no system
   changes.
 * Do link the static CRT (`/MT`) and keep the executable self-contained.

@@ -31,14 +31,25 @@ intent is obvious and mistakes are impossible.
 
 Long-path support needs both the manifest flag and correct code:
 
-* The manifest already sets `longPathAware`.
-* Do not derive paths into `WCHAR buf[MAX_PATH]`. Allocate based on the actual
-  length or use `StringCch*` with a clearly sized buffer.
-* Use the `\\?\` prefix for absolute paths where the API does not automatically
-  handle long paths, or rely on `longPathAware` for modern APIs.
-* When calling `GetFullPathNameW`, call it twice (size query, then fill) rather
-  than assuming `MAX_PATH`.
-* `MAX_PATH` occurrences are tracked by `check.cmd`. Reduce them over time.
+* The manifest sets `longPathAware`.
+* `src/PathHelper.h` holds the shared long-path toolkit. Use it instead of the
+  legacy SHLWAPI `Path*` helpers when a path may exceed `MAX_PATH`:
+  * `MAX_PATH_LONG` (32767) for buffers that hold a complete path.
+  * `PathGetModuleFileName`, `PathExpandEnvironmentStrings`,
+    `PathCanonicalizeLong` for the corresponding Win32 calls without the
+    `MAX_PATH` ceiling.
+  * `PathAppendLong`, `PathRemoveFileSpecLong`, `PathRenameExtensionLong` as
+    long-path-aware replacements for `PathAppend`, `PathRemoveFileSpec` and
+    `PathRenameExtension`.
+  * `PathToExtendedPath` / `PathFromExtendedPath` to add or strip a `\\?\`
+    (or `\\?\UNC\`) prefix for file APIs.
+  * `PathCreateDirectoryTree` to create a directory chain beyond `MAX_PATH`.
+* Do not format a path into `WCHAR buf[MAX_PATH]`. Use `MAX_PATH_LONG` (or a
+  heap buffer sized from the real length) for full paths; reserve `MAX_PATH`
+  for display-only excerpts.
+* Prefer size-query calls (e.g. `GetFullPathNameW` twice) over assuming a size.
+* `MAX_PATH` occurrences are tracked by `check.cmd`. Reduce them over time;
+  `MAX_PATH_LONG` is the intended replacement and is not flagged.
 
 ## Encoding
 

@@ -2300,7 +2300,7 @@ INT_PTR CALLBACK InfoBoxDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 //  InfoBox()
 //
 //
-extern WCHAR szIniFile[MAX_PATH];
+extern WCHAR szIniFile[MAX_PATH_LONG];
 
 INT_PTR InfoBox(int iType,LPCWSTR lpstrSetting,int uidMessage,...)
 {

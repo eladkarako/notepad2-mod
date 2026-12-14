@@ -31,7 +31,8 @@ const ANSI_APIS = [
   'SetEnvironmentVariableA',
   'ExpandEnvironmentStringsA',
   'LoadLibraryA',
-  'GetProcAddress',
+  // GetProcAddress has no wide variant: it is the correct way to resolve
+  // dynamically loaded entry points, so it is intentionally not flagged.
   'GetPrivateProfileStringA',
   'WritePrivateProfileStringA',
   'GetPrivateProfileSectionA',
@@ -61,8 +62,52 @@ function lineNumberAt(text, index) {
   return text.slice(0, index).split(LINE_ENDINGS).length;
 }
 
+// Blank out // and /* */ comments while preserving length and line breaks, so
+// matches found in the result map back to the original line numbers. String and
+// character literals are tracked so comment markers inside them are ignored.
+function stripComments(text) {
+  const out = text.split('');
+  const n = text.length;
+  let i = 0;
+  let state = 'normal';
+
+  const blank = (index) => {
+    if (index < n && out[index] !== '\n' && out[index] !== '\r') out[index] = ' ';
+  };
+
+  while (i < n) {
+    const c = text[i];
+    const d = i + 1 < n ? text[i + 1] : '';
+
+    if (state === 'normal') {
+      if (c === '/' && d === '/') { state = 'line'; blank(i); blank(i + 1); i += 2; continue; }
+      if (c === '/' && d === '*') { state = 'block'; blank(i); blank(i + 1); i += 2; continue; }
+      if (c === '"') { state = 'string'; i++; continue; }
+      if (c === "'") { state = 'char'; i++; continue; }
+      i++;
+    } else if (state === 'line') {
+      if (c === '\n' || c === '\r') { state = 'normal'; i++; continue; }
+      blank(i); i++;
+    } else if (state === 'block') {
+      if (c === '*' && d === '/') { blank(i); blank(i + 1); state = 'normal'; i += 2; continue; }
+      blank(i); i++;
+    } else if (state === 'string') {
+      if (c === '\\') { i += 2; continue; }
+      if (c === '"') state = 'normal';
+      i++;
+    } else if (state === 'char') {
+      if (c === '\\') { i += 2; continue; }
+      if (c === "'") state = 'normal';
+      i++;
+    }
+  }
+
+  return out.join('');
+}
+
 function scanFile(file) {
   const text = fs.readFileSync(file, 'utf8');
+  const code = stripComments(text);
   const relative = relativeToRoot(file, paths.root);
   const problems = [];
 
@@ -80,22 +125,23 @@ function scanFile(file) {
     problems.push({ file: relative, line: 1, rule: 'mixed-line-endings', message: 'file mixes CRLF and LF line endings' });
   }
 
-  // ANSI Win32 APIs.
-  for (const match of text.matchAll(ANSI_RE)) {
+  // ANSI Win32 APIs (comments are ignored via `code`).
+  for (const match of code.matchAll(ANSI_RE)) {
     problems.push({
       file: relative,
-      line: lineNumberAt(text, match.index),
+      line: lineNumberAt(code, match.index),
       rule: 'ansi-api',
       message: `avoid ${match[1]}; prefer the W or ExW variant`,
     });
   }
 
-  // MAX_PATH is the classic length limit we want to move away from.
+  // MAX_PATH is the classic length limit we want to move away from. Only real
+  // code is scanned, so prose in comments does not inflate the count.
   const maxPathRe = /\bMAX_PATH\b/g;
-  for (const match of text.matchAll(maxPathRe)) {
+  for (const match of code.matchAll(maxPathRe)) {
     problems.push({
       file: relative,
-      line: lineNumberAt(text, match.index),
+      line: lineNumberAt(code, match.index),
       rule: 'max-path',
       message: 'MAX_PATH fixed-size path buffer; consider a dynamic/wide path',
     });

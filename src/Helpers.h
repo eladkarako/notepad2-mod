@@ -20,6 +20,8 @@
 
 
 
+#include "PathHelper.h"
+
 extern HINSTANCE g_hInstance;
 extern UINT16 g_uWinVer;
 
@@ -28,7 +30,7 @@ extern UINT16 g_uWinVer;
 #define CSTRLEN(s)  (COUNTOF(s)-1)
 
 
-extern WCHAR szIniFile[MAX_PATH];
+extern WCHAR szIniFile[MAX_PATH_LONG];
 #define IniGetString(lpSection,lpName,lpDefault,lpReturnedStr,nSize) \
   GetPrivateProfileString(lpSection,lpName,lpDefault,lpReturnedStr,nSize,szIniFile)
 #define IniGetInt(lpSection,lpName,nDefault) \

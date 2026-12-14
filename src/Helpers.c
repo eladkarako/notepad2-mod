@@ -152,7 +152,7 @@ HRESULT PrivateSetCurrentProcessExplicitAppUserModelID(PCWSTR AppID)
     return(S_OK);
 
   pfnSetCurrentProcessExplicitAppUserModelID =
-    GetProcAddress(GetModuleHandleA("shell32.dll"),"SetCurrentProcessExplicitAppUserModelID");
+    GetProcAddress(GetModuleHandleW(L"shell32.dll"),"SetCurrentProcessExplicitAppUserModelID");
 
   if (pfnSetCurrentProcessExplicitAppUserModelID)
     return((HRESULT)pfnSetCurrentProcessExplicitAppUserModelID(AppID));
@@ -1443,10 +1443,7 @@ void PathFixBackslashes(LPWSTR lpsz)
 //
 void ExpandEnvironmentStringsEx(LPWSTR lpSrc,DWORD dwSrc)
 {
-  WCHAR szBuf[312];
-
-  if (ExpandEnvironmentStrings(lpSrc,szBuf,COUNTOF(szBuf)))
-    lstrcpyn(lpSrc,szBuf,dwSrc);
+  PathExpandEnvironmentStrings(lpSrc,dwSrc);
 }
 
 

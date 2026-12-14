@@ -92,8 +92,8 @@ TBBUTTON  tbbMainWnd[] = { {0,IDT_FILE_NEW,TBSTATE_ENABLED,TBSTYLE_BUTTON,0,0},
                            {23,IDT_VIEW_TOGGLEFOLDS,TBSTATE_ENABLED,TBSTYLE_BUTTON,0,0},
                            {24,IDT_FILE_LAUNCH,TBSTATE_ENABLED,TBSTYLE_BUTTON,0,0} };
 
-WCHAR      szIniFile[MAX_PATH] = L"";
-WCHAR      szIniFile2[MAX_PATH] = L"";
+WCHAR      szIniFile[MAX_PATH_LONG] = L"";
+WCHAR      szIniFile2[MAX_PATH_LONG] = L"";
 BOOL      bSaveSettings;
 BOOL      bSaveRecentFiles;
 BOOL      bSaveFindReplace;
@@ -6418,35 +6418,39 @@ void LoadFlags()
 //
 int CheckIniFile(LPWSTR lpszFile,LPCWSTR lpszModule)
 {
-  WCHAR tchFileExpanded[MAX_PATH];
-  WCHAR tchBuild[MAX_PATH];
-  ExpandEnvironmentStrings(lpszFile,tchFileExpanded,COUNTOF(tchFileExpanded));
+  WCHAR tchFileExpanded[MAX_PATH_LONG];
+  WCHAR tchBuild[MAX_PATH_LONG];
+  LPWSTR pszName;
+
+  lstrcpyn(tchFileExpanded,lpszFile,COUNTOF(tchFileExpanded));
+  PathExpandEnvironmentStrings(tchFileExpanded,COUNTOF(tchFileExpanded));
 
   if (PathIsRelative(tchFileExpanded)) {
     // program directory
-    lstrcpy(tchBuild,lpszModule);
-    lstrcpy(PathFindFileName(tchBuild),tchFileExpanded);
+    lstrcpyn(tchBuild,lpszModule,COUNTOF(tchBuild));
+    pszName = PathFindFileName(tchBuild);
+    lstrcpyn(pszName,tchFileExpanded,COUNTOF(tchBuild) - (int)(pszName - tchBuild));
     if (PathFileExists(tchBuild)) {
-      lstrcpy(lpszFile,tchBuild);
+      lstrcpynW(lpszFile,tchBuild,MAX_PATH_LONG);
       return(1);
     }
     // %appdata%
     if (S_OK == SHGetFolderPath(NULL,CSIDL_APPDATA,NULL,SHGFP_TYPE_CURRENT,tchBuild)) {
-      PathAppend(tchBuild,tchFileExpanded);
+      PathAppendLong(tchBuild,COUNTOF(tchBuild),tchFileExpanded);
       if (PathFileExists(tchBuild)) {
-        lstrcpy(lpszFile,tchBuild);
+        lstrcpynW(lpszFile,tchBuild,MAX_PATH_LONG);
         return(1);
       }
     }
     // general
     if (SearchPath(NULL,tchFileExpanded,NULL,COUNTOF(tchBuild),tchBuild,NULL)) {
-      lstrcpy(lpszFile,tchBuild);
+      lstrcpynW(lpszFile,tchBuild,MAX_PATH_LONG);
       return(1);
     }
   }
 
   else if (PathFileExists(tchFileExpanded)) {
-    lstrcpy(lpszFile,tchFileExpanded);
+    lstrcpynW(lpszFile,tchFileExpanded,MAX_PATH_LONG);
     return(1);
   }
 
@@ -6455,22 +6459,25 @@ int CheckIniFile(LPWSTR lpszFile,LPCWSTR lpszModule)
 
 int CheckIniFileRedirect(LPWSTR lpszFile,LPCWSTR lpszModule)
 {
-  WCHAR tch[MAX_PATH];
+  WCHAR tch[MAX_PATH_LONG];
   if (GetPrivateProfileString(L"Notepad2",L"notepad2.ini",L"",tch,COUNTOF(tch),lpszFile)) {
     if (CheckIniFile(tch,lpszModule)) {
-      lstrcpy(lpszFile,tch);
+      lstrcpynW(lpszFile,tch,MAX_PATH_LONG);
       return(1);
     }
     else {
-      WCHAR tchFileExpanded[MAX_PATH];
-      ExpandEnvironmentStrings(tch,tchFileExpanded,COUNTOF(tchFileExpanded));
+      WCHAR tchFileExpanded[MAX_PATH_LONG];
+      LPWSTR pszName;
+      lstrcpyn(tchFileExpanded,tch,COUNTOF(tchFileExpanded));
+      PathExpandEnvironmentStrings(tchFileExpanded,COUNTOF(tchFileExpanded));
       if (PathIsRelative(tchFileExpanded)) {
-        lstrcpy(lpszFile,lpszModule);
-        lstrcpy(PathFindFileName(lpszFile),tchFileExpanded);
+        lstrcpynW(lpszFile,lpszModule,MAX_PATH_LONG);
+        pszName = PathFindFileName(lpszFile);
+        lstrcpyn(pszName,tchFileExpanded,MAX_PATH_LONG - (int)(pszName - lpszFile));
         return(1);
       }
       else {
-        lstrcpy(lpszFile,tchFileExpanded);
+        lstrcpynW(lpszFile,tchFileExpanded,MAX_PATH_LONG);
         return(1);
       }
     }
@@ -6481,9 +6488,9 @@ int CheckIniFileRedirect(LPWSTR lpszFile,LPCWSTR lpszModule)
 int FindIniFile() {
 
   int bFound = 0;
-  WCHAR tchTest[MAX_PATH];
-  WCHAR tchModule[MAX_PATH];
-  GetModuleFileName(NULL,tchModule,COUNTOF(tchModule));
+  WCHAR tchTest[MAX_PATH_LONG];
+  WCHAR tchModule[MAX_PATH_LONG];
+  PathGetModuleFileName(NULL,tchModule,COUNTOF(tchModule));
 
   if (lstrlen(szIniFile)) {
     if (lstrcmpi(szIniFile,L"*?") == 0)
@@ -6492,30 +6499,30 @@ int FindIniFile() {
       if (!CheckIniFile(szIniFile,tchModule)) {
         ExpandEnvironmentStringsEx(szIniFile,COUNTOF(szIniFile));
         if (PathIsRelative(szIniFile)) {
-          lstrcpy(tchTest,tchModule);
-          PathRemoveFileSpec(tchTest);
-          PathAppend(tchTest,szIniFile);
-          lstrcpy(szIniFile,tchTest);
+          lstrcpyn(tchTest,tchModule,COUNTOF(tchTest));
+          PathRemoveFileSpecLong(tchTest,COUNTOF(tchTest));
+          PathAppendLong(tchTest,COUNTOF(tchTest),szIniFile);
+          lstrcpyn(szIniFile,tchTest,COUNTOF(szIniFile));
         }
       }
     }
     return(1);
   }
 
-  lstrcpy(tchTest,PathFindFileName(tchModule));
-  PathRenameExtension(tchTest,L".ini");
+  lstrcpyn(tchTest,PathFindFileName(tchModule),COUNTOF(tchTest));
+  PathRenameExtensionLong(tchTest,COUNTOF(tchTest),L".ini");
   bFound = CheckIniFile(tchTest,tchModule);
 
   if (bFound) {
     // allow two redirections: administrator -> user -> custom
     if (CheckIniFileRedirect(tchTest,tchModule))
       CheckIniFileRedirect(tchTest,tchModule);
-    lstrcpy(szIniFile,tchTest);
+    lstrcpyn(szIniFile,tchTest,COUNTOF(szIniFile));
   }
 
   else {
-    lstrcpy(szIniFile,tchModule);
-    PathRenameExtension(szIniFile,L".ini");
+    lstrcpyn(szIniFile,tchModule,COUNTOF(szIniFile));
+    PathRenameExtensionLong(szIniFile,COUNTOF(szIniFile),L".ini");
   }
 
   return(1);
@@ -6531,13 +6538,15 @@ int TestIniFile() {
   }
 
   if (PathIsDirectory(szIniFile) || *CharPrev(szIniFile,StrEnd(szIniFile)) == L'\\') {
-    WCHAR wchModule[MAX_PATH];
-    GetModuleFileName(NULL,wchModule,COUNTOF(wchModule));
-    PathAppend(szIniFile,PathFindFileName(wchModule));
-    PathRenameExtension(szIniFile,L".ini");
+    WCHAR wchModule[MAX_PATH_LONG];
+    LPWSTR pszName;
+    PathGetModuleFileName(NULL,wchModule,COUNTOF(wchModule));
+    PathAppendLong(szIniFile,COUNTOF(szIniFile),PathFindFileName(wchModule));
+    PathRenameExtensionLong(szIniFile,COUNTOF(szIniFile),L".ini");
     if (!PathFileExists(szIniFile)) {
-      lstrcpy(PathFindFileName(szIniFile),PathFindFileName(wchModule));
-      PathRenameExtension(szIniFile,L".ini");
+      pszName = PathFindFileName(szIniFile);
+      lstrcpyn(pszName,PathFindFileName(wchModule),COUNTOF(szIniFile) - (int)(pszName - szIniFile));
+      PathRenameExtensionLong(szIniFile,COUNTOF(szIniFile),L".ini");
     }
   }
 
@@ -6562,15 +6571,16 @@ int CreateIniFileEx(LPCWSTR lpszIniFile) {
   if (*lpszIniFile) {
 
     HANDLE hFile;
-    WCHAR *pwchTail;
+    WCHAR tchDirectory[MAX_PATH_LONG];
+    WCHAR tchExtended[MAX_PATH_LONG];
 
-    if (pwchTail = StrRChrW(lpszIniFile,NULL,L'\\')) {
-      *pwchTail = 0;
-      SHCreateDirectoryEx(NULL,lpszIniFile,NULL);
-      *pwchTail = L'\\';
-    }
+    lstrcpyn(tchDirectory,lpszIniFile,COUNTOF(tchDirectory));
+    if (PathRemoveFileSpecLong(tchDirectory,COUNTOF(tchDirectory)))
+      PathCreateDirectoryTree(tchDirectory);
 
-    hFile = CreateFile(lpszIniFile,
+    PathToExtendedPath(lpszIniFile,tchExtended,COUNTOF(tchExtended));
+
+    hFile = CreateFile(tchExtended,
               GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,
               NULL,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,NULL);
     dwLastIOError = GetLastError();

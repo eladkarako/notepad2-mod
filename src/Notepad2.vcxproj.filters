@@ -30,6 +30,9 @@
     <ClCompile Include="Notepad2.c">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="PathHelper.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Print.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -51,6 +54,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Notepad2.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="PathHelper.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="SciCall.h">
