@@ -362,9 +362,9 @@ BOOL SetWindowTitle(HWND hwnd,UINT uIDAppName,BOOL bIsElevated,UINT uIDUntitled,
   WCHAR szAppName[128];
   WCHAR szElevatedAppName[128];
   WCHAR szReadOnly[32];
-  WCHAR szTitle[512];
-  static WCHAR szCachedFile[MAX_PATH];
-  static WCHAR szCachedDisplayName[MAX_PATH];
+  WCHAR szTitle[MAX_PATH_LONG + 256];
+  static WCHAR szCachedFile[MAX_PATH_LONG];
+  static WCHAR szCachedDisplayName[MAX_PATH_LONG];
   static const WCHAR *pszSep = L" - ";
   static const WCHAR *pszMod = L"* ";
 
@@ -405,9 +405,9 @@ BOOL SetWindowTitle(HWND hwnd,UINT uIDAppName,BOOL bIsElevated,UINT uIDUntitled,
       }
       lstrcat(szTitle,szCachedDisplayName);
       if (iFormat == 1) {
-        WCHAR tchPath[MAX_PATH];
+        WCHAR tchPath[MAX_PATH_LONG];
         StrCpyN(tchPath,lpszFile,COUNTOF(tchPath));
-        PathRemoveFileSpec(tchPath);
+        PathRemoveFileSpecLong(tchPath,COUNTOF(tchPath));
         StrCat(szTitle,L" [");
         StrCat(szTitle,tchPath);
         StrCat(szTitle,L"]");
@@ -1133,11 +1133,11 @@ BOOL PathGetLnkPath(LPCWSTR pszLnkFile,LPWSTR pszResPath,int cchResPath)
 BOOL PathIsLnkToDirectory(LPCWSTR pszPath,LPWSTR pszResPath,int cchResPath)
 {
 
-  WCHAR tchResPath[MAX_PATH];
+  WCHAR tchResPath[MAX_PATH_LONG];
 
   if (PathIsLnkFile(pszPath)) {
 
-    if (PathGetLnkPath(pszPath,tchResPath,sizeof(WCHAR)*COUNTOF(tchResPath))) {
+    if (PathGetLnkPath(pszPath,tchResPath,COUNTOF(tchResPath))) {
 
       if (PathIsDirectory(tchResPath)) {
 
@@ -1171,13 +1171,13 @@ BOOL PathIsLnkToDirectory(LPCWSTR pszPath,LPWSTR pszResPath,int cchResPath)
 BOOL PathCreateDeskLnk(LPCWSTR pszDocument)
 {
 
-  WCHAR tchExeFile[MAX_PATH];
-  WCHAR tchDocTemp[MAX_PATH];
-  WCHAR tchArguments[MAX_PATH+16];
-  WCHAR tchLinkDir[MAX_PATH];
+  WCHAR tchExeFile[MAX_PATH_LONG];
+  WCHAR tchDocTemp[MAX_PATH_LONG];
+  WCHAR tchArguments[MAX_PATH_LONG+16];
+  WCHAR tchLinkDir[MAX_PATH_LONG];
   WCHAR tchDescription[64];
 
-  WCHAR tchLnkFileName[MAX_PATH];
+  WCHAR tchLnkFileName[MAX_PATH_LONG];
 
   IShellLink *psl;
   BOOL bSucceeded = FALSE;
@@ -1187,13 +1187,13 @@ BOOL PathCreateDeskLnk(LPCWSTR pszDocument)
     return TRUE;
 
   // init strings
-  GetModuleFileName(NULL,tchExeFile,COUNTOF(tchExeFile));
+  PathGetModuleFileName(NULL,tchExeFile,COUNTOF(tchExeFile));
 
-  lstrcpy(tchDocTemp,pszDocument);
+  lstrcpyn(tchDocTemp,pszDocument,COUNTOF(tchDocTemp));
   PathQuoteSpaces(tchDocTemp);
 
   lstrcpy(tchArguments,L"-n ");
-  lstrcat(tchArguments,tchDocTemp);
+  StrCatBuff(tchArguments,tchDocTemp,COUNTOF(tchArguments));
 
   SHGetSpecialFolderPath(NULL,tchLinkDir,CSIDL_DESKTOPDIRECTORY,TRUE);
 
@@ -1211,17 +1211,11 @@ BOOL PathCreateDeskLnk(LPCWSTR pszDocument)
 
     if (SUCCEEDED(psl->lpVtbl->QueryInterface(psl,&IID_IPersistFile,&ppf)))
     {
-      WORD wsz[MAX_PATH];
-
-      /*MultiByteToWideChar(CP_ACP,MB_PRECOMPOSED,
-                          tchLnkFileName,-1,wsz,MAX_PATH);*/
-      lstrcpy(wsz,tchLnkFileName);
-
       psl->lpVtbl->SetPath(psl,tchExeFile);
       psl->lpVtbl->SetArguments(psl,tchArguments);
       psl->lpVtbl->SetDescription(psl,tchDescription);
 
-      if (SUCCEEDED(ppf->lpVtbl->Save(ppf,wsz,TRUE)))
+      if (SUCCEEDED(ppf->lpVtbl->Save(ppf,tchLnkFileName,TRUE)))
         bSucceeded = TRUE;
 
       ppf->lpVtbl->Release(ppf);
@@ -1246,7 +1240,7 @@ BOOL PathCreateDeskLnk(LPCWSTR pszDocument)
 BOOL PathCreateFavLnk(LPCWSTR pszName,LPCWSTR pszTarget,LPCWSTR pszDir)
 {
 
-  WCHAR tchLnkFileName[MAX_PATH];
+  WCHAR tchLnkFileName[MAX_PATH_LONG];
 
   IShellLink *psl;
   BOOL bSucceeded = FALSE;
@@ -1254,11 +1248,11 @@ BOOL PathCreateFavLnk(LPCWSTR pszName,LPCWSTR pszTarget,LPCWSTR pszDir)
   if (!pszName || lstrlen(pszName) == 0)
     return TRUE;
 
-  lstrcpy(tchLnkFileName,pszDir);
-  PathAppend(tchLnkFileName,pszName);
-  lstrcat(tchLnkFileName,L".lnk");
+  lstrcpyn(tchLnkFileName,pszDir,COUNTOF(tchLnkFileName));
+  PathAppendLong(tchLnkFileName,COUNTOF(tchLnkFileName),pszName);
+  StrCatBuff(tchLnkFileName,L".lnk",COUNTOF(tchLnkFileName));
 
-  if (PathFileExists(tchLnkFileName))
+  if (PathFileExistsLong(tchLnkFileName))
     return FALSE;
 
   if (SUCCEEDED(CoCreateInstance(&CLSID_ShellLink,NULL,
@@ -1269,15 +1263,9 @@ BOOL PathCreateFavLnk(LPCWSTR pszName,LPCWSTR pszTarget,LPCWSTR pszDir)
 
     if (SUCCEEDED(psl->lpVtbl->QueryInterface(psl,&IID_IPersistFile,&ppf)))
     {
-      WORD wsz[MAX_PATH];
-
-      /*MultiByteToWideChar(CP_ACP,MB_PRECOMPOSED,
-                          tchLnkFileName,-1,wsz,MAX_PATH);*/
-      lstrcpy(wsz,tchLnkFileName);
-
       psl->lpVtbl->SetPath(psl,pszTarget);
 
-      if (SUCCEEDED(ppf->lpVtbl->Save(ppf,wsz,TRUE)))
+      if (SUCCEEDED(ppf->lpVtbl->Save(ppf,tchLnkFileName,TRUE)))
         bSucceeded = TRUE;
 
       ppf->lpVtbl->Release(ppf);
@@ -1674,7 +1662,7 @@ BOOL MRU_AddFile(LPMRULIST pmru,LPCWSTR pszFile,BOOL bRelativePath,BOOL bUnexpan
       break;
     }
     else {
-      WCHAR wchItem[MAX_PATH];
+      WCHAR wchItem[MAX_PATH_LONG];
       PathAbsoluteFromApp(pmru->pszItems[i],wchItem,COUNTOF(wchItem),TRUE);
       if (lstrcmpi(wchItem,pszFile) == 0) {
         LocalFree(pmru->pszItems[i]);
@@ -1687,7 +1675,7 @@ BOOL MRU_AddFile(LPMRULIST pmru,LPCWSTR pszFile,BOOL bRelativePath,BOOL bUnexpan
     pmru->pszItems[i] = pmru->pszItems[i-1];
 
   if (bRelativePath) {
-    WCHAR wchFile[MAX_PATH];
+    WCHAR wchFile[MAX_PATH_LONG];
     PathRelativeToApp((LPWSTR)pszFile,wchFile,COUNTOF(wchFile),TRUE,TRUE,bUnexpandMyDocs);
     pmru->pszItems[0] = StrDup(wchFile);
   }
@@ -1834,7 +1822,7 @@ BOOL MRU_MergeSave(LPMRULIST pmru,BOOL bAddFiles,BOOL bRelativePath,BOOL bUnexpa
   if (bAddFiles) {
     for (i = pmru->iSize-1; i >= 0; i--) {
       if (pmru->pszItems[i]) {
-        WCHAR wchItem[MAX_PATH];
+        WCHAR wchItem[MAX_PATH_LONG];
         PathAbsoluteFromApp(pmru->pszItems[i],wchItem,COUNTOF(wchItem),TRUE);
         MRU_AddFile(pmruBase,wchItem,bRelativePath,bUnexpandMyDocs);
       }
