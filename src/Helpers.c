@@ -943,15 +943,15 @@ void PathRelativeToApp(
   LPWSTR lpszSrc,LPWSTR lpszDest,int cchDest,BOOL bSrcIsFile,
   BOOL bUnexpandEnv,BOOL bUnexpandMyDocs) {
 
-  WCHAR wchAppPath[MAX_PATH];
-  WCHAR wchWinDir[MAX_PATH];
-  WCHAR wchUserFiles[MAX_PATH];
-  WCHAR wchPath[MAX_PATH];
-  WCHAR wchResult[MAX_PATH];
+  WCHAR wchAppPath[MAX_PATH_LONG];
+  WCHAR wchWinDir[MAX_PATH_LONG];
+  WCHAR wchUserFiles[MAX_PATH_LONG];
+  WCHAR wchPath[MAX_PATH_LONG];
+  WCHAR wchResult[MAX_PATH_LONG];
   DWORD dwAttrTo = (bSrcIsFile) ? 0 : FILE_ATTRIBUTE_DIRECTORY;
 
-  GetModuleFileName(NULL,wchAppPath,COUNTOF(wchAppPath));
-  PathRemoveFileSpec(wchAppPath);
+  PathGetModuleFileName(NULL,wchAppPath,COUNTOF(wchAppPath));
+  PathRemoveFileSpecLong(wchAppPath,COUNTOF(wchAppPath));
   GetWindowsDirectory(wchWinDir,COUNTOF(wchWinDir));
   SHGetFolderPath(NULL,CSIDL_PERSONAL,NULL,SHGFP_TYPE_CURRENT,wchUserFiles);
 
@@ -961,8 +961,8 @@ void PathRelativeToApp(
        PathIsPrefix(wchUserFiles,lpszSrc) &&
        PathRelativePathTo(wchPath,wchUserFiles,FILE_ATTRIBUTE_DIRECTORY,lpszSrc,dwAttrTo)) {
     lstrcpy(wchUserFiles,L"%CSIDL:MYDOCUMENTS%");
-    PathAppend(wchUserFiles,wchPath);
-    lstrcpy(wchPath,wchUserFiles);
+    PathAppendLong(wchUserFiles,COUNTOF(wchUserFiles),wchPath);
+    lstrcpyn(wchPath,wchUserFiles,COUNTOF(wchPath));
   }
   else if (PathIsRelative(lpszSrc) || PathCommonPrefix(wchAppPath,wchWinDir,NULL))
     lstrcpyn(wchPath,lpszSrc,COUNTOF(wchPath));
@@ -979,9 +979,9 @@ void PathRelativeToApp(
     lstrcpyn(wchResult,wchPath,COUNTOF(wchResult));
 
   if (lpszDest == NULL || lpszSrc == lpszDest)
-    lstrcpyn(lpszSrc,wchResult,(cchDest == 0) ? MAX_PATH : cchDest);
+    lstrcpyn(lpszSrc,wchResult,(cchDest == 0) ? MAX_PATH_LONG : cchDest);
   else
-    lstrcpyn(lpszDest,wchResult,(cchDest == 0) ? MAX_PATH : cchDest);
+    lstrcpyn(lpszDest,wchResult,(cchDest == 0) ? MAX_PATH_LONG : cchDest);
 }
 
 
@@ -991,12 +991,12 @@ void PathRelativeToApp(
 //
 void PathAbsoluteFromApp(LPWSTR lpszSrc,LPWSTR lpszDest,int cchDest,BOOL bExpandEnv) {
 
-  WCHAR wchPath[MAX_PATH];
-  WCHAR wchResult[MAX_PATH];
+  WCHAR wchPath[MAX_PATH_LONG];
+  WCHAR wchResult[MAX_PATH_LONG];
 
   if (StrCmpNI(lpszSrc,L"%CSIDL:MYDOCUMENTS%",CSTRLEN("%CSIDL:MYDOCUMENTS%")) == 0) {
     SHGetFolderPath(NULL,CSIDL_PERSONAL,NULL,SHGFP_TYPE_CURRENT,wchPath);
-    PathAppend(wchPath,lpszSrc+CSTRLEN("%CSIDL:MYDOCUMENTS%"));
+    PathAppendLong(wchPath,COUNTOF(wchPath),lpszSrc+CSTRLEN("%CSIDL:MYDOCUMENTS%"));
   }
   else
     lstrcpyn(wchPath,lpszSrc,COUNTOF(wchPath));
@@ -1005,21 +1005,21 @@ void PathAbsoluteFromApp(LPWSTR lpszSrc,LPWSTR lpszDest,int cchDest,BOOL bExpand
     ExpandEnvironmentStringsEx(wchPath,COUNTOF(wchPath));
 
   if (PathIsRelative(wchPath)) {
-    GetModuleFileName(NULL,wchResult,COUNTOF(wchResult));
-    PathRemoveFileSpec(wchResult);
-    PathAppend(wchResult,wchPath);
+    PathGetModuleFileName(NULL,wchResult,COUNTOF(wchResult));
+    PathRemoveFileSpecLong(wchResult,COUNTOF(wchResult));
+    PathAppendLong(wchResult,COUNTOF(wchResult),wchPath);
   }
   else
     lstrcpyn(wchResult,wchPath,COUNTOF(wchResult));
 
-  PathCanonicalizeEx(wchResult);
+  PathCanonicalizeLong(wchResult,COUNTOF(wchResult));
   if (PathGetDriveNumber(wchResult) != -1)
     CharUpperBuff(wchResult,1);
 
   if (lpszDest == NULL || lpszSrc == lpszDest)
-    lstrcpyn(lpszSrc,wchResult,(cchDest == 0) ? MAX_PATH : cchDest);
+    lstrcpyn(lpszSrc,wchResult,(cchDest == 0) ? MAX_PATH_LONG : cchDest);
   else
-    lstrcpyn(lpszDest,wchResult,(cchDest == 0) ? MAX_PATH : cchDest);
+    lstrcpyn(lpszDest,wchResult,(cchDest == 0) ? MAX_PATH_LONG : cchDest);
 }
 
 
@@ -1450,10 +1450,10 @@ void ExpandEnvironmentStringsEx(LPWSTR lpSrc,DWORD dwSrc)
 //
 void PathCanonicalizeEx(LPWSTR lpSrc)
 {
-  WCHAR szDst[MAX_PATH];
+  WCHAR szDst[MAX_PATH_LONG];
 
-  if (PathCanonicalize(szDst,lpSrc))
-    lstrcpy(lpSrc,szDst);
+  if (PathCanonicalizeLong(szDst,COUNTOF(szDst)))
+    lstrcpyn(lpSrc,szDst,MAX_PATH_LONG);
 }
 
 
@@ -1464,7 +1464,27 @@ void PathCanonicalizeEx(LPWSTR lpSrc)
 //
 DWORD GetLongPathNameEx(LPWSTR lpszPath,DWORD cchBuffer)
 {
-  DWORD dwRet = GetLongPathName(lpszPath,lpszPath,cchBuffer);
+  DWORD dwRet;
+
+  if (lpszPath == NULL || cchBuffer == 0)
+    return 0;
+
+  dwRet = GetLongPathNameW(lpszPath,lpszPath,cchBuffer);
+
+  // The long name is longer than the caller buffer: retry into a heap buffer
+  // sized from the reported requirement, then copy back what fits.
+  if (dwRet > cchBuffer) {
+    LPWSTR lpBuf = (LPWSTR)HeapAlloc(GetProcessHeap(),0,dwRet * sizeof(WCHAR));
+    if (lpBuf != NULL) {
+      DWORD dwFull = GetLongPathNameW(lpszPath,lpBuf,dwRet);
+      if (dwFull > 0 && dwFull < dwRet) {
+        lstrcpynW(lpszPath,lpBuf,(int)cchBuffer);
+        dwRet = dwFull;
+      }
+      HeapFree(GetProcessHeap(),0,lpBuf);
+    }
+  }
+
   if (dwRet) {
     if (PathGetDriveNumber(lpszPath) != -1)
       CharUpperBuff(lpszPath,1);
