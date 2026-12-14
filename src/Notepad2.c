@@ -98,15 +98,15 @@ BOOL      bSaveSettings;
 BOOL      bSaveRecentFiles;
 BOOL      bSaveFindReplace;
 WCHAR      tchLastSaveCopyDir[MAX_PATH_LONG] = L"";
-WCHAR      tchOpenWithDir[MAX_PATH];
-WCHAR      tchFavoritesDir[MAX_PATH];
-WCHAR      tchDefaultDir[MAX_PATH];
+WCHAR      tchOpenWithDir[MAX_PATH_LONG];
+WCHAR      tchFavoritesDir[MAX_PATH_LONG];
+WCHAR      tchDefaultDir[MAX_PATH_LONG];
 WCHAR      tchDefaultExtension[64];
 WCHAR      tchFileDlgFilters[5*1024];
 WCHAR      tchToolbarButtons[512];
-WCHAR      tchToolbarBitmap[MAX_PATH];
-WCHAR      tchToolbarBitmapHot[MAX_PATH];
-WCHAR      tchToolbarBitmapDisabled[MAX_PATH];
+WCHAR      tchToolbarBitmap[MAX_PATH_LONG];
+WCHAR      tchToolbarBitmapHot[MAX_PATH_LONG];
+WCHAR      tchToolbarBitmapDisabled[MAX_PATH_LONG];
 int       iPathNameFormat;
 BOOL      fWordWrap;
 BOOL      fWordWrapG;
@@ -1782,7 +1782,7 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
   if (lstrlen(tchToolbarBitmap))
   {
     if (!SearchPath(NULL,tchToolbarBitmap,NULL,COUNTOF(szTmp),szTmp,NULL))
-      lstrcpy(szTmp,tchToolbarBitmap);
+      StrCpyN(szTmp,tchToolbarBitmap,COUNTOF(szTmp));
     hbmp = LoadImage(NULL,szTmp,IMAGE_BITMAP,0,0,LR_CREATEDIBSECTION|LR_LOADFROMFILE);
   }
   if (hbmp)
@@ -1804,7 +1804,7 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
   if (lstrlen(tchToolbarBitmapHot))
   {
     if (!SearchPath(NULL,tchToolbarBitmapHot,NULL,COUNTOF(szTmp),szTmp,NULL))
-      lstrcpy(szTmp,tchToolbarBitmapHot);
+      StrCpyN(szTmp,tchToolbarBitmapHot,COUNTOF(szTmp));
     if (hbmp = LoadImage(NULL,szTmp,IMAGE_BITMAP,0,0,LR_CREATEDIBSECTION|LR_LOADFROMFILE))
     {
       GetObject(hbmp,sizeof(BITMAP),&bmp);
@@ -1820,7 +1820,7 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
   if (lstrlen(tchToolbarBitmapDisabled))
   {
     if (!SearchPath(NULL,tchToolbarBitmapDisabled,NULL,COUNTOF(szTmp),szTmp,NULL))
-      lstrcpy(szTmp,tchToolbarBitmapDisabled);
+      StrCpyN(szTmp,tchToolbarBitmapDisabled,COUNTOF(szTmp));
     if (hbmp = LoadImage(NULL,szTmp,IMAGE_BITMAP,0,0,LR_CREATEDIBSECTION|LR_LOADFROMFILE))
     {
       GetObject(hbmp,sizeof(BITMAP),&bmp);
@@ -2670,7 +2670,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
     case IDM_FILE_OPENFAV:
       if (FileSave(FALSE,TRUE,FALSE,FALSE)) {
 
-        WCHAR tchSelItem[MAX_PATH];
+        WCHAR tchSelItem[MAX_PATH_LONG];
 
         if (FavoritesDlg(hwnd,tchSelItem))
         {
@@ -2679,7 +2679,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
           if (PathIsDirectory(tchSelItem))
           {
-            WCHAR tchFile[MAX_PATH];
+            WCHAR tchFile[MAX_PATH_LONG];
 
             if (OpenFileDlg(hwndMain,tchFile,COUNTOF(tchFile),tchSelItem))
               FileLoad(TRUE,FALSE,FALSE,FALSE,tchFile);

@@ -25,6 +25,8 @@
 extern "C" { // C-Declarations
 #endif //__cplusplus
 
+#include "PathHelper.h"
+
 
 
 //==== DirList ================================================================
@@ -108,8 +110,8 @@ typedef struct tagDLITEM // dli
 {
 
   UINT mask;
-  WCHAR szFileName[MAX_PATH];
-  WCHAR szDisplayName[MAX_PATH];
+  WCHAR szFileName[MAX_PATH_LONG];
+  WCHAR szDisplayName[MAX_PATH_LONG];
   int  ntype;
 
 } DLITEM, *LPDLITEM;

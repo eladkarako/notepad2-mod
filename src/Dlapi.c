@@ -40,7 +40,7 @@ typedef struct tagDLDATA // dl
   UINT cbidl;                // Size of pidl
   LPITEMIDLIST  pidl;        // Directory Id
   LPSHELLFOLDER lpsf;        // IShellFolder Interface to pidl
-  WCHAR szPath[MAX_PATH];     // Pathname to Directory Id
+  WCHAR szPath[MAX_PATH_LONG];     // Pathname to Directory Id
   int iDefIconFolder;        // Default Folder Icon
   int iDefIconFile;          // Default File Icon
   BOOL bNoFadeHidden;        // Flag passed from GetDispInfo()
@@ -211,7 +211,7 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
                  int iSortFlags,BOOL fSortRev)
 {
 
-  WCHAR wszDir[MAX_PATH];
+  WCHAR wszDir[MAX_PATH_LONG];
 
   LPSHELLFOLDER lpsfDesktop = NULL;
   LPSHELLFOLDER lpsf = NULL;
@@ -262,17 +262,11 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
   lvi.iItem = 0;
   lvi.iSubItem = 0;
   lvi.pszText = LPSTR_TEXTCALLBACK;
-  lvi.cchTextMax = MAX_PATH;
+  lvi.cchTextMax = MAX_PATH_LONG;
   lvi.iImage = I_IMAGECALLBACK;
 
   // Convert Directory to a UNICODE string
-  /*MultiByteToWideChar(CP_ACP,
-                      MB_PRECOMPOSED,
-                      lpszDir,
-                      -1,
-                      wszDir,
-                      MAX_PATH);*/
-  lstrcpy(wszDir,lpszDir);
+  lstrcpyn(wszDir,lpszDir,MAX_PATH_LONG);
 
 
   // Get Desktop Folder
@@ -723,13 +717,13 @@ int DirList_GetItem(HWND hwnd,int iItem,LPDLITEM lpdli)
   if (lpdli->mask & DLI_FILENAME)
 
     IL_GetDisplayName(lplvid->lpsf,lplvid->pidl,SHGDN_FORPARSING,
-                      lpdli->szFileName,MAX_PATH);
+                      lpdli->szFileName,MAX_PATH_LONG);
 
   // Displayname
   if (lpdli->mask & DLI_DISPNAME)
 
     IL_GetDisplayName(lplvid->lpsf,lplvid->pidl,SHGDN_INFOLDER,
-                      lpdli->szDisplayName,MAX_PATH);
+                      lpdli->szDisplayName,MAX_PATH_LONG);
 
   // Type (File / Directory)
   if (lpdli->mask & DLI_TYPE)
@@ -888,11 +882,11 @@ BOOL DirList_PropertyDlg(HWND hwnd,int iItem)
 //
 BOOL DirList_GetLongPathName(HWND hwnd,LPWSTR lpszLongPath)
 {
-  WCHAR tch[MAX_PATH];
+  WCHAR tch[MAX_PATH_LONG];
   LPDLDATA lpdl = (LPVOID)GetProp(hwnd,pDirListProp);
   if (SHGetPathFromIDList(lpdl->pidl,tch))
   {
-    lstrcpy(lpszLongPath,tch);
+    lstrcpyn(lpszLongPath,tch,MAX_PATH_LONG);
     return(TRUE);
   }
   else
@@ -912,7 +906,7 @@ BOOL DirList_SelectItem(HWND hwnd,LPCWSTR lpszDisplayName,LPCWSTR lpszFullPath)
 
   #define LVIS_FLAGS LVIS_SELECTED|LVIS_FOCUSED
 
-  WCHAR szShortPath[MAX_PATH];
+  WCHAR szShortPath[MAX_PATH_LONG];
   SHFILEINFO  shfi;
 
   LV_FINDINFO lvfi;
@@ -923,11 +917,12 @@ BOOL DirList_SelectItem(HWND hwnd,LPCWSTR lpszDisplayName,LPCWSTR lpszFullPath)
   if (!lpszFullPath || !lstrlen(lpszFullPath))
     return(FALSE);
   else
-    GetShortPathName(lpszFullPath,szShortPath,MAX_PATH);
+    GetShortPathName(lpszFullPath,szShortPath,MAX_PATH_LONG);
 
   if (!lpszDisplayName || !lstrlen(lpszDisplayName))
     SHGetFileInfo(lpszFullPath,0,&shfi,sizeof(SHFILEINFO),SHGFI_DISPLAYNAME);
   else
+    // shfi.szDisplayName is a fixed MAX_PATH field inside SHFILEINFO.
     lstrcpyn(shfi.szDisplayName,lpszDisplayName,MAX_PATH);
 
   lvfi.flags = LVFI_STRING;
@@ -939,7 +934,7 @@ BOOL DirList_SelectItem(HWND hwnd,LPCWSTR lpszDisplayName,LPCWSTR lpszFullPath)
   {
 
     DirList_GetItem(hwnd,i,&dli);
-    GetShortPathName(dli.szFileName,dli.szFileName,MAX_PATH);
+    GetShortPathName(dli.szFileName,dli.szFileName,MAX_PATH_LONG);
 
     if (!lstrcmpi(dli.szFileName,szShortPath))
     {
@@ -1107,7 +1102,7 @@ int DriveBox_Fill(HWND hwnd)
   ZeroMemory(&cbei,sizeof(COMBOBOXEXITEM));
   cbei.mask = CBEIF_TEXT | CBEIF_IMAGE | CBEIF_SELECTEDIMAGE | CBEIF_LPARAM;
   cbei.pszText = LPSTR_TEXTCALLBACK;
-  cbei.cchTextMax = MAX_PATH;
+  cbei.cchTextMax = MAX_PATH_LONG;
   cbei.iImage = I_IMAGECALLBACK;
   cbei.iSelectedImage = I_IMAGECALLBACK;
 

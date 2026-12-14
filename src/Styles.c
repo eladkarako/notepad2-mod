@@ -2722,7 +2722,7 @@ void Style_Save()
 //
 BOOL Style_Import(HWND hwnd)
 {
-  WCHAR szFile[MAX_PATH * 2] = L"";
+  WCHAR szFile[MAX_PATH_LONG] = L"";
   WCHAR szFilter[256];
   OPENFILENAME ofn;
 
@@ -2773,7 +2773,7 @@ BOOL Style_Import(HWND hwnd)
 //
 BOOL Style_Export(HWND hwnd)
 {
-  WCHAR szFile[MAX_PATH * 2] = L"";
+  WCHAR szFile[MAX_PATH_LONG] = L"";
   WCHAR szFilter[256];
   OPENFILENAME ofn;
   DWORD dwError = ERROR_SUCCESS;
@@ -4941,7 +4941,7 @@ INT_PTR CALLBACK Style_SelectLexerDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPAR
         LVCOLUMN lvc = { LVCF_FMT|LVCF_TEXT, LVCFMT_LEFT, 0, L"", -1, 0, 0, 0 };
 
         RECT rc;
-        WCHAR tch[MAX_PATH];
+        WCHAR tch[128];  // menu item text, not a path
         int cGrip;
 
         GetClientRect(hwnd,&rc);

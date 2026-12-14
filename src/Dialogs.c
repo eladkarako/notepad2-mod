@@ -167,16 +167,16 @@ BOOL GetDirectory(HWND hwndParent,int iTitle,LPWSTR pszFolder,LPCWSTR pszBase,BO
   BROWSEINFO bi;
   LPITEMIDLIST pidl;
   WCHAR szTitle[256];
-  WCHAR szBase[MAX_PATH];
+  WCHAR szBase[MAX_PATH_LONG];
   BOOL fOk = FALSE;
 
   lstrcpy(szTitle,L"");
   GetString(iTitle,szTitle,COUNTOF(szTitle));
 
   if (!pszBase || !*pszBase)
-    GetCurrentDirectory(MAX_PATH,szBase);
+    GetCurrentDirectory(COUNTOF(szBase),szBase);
   else
-    lstrcpy(szBase,pszBase);
+    lstrcpyn(szBase,pszBase,COUNTOF(szBase));
 
   bi.hwndOwner = hwndParent;
   bi.pidlRoot = NULL;
@@ -316,7 +316,7 @@ INT_PTR CALLBACK RunDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
       {
         MakeBitmapButton(hwnd,IDC_SEARCHEXE,g_hInstance,IDB_OPEN);
 
-        SendDlgItemMessage(hwnd,IDC_COMMANDLINE,EM_LIMITTEXT,MAX_PATH - 1,0);
+        SendDlgItemMessage(hwnd,IDC_COMMANDLINE,EM_LIMITTEXT,MAX_PATH_LONG - 1,0);
         SetDlgItemText(hwnd,IDC_COMMANDLINE,(LPCWSTR)lParam);
         SHAutoComplete(GetDlgItem(hwnd,IDC_COMMANDLINE),SHACF_FILESYSTEM);
 
@@ -337,9 +337,9 @@ INT_PTR CALLBACK RunDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 
         case IDC_SEARCHEXE:
           {
-            WCHAR szArgs[MAX_PATH];
-            WCHAR szArg2[MAX_PATH];
-            WCHAR szFile[MAX_PATH * 2];
+            WCHAR szArgs[MAX_PATH_LONG];
+            WCHAR szArg2[MAX_PATH_LONG];
+            WCHAR szFile[MAX_PATH_LONG];
             WCHAR szFilter[256];
             OPENFILENAME ofn;
             ZeroMemory(&ofn,sizeof(OPENFILENAME));
@@ -377,9 +377,9 @@ INT_PTR CALLBACK RunDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
         case IDC_COMMANDLINE:
           {
             BOOL bEnableOK = FALSE;
-            WCHAR args[MAX_PATH];
+            WCHAR args[MAX_PATH_LONG];
 
-            if (GetDlgItemText(hwnd,IDC_COMMANDLINE,args,MAX_PATH))
+            if (GetDlgItemText(hwnd,IDC_COMMANDLINE,args,COUNTOF(args)))
               if (ExtractFirstArgument(args,args,NULL))
                 if (lstrlen(args))
                   bEnableOK = TRUE;
@@ -391,12 +391,12 @@ INT_PTR CALLBACK RunDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 
         case IDOK:
           {
-            WCHAR arg1[MAX_PATH];
-            WCHAR arg2[MAX_PATH];
+            WCHAR arg1[MAX_PATH_LONG];
+            WCHAR arg2[MAX_PATH_LONG];
             SHELLEXECUTEINFO sei;
-            WCHAR wchDirectory[MAX_PATH] = L"";
+            WCHAR wchDirectory[MAX_PATH_LONG] = L"";
 
-            if (GetDlgItemText(hwnd,IDC_COMMANDLINE,arg1,MAX_PATH))
+            if (GetDlgItemText(hwnd,IDC_COMMANDLINE,arg1,COUNTOF(arg1)))
             {
               BOOL bQuickExit = FALSE;
 
@@ -411,7 +411,7 @@ INT_PTR CALLBACK RunDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 
               if (lstrlen(szCurFile)) {
                 StrCpyN(wchDirectory,szCurFile,COUNTOF(wchDirectory));
-                PathRemoveFileSpec(wchDirectory);
+                PathRemoveFileSpecLong(wchDirectory,COUNTOF(wchDirectory));
               }
 
               ZeroMemory(&sei,sizeof(SHELLEXECUTEINFO));
@@ -477,7 +477,7 @@ void RunDlg(HWND hwnd,LPCWSTR lpstrDefault)
 //
 //  OpenWithDlgProc()
 //
-extern WCHAR tchOpenWithDir[MAX_PATH];
+extern WCHAR tchOpenWithDir[MAX_PATH_LONG];
 extern int  flagNoFadeHidden;
 
 extern int cxOpenWithDlg;
@@ -641,12 +641,12 @@ BOOL OpenWithDlg(HWND hwnd,LPCWSTR lpstrFile)
                              hwnd,OpenWithDlgProc,(LPARAM)&dliOpenWith))
   {
     SHELLEXECUTEINFO sei;
-    WCHAR szParam[MAX_PATH];
-    WCHAR wchDirectory[MAX_PATH] = L"";
+    WCHAR szParam[MAX_PATH_LONG];
+    WCHAR wchDirectory[MAX_PATH_LONG] = L"";
 
     if (lstrlen(szCurFile)) {
       StrCpyN(wchDirectory,szCurFile,COUNTOF(wchDirectory));
-      PathRemoveFileSpec(wchDirectory);
+      PathRemoveFileSpecLong(wchDirectory,COUNTOF(wchDirectory));
     }
 
     ZeroMemory(&sei,sizeof(SHELLEXECUTEINFO));
@@ -679,7 +679,7 @@ BOOL OpenWithDlg(HWND hwnd,LPCWSTR lpstrFile)
 //
 //  FavoritesDlgProc()
 //
-extern WCHAR tchFavoritesDir[MAX_PATH];
+extern WCHAR tchFavoritesDir[MAX_PATH_LONG];
 //extern int  flagNoFadeHidden;
 
 extern int cxFavoritesDlg;
@@ -843,7 +843,7 @@ BOOL FavoritesDlg(HWND hwnd,LPWSTR lpstrFile)
   if (IDOK == ThemedDialogBoxParam(g_hInstance,MAKEINTRESOURCE(IDD_FAVORITES),
                              hwnd,FavoritesDlgProc,(LPARAM)&dliFavorite))
   {
-    lstrcpyn(lpstrFile,dliFavorite.szFileName,MAX_PATH);
+    lstrcpyn(lpstrFile,dliFavorite.szFileName,MAX_PATH_LONG);
     return(TRUE);
   }
 
@@ -870,7 +870,7 @@ INT_PTR CALLBACK AddToFavDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
       pszName = (LPWSTR)lParam;
       SetWindowLongPtr(hwnd,DWLP_USER,(LONG_PTR)pszName);
 
-      SendDlgItemMessage(hwnd,100,EM_LIMITTEXT,MAX_PATH-1,0);
+      SendDlgItemMessage(hwnd,100,EM_LIMITTEXT,MAX_PATH_LONG-1,0);
       SetDlgItemText(hwnd,100,pszName);
 
       CenterDlgInParent(hwnd);
@@ -891,7 +891,7 @@ INT_PTR CALLBACK AddToFavDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
         case IDOK:
           pszName = (LPWSTR)GetWindowLongPtr(hwnd,DWLP_USER);
           GetDlgItemText(hwnd,100,pszName,
-            MAX_PATH-1);
+            MAX_PATH_LONG-1);
           EndDialog(hwnd,IDOK);
           break;
 
@@ -920,8 +920,8 @@ BOOL AddToFavDlg(HWND hwnd,LPCWSTR lpszName,LPCWSTR lpszTarget)
 
   INT_PTR iResult;
 
-  WCHAR pszName[MAX_PATH];
-  lstrcpy(pszName,lpszName);
+  WCHAR pszName[MAX_PATH_LONG];
+  lstrcpyn(pszName,lpszName,COUNTOF(pszName));
 
   iResult = ThemedDialogBoxParam(
               g_hInstance,
@@ -972,7 +972,7 @@ DWORD WINAPI FileMRUIconThread(LPVOID lpParam) {
   HWND hwnd;
   LPICONTHREADINFO lpit;
   LV_ITEM lvi;
-  WCHAR tch[MAX_PATH];
+  WCHAR tch[MAX_PATH_LONG];
   SHFILEINFO shfi;
   DWORD dwFlags = SHGFI_SMALLICON | SHGFI_SYSICONINDEX | SHGFI_ATTRIBUTES | SHGFI_ATTR_SPECIFIED;
   DWORD dwAttr  = 0;
@@ -997,7 +997,7 @@ DWORD WINAPI FileMRUIconThread(LPVOID lpParam) {
     lvi.iItem = iItem;
     if (ListView_GetItem(hwnd,&lvi)) {
 
-      if (PathIsUNC(tch) || !PathFileExists(tch)) {
+      if (PathIsUNC(tch) || !PathFileExistsLong(tch)) {
         dwFlags |= SHGFI_USEFILEATTRIBUTES;
         dwAttr = FILE_ATTRIBUTE_NORMAL;
         shfi.dwAttributes = 0;
@@ -1029,7 +1029,7 @@ DWORD WINAPI FileMRUIconThread(LPVOID lpParam) {
       if (PathIsUNC(tch))
         dwAttr = FILE_ATTRIBUTE_NORMAL;
       else
-        dwAttr = GetFileAttributes(tch);
+        dwAttr = PathGetFileAttributes(tch);
 
       if (!flagNoFadeHidden &&
           dwAttr != INVALID_FILE_ATTRIBUTES &&
@@ -1160,7 +1160,7 @@ INT_PTR CALLBACK FileMRUDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 
             if (lpdi->item.mask & LVIF_IMAGE) {
 
-              WCHAR tch[MAX_PATH];
+              WCHAR tch[MAX_PATH_LONG];
               LV_ITEM lvi;
               SHFILEINFO shfi;
               DWORD dwFlags = SHGFI_SMALLICON | SHGFI_SYSICONINDEX | SHGFI_ATTRIBUTES | SHGFI_ATTR_SPECIFIED;
@@ -1175,7 +1175,7 @@ INT_PTR CALLBACK FileMRUDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 
               ListView_GetItem(GetDlgItem(hwnd,IDC_FILEMRU),&lvi);
 
-              if (!PathFileExists(tch)) {
+              if (!PathFileExistsLong(tch)) {
                 dwFlags |= SHGFI_USEFILEATTRIBUTES;
                 dwAttr = FILE_ATTRIBUTE_NORMAL;
                 shfi.dwAttributes = 0;
@@ -1205,7 +1205,7 @@ INT_PTR CALLBACK FileMRUDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
                 lpdi->item.state |= INDEXTOOVERLAYMASK(1);
               }
 
-              dwAttr = GetFileAttributes(tch);
+              dwAttr = PathGetFileAttributes(tch);
 
               if (!flagNoFadeHidden &&
                   dwAttr != INVALID_FILE_ATTRIBUTES &&
@@ -1239,7 +1239,7 @@ INT_PTR CALLBACK FileMRUDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
         case 0x00A0:
           {
             int i;
-            WCHAR tch[MAX_PATH];
+            WCHAR tch[MAX_PATH_LONG];
             LV_ITEM lvi;
             SHFILEINFO shfi;
 
@@ -1289,7 +1289,7 @@ INT_PTR CALLBACK FileMRUDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 
         case IDOK:
           {
-            WCHAR tch[MAX_PATH];
+            WCHAR tch[MAX_PATH_LONG];
             //int  iItem;
 
             //if ((iItem = SendDlgItemMessage(hwnd,IDC_FILEMRU,LB_GETCURSEL,0,0)) != LB_ERR)
@@ -1308,7 +1308,7 @@ INT_PTR CALLBACK FileMRUDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 
               PathUnquoteSpaces(tch);
 
-              if (!PathFileExists(tch)) {
+              if (!PathFileExistsLong(tch)) {
 
                 // Ask...
                 if (IDYES == MsgBox(MBYESNO,IDS_ERR_MRUDLG)) {
