@@ -258,8 +258,15 @@ zero `MAX_PATH` uses in `src/`.
   `PathRenameExtensionLong`, `PathGetModuleFileName`,
   `PathExpandEnvironmentStrings` and `PathCreateDirectoryTree` avoid the
   260-character ceiling of the SHLWAPI equivalents.
-* **Canonicalization** — `PathCanonicalizeLong` uses `GetFullPathNameW` instead
+* **Canonicalization** - `PathCanonicalizeLong` uses `GetFullPathNameW` instead
   of `PathCanonicalize`, which silently truncates at `MAX_PATH`.
+* **Lookup** - `PathSearchFileLong` replaces `SearchPath`, which is limited to
+  `MAX_PATH`: a relative name is looked up next to the executable, in the
+  current directory and on `PATH`, in that order, and the result is returned in
+  full. The settings-file search (`CheckIniFile`), command line and drag-and-drop
+  resolution, single-instance handover and the external browser helper use it.
+* **Long names** - `GetLongPathNameEx` expands 8.3 names beyond `MAX_PATH` too,
+  by querying through the extended form and stripping the prefix again.
 * **Coverage** — file load/save (`src/Edit.c`), open/save dialogs and the
   directory picker (`src/Dialogs.c`), the directory list (`src/Dlapi.c`), style
   import/export (`src/Styles.c`), window title/MRU/`.lnk` resolution
@@ -267,10 +274,11 @@ zero `MAX_PATH` uses in `src/`.
   `COPYDATA`, favourites, recent files, launch and run (`src/Notepad2.c`).
 * **Safety** — buffers that receive data from another process (dropped files,
   `WM_COPYDATA`) are validated and copied to the heap before use.
-* **Tests** — `manifest-long-path` loads the embedded `RT_MANIFEST` and asserts
+* **Tests** - `manifest-long-path` loads the embedded `RT_MANIFEST` and asserts
   `longPathAware`, PerMonitorV2, `asInvoker` and the Windows 10/11 entry;
-  `long-path-open` creates a 433-character path, opens it through the real
-  executable, and removes the whole tree afterwards.
+  `path-helper-search` checks the lookup order and a hit on `PATH` beyond
+  `MAX_PATH`; `long-path-open` creates a 433-character path, opens it through
+  the real executable, and removes the whole tree afterwards.
 
 Long paths also require the `longPathAware` manifest entry above and, on
 Windows 10, the machine-wide `LongPathsEnabled` policy for some APIs; the

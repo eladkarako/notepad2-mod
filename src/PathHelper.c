@@ -186,6 +186,126 @@ BOOL PathToExtendedPath(LPCWSTR lpPath, LPWSTR lpBuffer, DWORD cchBuffer)
 }
 
 
+// TRUE when lpPath starts with a drive or a UNC prefix.
+static BOOL PathIsFullyQualified(LPCWSTR lpPath)
+{
+  return (lpPath[0] == L'\\' && lpPath[1] == L'\\') ||
+         (lpPath[0] != L'\0' && lpPath[1] == L':' &&
+          (lpPath[2] == L'\\' || lpPath[2] == L'/'));
+}
+
+// TRUE when lpDirectory\lpFile exists; the joined path is copied to lpBuffer.
+static BOOL PathExistsInDirectory(LPCWSTR lpDirectory, LPCWSTR lpFile,
+                                  LPWSTR lpBuffer, DWORD cchBuffer)
+{
+  DWORD cchPath = (DWORD)lstrlenW(lpDirectory) + (DWORD)lstrlenW(lpFile) + 2;
+  LPWSTR lpPath = (LPWSTR)HeapAlloc(GetProcessHeap(), 0, cchPath * sizeof(WCHAR));
+  BOOL bExists = FALSE;
+
+  if (lpPath != NULL) {
+    if (PathCopyString(lpDirectory, lpPath, cchPath) &&
+        PathAppendLong(lpPath, cchPath, lpFile) &&
+        PathFileExistsLong(lpPath))
+      bExists = PathCopyString(lpPath, lpBuffer, cchBuffer);
+    HeapFree(GetProcessHeap(), 0, lpPath);
+  }
+
+  return bExists;
+}
+
+
+//=============================================================================
+//
+//  PathSearchFileLong()
+//
+BOOL PathSearchFileLong(LPCWSTR lpFile, LPWSTR lpBuffer, DWORD cchBuffer)
+{
+  LPWSTR lpDirectory;
+  LPWSTR lpPathList;
+  LPWSTR lpEntry;
+  LPWSTR lpNext;
+  DWORD cchPathList;
+  BOOL bFound = FALSE;
+
+  if (lpFile == NULL || lpBuffer == NULL || cchBuffer == 0 || *lpFile == L'\0')
+    return FALSE;
+
+  // A fully qualified name is checked, not searched for.
+  if (PathIsFullyQualified(lpFile)) {
+    if (!PathFileExistsLong(lpFile))
+      return FALSE;
+    return PathCopyString(lpFile, lpBuffer, cchBuffer);
+  }
+
+  lpDirectory = (LPWSTR)HeapAlloc(GetProcessHeap(), 0, MAX_PATH_LONG * sizeof(WCHAR));
+  if (lpDirectory == NULL)
+    return FALSE;
+
+  // Same order as SearchPath(): the executable's directory first...
+  if (PathGetModuleFileName(NULL, lpDirectory, MAX_PATH_LONG) > 0 &&
+      PathRemoveFileSpecLong(lpDirectory, MAX_PATH_LONG))
+    bFound = PathExistsInDirectory(lpDirectory, lpFile, lpBuffer, cchBuffer);
+
+  // ...then the current directory...
+  if (!bFound && GetCurrentDirectoryW(MAX_PATH_LONG, lpDirectory) > 0)
+    bFound = PathExistsInDirectory(lpDirectory, lpFile, lpBuffer, cchBuffer);
+
+  HeapFree(GetProcessHeap(), 0, lpDirectory);
+  if (bFound)
+    return TRUE;
+
+  // ...and finally every directory on PATH.
+  cchPathList = GetEnvironmentVariableW(L"PATH", NULL, 0);
+  if (cchPathList == 0)
+    return FALSE;
+
+  lpPathList = (LPWSTR)HeapAlloc(GetProcessHeap(), 0, (size_t)cchPathList * sizeof(WCHAR));
+  if (lpPathList == NULL)
+    return FALSE;
+
+  if (GetEnvironmentVariableW(L"PATH", lpPathList, cchPathList) == 0) {
+    HeapFree(GetProcessHeap(), 0, lpPathList);
+    return FALSE;
+  }
+
+  lpEntry = lpPathList;
+  while (*lpEntry != L'\0') {
+    int cchEntry;
+
+    lpNext = lpEntry;
+    while (*lpNext != L'\0' && *lpNext != L';')
+      lpNext++;
+    if (*lpNext == L';') {
+      *lpNext = L'\0';
+      lpNext++;
+    }
+    else
+      lpNext = NULL;
+
+    cchEntry = lstrlenW(lpEntry);
+    // PATH entries are allowed to be quoted, for example when they contain a
+    // directory with spaces in a batch file.
+    if (cchEntry >= 2 && lpEntry[0] == L'"' && lpEntry[cchEntry - 1] == L'"') {
+      lpEntry[cchEntry - 1] = L'\0';
+      lpEntry++;
+      cchEntry -= 2;
+    }
+
+    if (cchEntry > 0)
+      bFound = PathExistsInDirectory(lpEntry, lpFile, lpBuffer, cchBuffer);
+    if (bFound)
+      break;
+
+    lpEntry = lpNext;
+    if (lpEntry == NULL)
+      break;
+  }
+
+  HeapFree(GetProcessHeap(), 0, lpPathList);
+  return bFound;
+}
+
+
 //=============================================================================
 //
 //  PathCreateDirectoryTree()

@@ -1452,19 +1452,38 @@ void PathCanonicalizeEx(LPWSTR lpSrc)
 //
 DWORD GetLongPathNameEx(LPWSTR lpszPath,DWORD cchBuffer)
 {
+  WCHAR tchExtended[MAX_PATH_LONG];
+  LPCWSTR lpszSource;
   DWORD dwRet;
+  BOOL bExtended = FALSE;
 
   if (lpszPath == NULL || cchBuffer == 0)
     return 0;
 
-  dwRet = GetLongPathNameW(lpszPath,lpszPath,cchBuffer);
+  // GetLongPathName only walks paths beyond MAX_PATH when they carry the
+  // extended-length prefix; the prefix is stripped from the result again so
+  // the caller keeps working with a displayable path.
+  lpszSource = lpszPath;
+  if (lstrlenW(lpszPath) >= MAX_PATH &&  // check:allow max-path
+      PathToExtendedPath(lpszPath,tchExtended,COUNTOF(tchExtended))) {
+    lpszSource = tchExtended;
+    bExtended = TRUE;
+  }
+
+  dwRet = GetLongPathNameW(lpszSource,lpszPath,cchBuffer);
+  if (dwRet == 0 && bExtended) {
+    // The API failed (for example because the file does not exist); make sure
+    // no half-written result stays in the caller buffer.
+    lstrcpynW(lpszPath,tchExtended,(int)cchBuffer);
+    PathFromExtendedPath(lpszPath);
+  }
 
   // The long name is longer than the caller buffer: retry into a heap buffer
   // sized from the reported requirement, then copy back what fits.
   if (dwRet > cchBuffer) {
     LPWSTR lpBuf = (LPWSTR)HeapAlloc(GetProcessHeap(),0,dwRet * sizeof(WCHAR));
     if (lpBuf != NULL) {
-      DWORD dwFull = GetLongPathNameW(lpszPath,lpBuf,dwRet);
+      DWORD dwFull = GetLongPathNameW(lpszSource,lpBuf,dwRet);
       if (dwFull > 0 && dwFull < dwRet) {
         lstrcpynW(lpszPath,lpBuf,(int)cchBuffer);
         dwRet = dwFull;
@@ -1474,6 +1493,8 @@ DWORD GetLongPathNameEx(LPWSTR lpszPath,DWORD cchBuffer)
   }
 
   if (dwRet) {
+    if (bExtended)
+      PathFromExtendedPath(lpszPath);
     if (PathGetDriveNumber(lpszPath) != -1)
       CharUpperBuff(lpszPath,1);
     return(dwRet);

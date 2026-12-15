@@ -87,6 +87,10 @@ Long paths
 * src/Styles.c: style import/export and INI paths long-path aware (91d828e)
 * src/Notepad2.c: command line, drag-and-drop, single-instance COPYDATA, favourites, recent files, launch/run use MAX_PATH_LONG and heap copies (d972abe, 9c751f9)
 - src: every MAX_PATH declaration removed; check reports zero (7a6f004..d972abe)
++ src/PathHelper.c: PathSearchFileLong replaces SearchPath; relative names are looked up next to the executable, in the current directory and on PATH, without the 260-character limit (this commit)
+* src/Notepad2.c: settings-file search, command line resolution, single-instance handover and the browser helper use PathSearchFileLong; CheckIniFile uses PathFileExistsLong (this commit)
+* src/Helpers.c: GetLongPathNameEx expands 8.3 names beyond MAX_PATH through the extended form and strips the prefix again (this commit)
++ resources/tools/tests/path-helper-search.c: lookup order and a PATH hit beyond MAX_PATH (this commit)
 
 Scintilla and Lexilla
 

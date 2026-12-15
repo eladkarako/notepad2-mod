@@ -2354,7 +2354,7 @@ static void CommandFileBrowse(HWND hwnd)
   WCHAR tchTemp[MAX_PATH_LONG+4];
 
   if (!IniGetString(L"Settings2",L"filebrowser.exe",L"",tchTemp,COUNTOF(tchTemp))) {
-    if (!SearchPath(NULL,L"metapath.exe",NULL,COUNTOF(tchExeFile),tchExeFile,NULL)) {
+    if (!PathSearchFileLong(L"metapath.exe",tchExeFile,COUNTOF(tchExeFile))) {
       PathGetModuleFileName(NULL,tchExeFile,COUNTOF(tchExeFile));
       PathRemoveFileSpecLong(tchExeFile,COUNTOF(tchExeFile));
       PathAppendLong(tchExeFile,COUNTOF(tchExeFile),L"metapath.exe");
@@ -2364,7 +2364,7 @@ static void CommandFileBrowse(HWND hwnd)
   else {
     ExtractFirstArgument(tchTemp,tchExeFile,tchParam);
     if (PathIsRelative(tchExeFile)) {
-      if (!SearchPath(NULL,tchExeFile,NULL,COUNTOF(tchTemp),tchTemp,NULL)) {
+      if (!PathSearchFileLong(tchExeFile,tchTemp,COUNTOF(tchTemp))) {
         PathGetModuleFileName(NULL,tchTemp,COUNTOF(tchTemp));
         PathRemoveFileSpecLong(tchTemp,COUNTOF(tchTemp));
         PathAppendLong(tchTemp,COUNTOF(tchTemp),tchExeFile);
@@ -6507,26 +6507,26 @@ int CheckIniFile(LPWSTR lpszFile,LPCWSTR lpszModule)
     lstrcpyn(tchBuild,lpszModule,COUNTOF(tchBuild));
     pszName = PathFindFileName(tchBuild);
     lstrcpyn(pszName,tchFileExpanded,COUNTOF(tchBuild) - (int)(pszName - tchBuild));
-    if (PathFileExists(tchBuild)) {
+    if (PathFileExistsLong(tchBuild)) {
       lstrcpynW(lpszFile,tchBuild,MAX_PATH_LONG);
       return(1);
     }
     // %appdata%
     if (S_OK == SHGetFolderPath(NULL,CSIDL_APPDATA,NULL,SHGFP_TYPE_CURRENT,tchBuild)) {
       PathAppendLong(tchBuild,COUNTOF(tchBuild),tchFileExpanded);
-      if (PathFileExists(tchBuild)) {
+      if (PathFileExistsLong(tchBuild)) {
         lstrcpynW(lpszFile,tchBuild,MAX_PATH_LONG);
         return(1);
       }
     }
     // general
-    if (SearchPath(NULL,tchFileExpanded,NULL,COUNTOF(tchBuild),tchBuild,NULL)) {
+    if (PathSearchFileLong(tchFileExpanded,tchBuild,COUNTOF(tchBuild))) {
       lstrcpynW(lpszFile,tchBuild,MAX_PATH_LONG);
       return(1);
     }
   }
 
-  else if (PathFileExists(tchFileExpanded)) {
+  else if (PathFileExistsLong(tchFileExpanded)) {
     lstrcpynW(lpszFile,tchFileExpanded,MAX_PATH_LONG);
     return(1);
   }
@@ -7066,7 +7066,7 @@ BOOL FileLoad(BOOL bDontSave,BOOL bNew,BOOL bReload,BOOL bNoEncDetect,LPCWSTR lp
     PathAppendLong(szFileName,COUNTOF(szFileName),tch);
     if (!PathFileExistsLong(szFileName)) {
       WCHAR wchFullPath[MAX_PATH_LONG];
-      if (SearchPath(NULL,tch,NULL,COUNTOF(wchFullPath),wchFullPath,NULL)) {
+      if (PathSearchFileLong(tch,wchFullPath,COUNTOF(wchFullPath))) {
         lstrcpy(szFileName,wchFullPath);
       }
     }
@@ -7503,7 +7503,7 @@ BOOL ActivatePrevInst()
       if (PathFileExistsLong(tchTmp))
         lstrcpyn(lpFileArg,tchTmp,(int)(GlobalSize(lpFileArg)/sizeof(WCHAR)));
       else {
-        if (SearchPath(NULL,lpFileArg,NULL,COUNTOF(tchTmp),tchTmp,NULL))
+        if (PathSearchFileLong(lpFileArg,tchTmp,COUNTOF(tchTmp)))
           lstrcpyn(lpFileArg,tchTmp,(int)(GlobalSize(lpFileArg)/sizeof(WCHAR)));
         else {
           StrCpyN(tchTmp,g_wchWorkingDirectory,COUNTOF(tchTmp));
@@ -7513,7 +7513,7 @@ BOOL ActivatePrevInst()
       }
     }
 
-    else if (SearchPath(NULL,lpFileArg,NULL,COUNTOF(tchTmp),tchTmp,NULL))
+    else if (PathSearchFileLong(lpFileArg,tchTmp,COUNTOF(tchTmp)))
       lstrcpyn(lpFileArg,tchTmp,(int)(GlobalSize(lpFileArg)/sizeof(WCHAR)));
 
     GetLongPathNameEx(lpFileArg,(DWORD)(GlobalSize(lpFileArg)/sizeof(WCHAR)));
@@ -7627,12 +7627,12 @@ BOOL ActivatePrevInst()
           if (PathFileExistsLong(tchTmp))
             lstrcpyn(lpFileArg,tchTmp,(int)(GlobalSize(lpFileArg)/sizeof(WCHAR)));
           else {
-            if (SearchPath(NULL,lpFileArg,NULL,COUNTOF(tchTmp),tchTmp,NULL))
+            if (PathSearchFileLong(lpFileArg,tchTmp,COUNTOF(tchTmp)))
               lstrcpyn(lpFileArg,tchTmp,(int)(GlobalSize(lpFileArg)/sizeof(WCHAR)));
           }
         }
 
-        else if (SearchPath(NULL,lpFileArg,NULL,COUNTOF(tchTmp),tchTmp,NULL))
+        else if (PathSearchFileLong(lpFileArg,tchTmp,COUNTOF(tchTmp)))
           lstrcpyn(lpFileArg,tchTmp,(int)(GlobalSize(lpFileArg)/sizeof(WCHAR)));
 
         cb += (lstrlen(lpFileArg) + 1) * sizeof(WCHAR);

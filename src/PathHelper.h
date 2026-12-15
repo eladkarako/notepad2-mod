@@ -61,6 +61,12 @@ BOOL PathRemoveFileSpecLong(LPWSTR lpPath, DWORD cchPath);
 // Replace (or add) the trailing file extension. lpExtension includes the dot.
 BOOL PathRenameExtensionLong(LPWSTR lpPath, DWORD cchPath, LPCWSTR lpExtension);
 
+// Resolve a file name without the MAX_PATH limit of SearchPath(): a fully
+// qualified name is only checked for existence, a relative one is looked up
+// next to the executable, in the current directory and finally along PATH.
+// Returns TRUE and copies the fully qualified path when the file exists.
+BOOL PathSearchFileLong(LPCWSTR lpFile, LPWSTR lpBuffer, DWORD cchBuffer);
+
 // File API wrappers that transparently switch to the extended-length form for
 // paths at or beyond MAX_PATH, so callers do not have to special-case them.
 HANDLE PathCreateFile(LPCWSTR lpPath, DWORD dwDesiredAccess, DWORD dwShareMode,

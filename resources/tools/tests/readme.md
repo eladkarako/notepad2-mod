@@ -47,6 +47,7 @@ reports `SKIP`.
 | --- | --- |
 | `path-helper-strings` | `PathAppendLong`, `PathRemoveFileSpecLong`, `PathRenameExtensionLong`, `PathToExtendedPath`/`FromExtendedPath`, `PathCanonicalizeLong`, `PathExpandEnvironmentStrings`. |
 | `path-helper-files` | Creating and deleting a directory tree and file beyond `MAX_PATH`, plus `PathCreateFile`, `PathGetFileAttributes`, `PathFileExistsLong`, `PathFindFirstFile`, `PathSetFileAttributes`. |
+| `path-helper-search` | `PathSearchFileLong`: fully qualified names are only checked, relative names are found next to the executable, in the current directory and on `PATH` (beyond `MAX_PATH`), in that order. |
 | `manifest-long-path` | Reads the embedded `RT_MANIFEST` and checks `longPathAware`, per-monitor DPI awareness, `asInvoker` and the Windows 10/11 compatibility entry. |
 | `long-path-open` | Opens a file in a directory tree beyond `MAX_PATH` through the real application, checks that it loads and closes cleanly, and removes the tree afterwards. |
 | `mimalloc-override` | Compiles the static override and checks that `malloc`, `calloc`, `realloc`, `_msize` and `_aligned_malloc` are served by mimalloc. |
