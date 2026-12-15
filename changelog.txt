@@ -29,6 +29,18 @@ Configuration, license and changelog
 * README.md: configuration section, layout table and license references follow the new files (240d001, 5dfb651)
 - README.md: technical changelog section moved here (this commit)
 
+Text format
+
++ .gitattributes, .editorconfig: every text file is checked out with CRLF; UTF-8 without a BOM is stated for editors (8f7c1be)
++ resources/tools/lib/text.js: no BOM, valid UTF-8, CRLF only, final newline and ASCII-only .rc files; wired into check (8f7c1be)
++ resources/tools/tools.js normalize: rewrites files in place, --dry-run reports only (8f7c1be)
+* repository: every text file, vendored Scintilla, Lexilla and mimalloc included, rewritten as UTF-8 without a BOM with CRLF (8f7c1be)
+* src/Notepad2.rc: UTF-16 LE to ASCII UTF-8; two stray ellipses restored to the "." option token of the command line help (8f7c1be)
+* resources/config/minimal/notepad2.ini, resources/config/full/notepad2.ini: UTF-16 LE with a BOM to UTF-8 without a BOM with CRLF (8f7c1be)
+* src/Notepad2.c: CreateIniFileEx transcodes the embedded UTF-8 configuration to UTF-16 LE and writes the byte order mark (8f7c1be)
+* resources/tools/lib/version.js: version.txt and VersionRev.h are written with CRLF (8f7c1be)
++ README.md, resources/tools/readme.md, resources/config/readme.md, resources/skills/code-style.md: the text format policy is documented (this commit)
+
 Build system and toolchain
 
 * build/Notepad2.sln: retarget all projects to VS2026 toolset v145 (MSVC 14.52, _MSC_VER 1952), Debug/Release x Win32/x64/ARM64 (6947866)

@@ -9,9 +9,12 @@ versions of that file:
 | `minimal/notepad2.ini` | The portable default. It is compiled into the executable as an `RCDATA` resource and written verbatim when a settings file has to be created, so a fresh copy starts from a known state. |
 | `full/notepad2.ini` | The reference file. It lists every section and key the application understands, plus the built-in style values of all lexers. It is not embedded and not required at runtime. |
 
-Both files are plain text. The application writes UTF-16 LE with a byte order
-mark; an ANSI or UTF-8 file is accepted as input as well, because Windows
-profile functions convert accordingly.
+Both files are plain UTF-8 without a byte order mark with CRLF line endings,
+like every text file in this repository. The live settings file is different:
+when the application creates one it writes the same content as UTF-16 LE with a
+byte order mark, because the Windows profile functions only treat a file as
+Unicode when that mark is present. `CreateIniFileEx` transcodes the embedded
+UTF-8 resource for that. An existing ANSI or UTF-8 file is still read.
 
 ## How the settings file is found
 

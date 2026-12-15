@@ -182,7 +182,7 @@ is a larger binary (+~100 KB) for measurably faster code, exactly like
 </details>
 
 <details>
-<summary><b>Tooling: dependency-free Node.js build, version, check, lexlink and test commands</b></summary>
+<summary><b>Tooling: dependency-free Node.js build, version, check, normalize, lexlink and test commands</b></summary>
 
 Everything lives in `resources/tools` and uses only the Node.js standard
 library — no `npm install`, no runtime download, works offline.
@@ -191,7 +191,7 @@ library — no `npm install`, no runtime download, works offline.
 resources/tools/
   tools.js        command dispatch
   lib/            reusable modules: build, checks, exec, fsx, lexlink,
-                  logger, paths, test, version, vs
+                  logger, paths, test, text, version, vs
   bin/            thin .cmd wrappers, one per command
   tests/          self-contained C tests (see Testing)
 ```
@@ -201,7 +201,8 @@ resources/tools/
 | `build [arch] [config] [target]` | Locates Visual Studio with `vswhere.exe` (override with `VS_INSTALL`), runs MSBuild with `/m`. Architectures: `x86`, `x64`, `arm64`, `all`. |
 | `clean`, `rebuild` | Same argument handling as `build`. |
 | `version` | Reads `version.txt` (`YY.MM.DD`) and the git short hash, writes `src/VersionRev.h`. Runs automatically as a pre-build event. |
-| `check` | Scans `src/` for ANSI Win32 APIs, `MAX_PATH`, trailing whitespace and mixed line endings; supports `// check:allow <rule>` opt-outs and `--strict`. |
+| `check` | Scans `src/` for ANSI Win32 APIs, `MAX_PATH`, trailing whitespace and mixed line endings, and the whole repository for text-format problems; supports `// check:allow <rule>` opt-outs and `--strict`. |
+| `normalize [--dry-run]` | Rewrites every text file as UTF-8 without a BOM with CRLF line endings and one final newline; `--dry-run` only reports. |
 | `lexlink` | Comments out lexer modules that Notepad2 does not use in `lexilla/src/Lexilla.cxx`; `--check` is a dry run. |
 | `test [name]` | Compiles and runs `tests/*.c` with the product's flags; see Testing. |
 | `info` | Prints Node.js and Visual Studio details (useful in bug reports). |
@@ -209,6 +210,33 @@ resources/tools/
 The `check` tool is what keeps the portability rules honest: all ANSI APIs are
 listed explicitly, comments are stripped before scanning, and every rule can be
 silenced on a single line when a narrow Win32 function has no wide variant.
+
+</details>
+
+<details>
+<summary><b>Text format: UTF-8 without a BOM, CRLF line endings</b></summary>
+
+* Every text file in the repository is UTF-8 without a byte order mark with
+  Windows (CRLF) line endings and one final newline. That includes the vendored
+  Scintilla, Lexilla and mimalloc trees and every document, so a checkout has a
+  single encoding and a single line ending everywhere.
+* `.gitattributes` checks the tree out as CRLF, and `.editorconfig` states the
+  same rules for editors.
+* `resources/tools/lib/text.js` implements the policy: no BOM, valid UTF-8, CRLF
+  only, one final newline, and ASCII-only `.rc` files. `check` reports a file
+  that violates it, `normalize` rewrites the tree in place.
+* Binary assets (`.bmp`, `.ico`, `.cur`, `.png`, `.jpg`) and the `bin/` build
+  output are exempt.
+* `src/Notepad2.rc` stays ASCII because rc.exe compiles it through `#pragma
+  code_page(1252)`; a non-ASCII character would be transcoded by the compiler.
+  The two ellipsis characters that had replaced the `.` option token of the
+  command-line help are restored.
+* The settings files under `resources/config/` are UTF-8 like everything else,
+  but the live `notepad2.ini` is still written as UTF-16 LE with a byte order
+  mark: the Win32 profile API only treats a file as Unicode when that mark is
+  present. `CreateIniFileEx` transcodes the embedded UTF-8 resource whenever it
+  seeds a missing settings file, so the file the application creates is
+  unchanged.
 
 </details>
 

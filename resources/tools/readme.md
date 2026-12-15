@@ -24,6 +24,7 @@ bin\build.cmd x64 debug    :: build x64 Debug
 bin\clean.cmd all release  :: clean all Release outputs
 bin\version.cmd            :: regenerate src\VersionRev.h from version.txt
 bin\check.cmd              :: static code-quality scan
+bin\normalize.cmd          :: rewrite text files as UTF-8 without BOM with CRLF
 bin\test.cmd               :: compile and run the C helper tests
 bin\info.cmd               :: show toolchain information
 ```
@@ -43,7 +44,8 @@ node tools.js check --strict
 | `clean [arch] [config]` | Clean build outputs. |
 | `rebuild [arch] [config]` | Clean then build. |
 | `version` | Generate `src/VersionRev.h` from the date in `version.txt` (`YY.MM.DD`). |
-| `check` | Scan `src/` for ANSI APIs, `MAX_PATH`, trailing whitespace and mixed line endings. `--strict` fails on findings. |
+| `check` | Scan `src/` for ANSI APIs, `MAX_PATH`, trailing whitespace and mixed line endings, and the whole tree for text-format problems. `--strict` fails on findings. |
+| `normalize [--dry-run]` | Rewrite text files as UTF-8 without a BOM with CRLF line endings and one final newline. `--dry-run` only reports. |
 | `lexlink` | Enable only the Scintilla lexers used by Notepad2. `--check` is a dry run. |
 | `test [name]` | Compile and run the C helper tests in `tests/`. Pass a test name to run just one. |
 | `info` | Print Node.js and Visual Studio details. |
@@ -65,6 +67,15 @@ tools/
 
 Each `bin/*.cmd` only forwards to a subcommand, so new variations are one small
 file away. Add new behaviour to `lib/`, not to the wrappers.
+
+## Text files
+
+Every text file in the repository, vendored trees included, is UTF-8 without a
+byte order mark with CRLF line endings and one final newline. `lib/text.js`
+implements the rules (plus "resource scripts stay ASCII", because rc.exe reads
+them through `#pragma code_page(1252)`); `check` reports a violation and
+`normalize` rewrites the file. Binary assets (`.bmp`, `.ico`, `.cur`, `.png`,
+`.jpg`) and `bin/` are skipped automatically.
 
 ## Versioning
 

@@ -34,6 +34,18 @@ Match the surrounding file rather than imposing a new style.
 * No trailing whitespace. `check.cmd` flags it.
 * Keep lines reasonably short; the existing code is often 80–100 columns.
 
+## Files and encoding
+
+* Every text file is UTF-8 without a byte order mark with CRLF line endings and
+  one final newline, vendored trees included. `node
+  resources/tools/tools.js normalize` rewrites the tree; `check` reports a file
+  that drifted.
+* Binary assets (`.bmp`, `.ico`, `.cur`, `.png`, `.jpg`) and `bin/` are exempt.
+* `.rc` files stay ASCII: rc.exe reads them through `#pragma code_page(1252)`,
+  so a non-ASCII character would be transcoded by the compiler.
+* The live `notepad2.ini` is UTF-16 LE with a byte order mark because the
+  profile API needs it; the copies under `resources/config/` stay UTF-8.
+
 ## Comments
 
 * Explain *why*, not *what*. Avoid narrating obvious code.
