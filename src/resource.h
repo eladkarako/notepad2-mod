@@ -124,6 +124,7 @@
 #define IDC_NFOASOEM                    300
 #define IDC_COMPILER                    301
 #define IDC_COMPILER2                   302
+#define IDR_DEFAULTINI                  303
 #define IDS_APPTITLE                    10000
 #define IDS_APPTITLE_ELEVATED           10001
 #define IDS_APPTITLE_PASTEBOARD         10002

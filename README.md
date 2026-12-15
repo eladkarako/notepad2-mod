@@ -389,9 +389,14 @@ if (Err_Describe(message, COUNTOF(message)))
 * The executable and the settings file are **lowercase** (`notepad2.exe`,
   `notepad2.ini`). The configuration file name is derived from the executable
   base name, so a renamed build looks for its matching `.ini`.
-* `resources/config/notepad2.ini` is the minimal portable default shipped with
-  builds (settings, tabs, long-line marking, toolbar layout, single instance).
-  The fully commented reference file at the repository root lists every option.
+* `resources/config/minimal/notepad2.ini` is the minimal portable default
+  (settings, tabs, long-line marking, toolbar layout, single instance). It is
+  embedded into the executable as an `RCDATA` resource and written to disk when
+  the settings file does not exist yet, so a fresh build starts from this state.
+* `resources/config/full/notepad2.ini` is the fully commented reference listing
+  every option; it is not embedded and not required at runtime.
+* `resources/config/readme.md` documents every section, key, default and style
+  value in detail.
 * The old SVN revision pipeline (`version.sh`, `update_rev.bat`, SubWCRev
   placeholder substitution) is gone; the date and git hash replace it.
 
@@ -406,7 +411,7 @@ Supporting files are grouped by purpose under `resources/`:
 | --- | --- |
 | `resources/icons/` | Application icon, cursors and toolbar bitmaps used by the resource compiler |
 | `resources/manifest/` | `app.manifest` embedded into the executable |
-| `resources/config/` | Default portable `notepad2.ini` |
+| `resources/config/` | Default and reference `notepad2.ini`: `minimal/` (embedded) and `full/` (documented reference) |
 | `resources/tools/` | Node.js tooling and `.cmd` wrappers |
 | `resources/skills/` | Contributor and AI-agent guidance |
 
@@ -499,12 +504,12 @@ and return exit code `77` to skip when the application has not been built.
   same directory (or from the path the application is started with). Nothing is
   written to the registry during normal use; the optional Notepad-replacement
   toggle is the only feature that stores a value there, and only when chosen.
-* The default file in `resources/config/notepad2.ini` enables saving settings,
+* A settings file that does not exist is created from the embedded minimal
+  configuration (`resources/config/minimal/notepad2.ini`): saving settings,
   single-instance reuse, a tab width of 4, long-line marking at column 80 and
-  the standard toolbar. Copy it next to the executable to start from a known
-  state.
-* The root `notepad2.ini` is the fully commented reference listing every option;
-  it is not required at runtime.
+  the standard toolbar. "Save Settings Now" (F7) creates it on demand.
+* `resources/config/full/notepad2.ini` is the fully commented reference listing
+  every option; it is not required at runtime.
 * Builds are portable by design: static CRT, no COM registration, no installer,
   no background services. Optional shell integration (default Notepad
   replacement, jump lists, recent-documents MRU) is opt-in.

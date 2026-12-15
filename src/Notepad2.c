@@ -6650,6 +6650,12 @@ int CreateIniFileEx(LPCWSTR lpszIniFile) {
     HANDLE hFile;
     WCHAR tchDirectory[MAX_PATH_LONG];
     WCHAR tchExtended[MAX_PATH_LONG];
+    HRSRC hRsrc;
+    HGLOBAL hRsrcMem;
+    LPCVOID pDefaultIni;
+    DWORD cbDefaultIni;
+    DWORD dw;
+    HMODULE hModule;
 
     lstrcpyn(tchDirectory,lpszIniFile,COUNTOF(tchDirectory));
     if (PathRemoveFileSpecLong(tchDirectory,COUNTOF(tchDirectory)))
@@ -6662,8 +6668,27 @@ int CreateIniFileEx(LPCWSTR lpszIniFile) {
               NULL,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,NULL);
     if (hFile != INVALID_HANDLE_VALUE) {
       if (GetFileSize(hFile,NULL) == 0) {
-        DWORD dw;
-        WriteFile(hFile,(LPCVOID)L"\xFEFF[notepad2]\r\n",26,&dw,NULL);
+        hModule = GetModuleHandle(NULL);
+        pDefaultIni = NULL;
+        cbDefaultIni = 0;
+        hRsrc = FindResource(hModule,MAKEINTRESOURCE(IDR_DEFAULTINI),RT_RCDATA);
+        if (hRsrc != NULL) {
+          hRsrcMem = LoadResource(hModule,hRsrc);
+          if (hRsrcMem != NULL) {
+            pDefaultIni = LockResource(hRsrcMem);
+            cbDefaultIni = SizeofResource(hModule,hRsrc);
+          }
+        }
+        if (pDefaultIni == NULL || cbDefaultIni == 0) {
+          pDefaultIni = L"\xFEFF[notepad2]\r\n";
+          cbDefaultIni = 26;
+        }
+        if (!WriteFile(hFile,pDefaultIni,cbDefaultIni,&dw,NULL)) {
+          Err_CaptureLastError();
+          Err_ContextFormat(L"Creating \"%ls\"",lpszIniFile);
+          CloseHandle(hFile);
+          return(0);
+        }
       }
       CloseHandle(hFile);
       return(1);
