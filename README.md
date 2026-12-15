@@ -241,8 +241,8 @@ zero `MAX_PATH` uses in `src/`.
   `WM_COPYDATA`) are validated and copied to the heap before use.
 * **Tests** — `manifest-long-path` loads the embedded `RT_MANIFEST` and asserts
   `longPathAware`, PerMonitorV2, `asInvoker` and the Windows 10/11 entry;
-  `long-path-open` creates a 433-character path and opens it through the real
-  executable.
+  `long-path-open` creates a 433-character path, opens it through the real
+  executable, and removes the whole tree afterwards.
 
 Long paths also require the `longPathAware` manifest entry above and, on
 Windows 10, the machine-wide `LongPathsEnabled` policy for some APIs; the
@@ -672,6 +672,7 @@ refer to this repository.
 + resources/tools/tests/error-dialog.c: uncreatable file -> message box names the file and keeps the cause; process survives (08fdd8b)
 + resources/tools/tests/manifest-long-path.c: reads RT_MANIFEST, checks longPathAware, PerMonitorV2, asInvoker and Windows 10/11 supportedOS (e9ec8a4)
 + resources/tools/tests/long-path-open.c: 433-character path loaded through the real executable (e9ec8a4)
+* resources/tools/tests/long-path-open.c: walks the tree with FindFirstFileW to remove it, waits for a terminated application, fails if the tree remains (449f72e)
 + resources/tools/tests/mimalloc-override.c: malloc, calloc, realloc, _msize and _aligned_malloc are mimalloc-owned (67ae0f5)
 ```
 
