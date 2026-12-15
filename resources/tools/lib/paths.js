@@ -10,6 +10,7 @@ const paths = {
   src: path.join(root, 'src'),
   scintilla: path.join(root, 'scintilla'),
   lexilla: path.join(root, 'lexilla'),
+  mimalloc: path.join(root, 'mimalloc'),
   resources: path.join(root, 'resources'),
   tools: path.join(root, 'resources', 'tools'),
   tests: path.join(root, 'resources', 'tools', 'tests'),

@@ -71,7 +71,7 @@
   <!-- Common compiler settings -->
   <ItemDefinitionGroup>
     <ClCompile>
-      <AdditionalIncludeDirectories>..\scintilla\include;..\scintilla\win32;..\lexilla\include;..\lexilla\lexlib;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\scintilla\include;..\scintilla\win32;..\lexilla\include;..\lexilla\lexlib;..\mimalloc\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <WarningLevel>Level3</WarningLevel>
@@ -171,6 +171,9 @@
     <ClCompile Include="Print.cpp" />
     <ClCompile Include="ScintillaBridge.cpp" />
     <ClCompile Include="Styles.c" />
+    <ClCompile Include="..\mimalloc\NP2Mimalloc.c">
+      <CompileAs>CompileAsCpp</CompileAs>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Dialogs.h" />
