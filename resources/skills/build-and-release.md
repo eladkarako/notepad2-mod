@@ -58,6 +58,22 @@ The Release configuration is tuned like a Cargo release profile:
 unused code. Release builds are slower than Debug builds because of `/GL`;
 that is expected.
 
+## Allocator
+
+`mimalloc/` vendors mimalloc 3.4.5 (MIT) with only `include/` and `src/`.
+`mimalloc/NP2Mimalloc.c` compiles the single-source static override as C++,
+defines `MI_MALLOC_OVERRIDE`, and is linked directly into `notepad2.exe`, so
+`malloc`/`free`/`realloc`/`calloc`, the aligned and `_msize` entry points and
+C++ `new`/`delete` use mimalloc. Keep the static CRT; do not turn this into a
+DLL or an import library.
+
+Only the Release configurations link the override. Debug keeps `/MTd` and the
+debug CRT because `_malloc_dbg` / `_free_dbg` bookkeeping must stay paired;
+mixing it with mimalloc hangs during CRT teardown. `NP2Mimalloc.c` uses
+`#error` to reject an accidental debug-CRT build.
+`resources/tools/tests/mimalloc-override.c` verifies with `mi_check_owned` that
+the C entry points really return mimalloc memory.
+
 ## Architecture notes
 
 * `Win32` is MSBuild's name for x86.

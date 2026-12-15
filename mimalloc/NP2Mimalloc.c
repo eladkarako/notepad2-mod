@@ -15,15 +15,14 @@
 #endif
 
 /*
- * The debug static CRT (/MTd) already defines _expand in libucrtd.lib, so
- * overriding it as well gives LNK2005. mimalloc's own static-override projects
- * avoid this by always using the release CRT. We keep the debug CRT, so only in
- * debug builds we rename that one override out of the way; Notepad2 and its
- * dependencies never call _expand. Every other allocation entry point keeps the
- * mimalloc override.
+ * The static override is only enabled for Release configurations. Debug builds
+ * keep /MTd and the debug CRT: its _malloc_dbg/_free_dbg bookkeeping must stay
+ * paired, and mixing it with mimalloc hangs while the CRT tears down its
+ * per-thread data. Refuse an accidental debug-CRT build instead of producing an
+ * executable that hangs on exit.
  */
 #if defined(_DEBUG)
-#define _expand mi_np2_unused_expand
+#error "mimalloc static override requires the release CRT; do not build it in Debug"
 #endif
 
 #ifndef MI_MALLOC_OVERRIDE

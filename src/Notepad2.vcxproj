@@ -171,7 +171,7 @@
     <ClCompile Include="Print.cpp" />
     <ClCompile Include="ScintillaBridge.cpp" />
     <ClCompile Include="Styles.c" />
-    <ClCompile Include="..\mimalloc\NP2Mimalloc.c">
+    <ClCompile Include="..\mimalloc\NP2Mimalloc.c" Condition="'$(Configuration)'=='Release'">
       <CompileAs>CompileAsCpp</CompileAs>
     </ClCompile>
   </ItemGroup>
