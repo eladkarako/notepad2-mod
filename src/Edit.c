@@ -34,6 +34,7 @@
 #include "styles.h"
 #include "dialogs.h"
 #include "helpers.h"
+#include "error.h"
 #include "resource.h"
 #include "SciCall.h"
 
@@ -42,7 +43,6 @@ extern HWND  hwndMain;
 extern HWND  hwndEdit;
 extern HINSTANCE g_hInstance;
 //extern LPMALLOC  g_lpMalloc;
-extern DWORD dwLastIOError;
 extern HWND hDlgFindReplace;
 extern UINT cpLastFind;
 extern BOOL bReplaceInitialized;
@@ -1210,6 +1210,8 @@ BOOL EditLoadFile(
   *pbUnicodeErr = FALSE;
   *pbFileTooBig = FALSE;
 
+  Err_Clear();
+
   hFile = PathCreateFile(pszFile,
                      GENERIC_READ,
                      FILE_SHARE_READ|FILE_SHARE_WRITE,
@@ -1217,7 +1219,7 @@ BOOL EditLoadFile(
                      OPEN_EXISTING,
                      FILE_ATTRIBUTE_NORMAL,
                      NULL);
-  dwLastIOError = GetLastError();
+  Err_CaptureLastError();
 
   if (hFile == INVALID_HANDLE_VALUE) {
     iSrcEncoding = -1;
@@ -1242,8 +1244,16 @@ BOOL EditLoadFile(
   }
 
   lpData = GlobalAlloc(GPTR,dwBufSize);
+  if (NULL == lpData) {
+    Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+    CloseHandle(hFile);
+    iSrcEncoding = -1;
+    iWeakSrcEncoding = -1;
+    return FALSE;
+  }
+
   bReadSuccess = ReadFile(hFile,lpData,(DWORD)GlobalSize(lpData)-2,&cbData,NULL);
-  dwLastIOError = GetLastError();
+  Err_CaptureLastError();
   CloseHandle(hFile);
 
   if (!bReadSuccess) {
@@ -1449,6 +1459,8 @@ BOOL EditSaveFile(
 
   *pbCancelDataLoss = FALSE;
 
+  Err_Clear();
+
   hFile = PathCreateFile(pszFile,
                      GENERIC_WRITE,
                      FILE_SHARE_READ|FILE_SHARE_WRITE,
@@ -1456,7 +1468,7 @@ BOOL EditSaveFile(
                      OPEN_ALWAYS,
                      FILE_ATTRIBUTE_NORMAL,
                      NULL);
-  dwLastIOError = GetLastError();
+  Err_CaptureLastError();
 
   // failure could be due to missing attributes (2k/XP)
   if (hFile == INVALID_HANDLE_VALUE)
@@ -1472,7 +1484,7 @@ BOOL EditSaveFile(
                         OPEN_ALWAYS,
                         FILE_ATTRIBUTE_NORMAL | dwAttributes,
                         NULL);
-      dwLastIOError = GetLastError();
+      Err_CaptureLastError();
     }
   }
 
@@ -1492,11 +1504,16 @@ BOOL EditSaveFile(
   // get text
   cbData = (int)SendMessage(hwnd,SCI_GETLENGTH,0,0);
   lpData = GlobalAlloc(GPTR,cbData + 1);
+  if (NULL == lpData) {
+    Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+    CloseHandle(hFile);
+    return FALSE;
+  }
   SendMessage(hwnd,SCI_GETTEXT,GlobalSize(lpData),(LPARAM)lpData);
 
   if (cbData == 0) {
     bWriteSuccess = SetEndOfFile(hFile);
-    dwLastIOError = GetLastError();
+    Err_CaptureLastError();
   }
 
   else {
@@ -1533,6 +1550,12 @@ BOOL EditSaveFile(
       SetEndOfFile(hFile);
 
       lpDataWide = GlobalAlloc(GPTR,cbData * 2 + 16);
+      if (NULL == lpDataWide) {
+        Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+        GlobalFree(lpData);
+        CloseHandle(hFile);
+        return FALSE;
+      }
       cbDataWide = MultiByteToWideChar(CP_UTF8,0,lpData,cbData,lpDataWide,(int)GlobalSize(lpDataWide)/sizeof(WCHAR));
 
       if (mEncoding[iEncoding].uFlags & NCP_UNICODE_BOM) {
@@ -1546,7 +1569,7 @@ BOOL EditSaveFile(
         _swab((char*)lpDataWide,(char*)lpDataWide,cbDataWide * sizeof(WCHAR));
 
       bWriteSuccess = WriteFile(hFile,lpDataWide,cbDataWide * sizeof(WCHAR),&dwBytesWritten,NULL);
-      dwLastIOError = GetLastError();
+      Err_CaptureLastError();
 
       GlobalFree(lpDataWide);
       GlobalFree(lpData);
@@ -1560,7 +1583,7 @@ BOOL EditSaveFile(
         WriteFile(hFile,(LPCVOID)"\xEF\xBB\xBF",3,&dwBytesWritten,NULL);
 
       bWriteSuccess = WriteFile(hFile,lpData,cbData,&dwBytesWritten,NULL);
-      dwLastIOError = GetLastError();
+      Err_CaptureLastError();
 
       GlobalFree(lpData);
     }
@@ -1571,12 +1594,26 @@ BOOL EditSaveFile(
       UINT uCodePage = mEncoding[iEncoding].uCodePage;
 
       LPWSTR lpDataWide = GlobalAlloc(GPTR,cbData * 2 + 16);
-      int    cbDataWide = MultiByteToWideChar(CP_UTF8,0,lpData,cbData,lpDataWide,(int)GlobalSize(lpDataWide)/sizeof(WCHAR));
+      int    cbDataWide;
+
+      if (NULL == lpDataWide) {
+        Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+        GlobalFree(lpData);
+        CloseHandle(hFile);
+        return FALSE;
+      }
+      cbDataWide = MultiByteToWideChar(CP_UTF8,0,lpData,cbData,lpDataWide,(int)GlobalSize(lpDataWide)/sizeof(WCHAR));
 
       // Special cases: 42, 50220, 50221, 50222, 50225, 50227, 50229, 54936, 57002-11, 65000, 65001
       if (uCodePage == CP_UTF7 || uCodePage == 54936) {
         GlobalFree(lpData);
         lpData = GlobalAlloc(GPTR,GlobalSize(lpDataWide)*2);
+        if (NULL == lpData) {
+          Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+          GlobalFree(lpDataWide);
+          CloseHandle(hFile);
+          return FALSE;
+        }
       }
       else
         ZeroMemory(lpData,GlobalSize(lpData));
@@ -1595,7 +1632,7 @@ BOOL EditSaveFile(
       if (!bCancelDataLoss || InfoBox(MBOKCANCEL,L"MsgConv3",IDS_ERR_UNICODE2) == IDOK) {
         SetEndOfFile(hFile);
         bWriteSuccess = WriteFile(hFile,lpData,cbData,&dwBytesWritten,NULL);
-        dwLastIOError = GetLastError();
+        Err_CaptureLastError();
       }
       else {
         bWriteSuccess = FALSE;
@@ -1608,7 +1645,7 @@ BOOL EditSaveFile(
     else {
       SetEndOfFile(hFile);
       bWriteSuccess = WriteFile(hFile,lpData,cbData,&dwBytesWritten,NULL);
-      dwLastIOError = GetLastError();
+      Err_CaptureLastError();
       GlobalFree(lpData);
     }
   }

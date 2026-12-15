@@ -35,6 +35,7 @@
 #include "styles.h"
 #include "dialogs.h"
 #include "helpers.h"
+#include "error.h"
 #include "resource.h"
 #include "SciCall.h"
 
@@ -2780,6 +2781,8 @@ BOOL Style_Export(HWND hwnd)
   OPENFILENAME ofn;
   DWORD dwError = ERROR_SUCCESS;
 
+  Err_Clear();
+
   ZeroMemory(&ofn,sizeof(OPENFILENAME));
   GetString(IDS_FILTER_INI,szFilter,COUNTOF(szFilter));
   PrepareFilterStr(szFilter);
@@ -2797,7 +2800,15 @@ BOOL Style_Export(HWND hwnd)
 
     int i,iLexer;
     WCHAR *pIniSection = LocalAlloc(LPTR,sizeof(WCHAR)*32*1024);
-    int   cchIniSection = (int)LocalSize(pIniSection)/sizeof(WCHAR);
+    int   cchIniSection;
+
+    if (NULL == pIniSection) {
+      Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+      Err_ContextFormat(L"Exporting \"%ls\"",szFile);
+      MsgBox(MBINFO,IDS_EXPORT_FAIL,szFile);
+      return TRUE;
+    }
+    cchIniSection = (int)LocalSize(pIniSection)/sizeof(WCHAR);
 
     for (iLexer = 0; iLexer < NUMLEXERS; iLexer++) {
       IniSectionSetString(pIniSection,L"FileNameExtensions",pLexArray[iLexer]->szExtensions);
@@ -2813,6 +2824,8 @@ BOOL Style_Export(HWND hwnd)
     LocalFree(pIniSection);
 
     if (dwError != ERROR_SUCCESS) {
+      Err_Capture(dwError);
+      Err_ContextFormat(L"Writing \"%ls\"",szFile);
       MsgBox(MBINFO,IDS_EXPORT_FAIL,szFile);
     }
     return(TRUE);

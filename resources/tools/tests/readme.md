@@ -48,3 +48,5 @@ reports `SKIP`.
 | `path-helper-strings` | `PathAppendLong`, `PathRemoveFileSpecLong`, `PathRenameExtensionLong`, `PathToExtendedPath`/`FromExtendedPath`, `PathCanonicalizeLong`, `PathExpandEnvironmentStrings`. |
 | `path-helper-files` | Creating and deleting a directory tree and file beyond `MAX_PATH`, plus `PathCreateFile`, `PathGetFileAttributes`, `PathFileExistsLong`, `PathFindFirstFile`, `PathSetFileAttributes`. |
 | `dialog-lifecycle` | Opens and dismisses modal dialogs (About, Run, favorites, encoding, line tools, ...) and checks the process survives. Regression test for the stack overflow that closed the application when a dialog was dismissed. |
+| `error-chain` | Error chain helper: capture, context order, unknown Win32 codes, truncation, clearing and thread isolation. |
+| `error-dialog` | Launches the application with a file that cannot be created and checks the message box names the file, appends the captured cause and survives dismissal. |

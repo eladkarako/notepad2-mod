@@ -26,6 +26,13 @@ helper sources it needs on a `// uses:` line. `test.cmd` compiles it with the
 same toolset and flags as the product (`/W4 /WX /MT`) and runs it. Never leave
 ad-hoc `.c`/`.cmd` probes in a temp folder once the check is worth keeping.
 
+Integration tests are ordinary test programs that launch the built
+`notepad2.exe` and drive it with Win32 messages. The runner exports
+`NP2_TEST_EXE` (the x64 Release or Debug executable); a test returns `77` when
+it has to skip because the application has not been built. Prefer an
+integration test for anything that only manifests in the real window
+procedure, such as dialog lifetime and error message boxes.
+
 ## Build gate
 
 Every change must build for the architectures it affects:

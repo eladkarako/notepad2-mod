@@ -154,6 +154,7 @@
     <ClCompile Include="Dialogs.c" />
     <ClCompile Include="Dlapi.c" />
     <ClCompile Include="Edit.c" />
+    <ClCompile Include="Error.c" />
     <ClCompile Include="Helpers.c" />
     <ClCompile Include="Notepad2.c" />
     <ClCompile Include="PathHelper.c" />
@@ -165,6 +166,7 @@
     <ClInclude Include="Dialogs.h" />
     <ClInclude Include="Dlapi.h" />
     <ClInclude Include="Edit.h" />
+    <ClInclude Include="Error.h" />
     <ClInclude Include="Helpers.h" />
     <ClInclude Include="Notepad2.h" />
     <ClInclude Include="PathHelper.h" />

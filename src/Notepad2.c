@@ -37,6 +37,7 @@
 #include "styles.h"
 #include "dialogs.h"
 #include "helpers.h"
+#include "error.h"
 #include "SciCall.h"
 #include "resource.h"
 
@@ -213,7 +214,6 @@ LPMRULIST  pFileMRU;
 LPMRULIST  mruFind;
 LPMRULIST  mruReplace;
 
-DWORD     dwLastIOError;
 WCHAR      szCurFile[MAX_PATH_LONG];
 FILEVARS   fvCurFile;
 BOOL      bModified;
@@ -605,19 +605,14 @@ int WINAPI WinMain(HINSTANCE hInstance,HINSTANCE hPrevInst,LPSTR lpCmdLine,int n
 
   // check if running at least on Windows 2000
   if (!Is2k()) {
-    LPVOID lpMsgBuf;
-    FormatMessage(
-        FORMAT_MESSAGE_ALLOCATE_BUFFER|
-        FORMAT_MESSAGE_FROM_SYSTEM|
-        FORMAT_MESSAGE_IGNORE_INSERTS,
-        NULL,
-        ERROR_OLD_WIN_VERSION,
-        MAKELANGID(LANG_NEUTRAL,SUBLANG_DEFAULT), // Default language
-        (LPWSTR)&lpMsgBuf,
-        0,
-        NULL);
-    MessageBox(NULL,(LPCWSTR)lpMsgBuf,L"Notepad2-mod",MB_OK|MB_ICONEXCLAMATION);
-    LocalFree(lpMsgBuf);
+    WCHAR szMessage[1024];
+
+    Err_Capture(ERROR_OLD_WIN_VERSION);
+    if (!Err_Describe(szMessage,COUNTOF(szMessage)))
+      lstrcpyn(szMessage,L"Notepad2-mod requires Windows 2000 or later.",
+        COUNTOF(szMessage));
+
+    MessageBox(NULL,szMessage,L"Notepad2-mod",MB_OK|MB_ICONEXCLAMATION);
     return(0);
   }
 
@@ -1075,7 +1070,17 @@ static LRESULT HandleCopyData(HWND hwnd,PCOPYDATASTRUCT pcds)
   SetDlgItemInt(hwnd,IDC_REUSELOCK,GetTickCount(),FALSE);
 
   if (pcds->dwData == DATA_NOTEPAD2_PARAMS) {
-    LPNP2PARAMS params = LocalAlloc(LPTR,pcds->cbData);
+    LPNP2PARAMS params;
+
+    // The sender controls dwData; never trust cbData to be a full struct.
+    if (pcds->lpData == NULL || pcds->cbData < sizeof(NP2PARAMS))
+      return TRUE;
+
+    params = LocalAlloc(LPTR,pcds->cbData);
+    if (NULL == params) {
+      Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+      return TRUE;
+    }
     CopyMemory(params,pcds->lpData,pcds->cbData);
 
     if (params->flagLexerSpecified)
@@ -4507,7 +4512,8 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
             MsgBox(MBINFO,IDS_SAVEDSETTINGS);
           }
           else {
-            dwLastIOError = GetLastError();
+            Err_CaptureLastError();
+            Err_ContextFormat(L"Writing \"%ls\"",szIniFile);
             MsgBox(MBWARN,IDS_WRITEINI_FAIL);
           }
         }
@@ -6654,7 +6660,6 @@ int CreateIniFileEx(LPCWSTR lpszIniFile) {
     hFile = CreateFile(tchExtended,
               GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,
               NULL,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,NULL);
-    dwLastIOError = GetLastError();
     if (hFile != INVALID_HANDLE_VALUE) {
       if (GetFileSize(hFile,NULL) == 0) {
         DWORD dw;
@@ -6663,8 +6668,11 @@ int CreateIniFileEx(LPCWSTR lpszIniFile) {
       CloseHandle(hFile);
       return(1);
     }
-    else
+    else {
+      Err_CaptureLastError();
+      Err_ContextFormat(L"Creating \"%ls\"",lpszIniFile);
       return(0);
+    }
   }
 
   else
@@ -6924,6 +6932,8 @@ BOOL FileLoad(BOOL bDontSave,BOOL bNew,BOOL bReload,BOOL bNoEncDetect,LPCWSTR lp
   BOOL bUnicodeErr = FALSE;
   BOOL bFileTooBig = FALSE;
 
+  Err_Clear();
+
   if (!bDontSave)
   {
     if (!FileSave(FALSE,TRUE,FALSE,FALSE))
@@ -6996,7 +7006,6 @@ BOOL FileLoad(BOOL bDontSave,BOOL bNew,BOOL bReload,BOOL bNoEncDetect,LPCWSTR lp
       HANDLE hFile = PathCreateFile(szFileName,
                       GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,
                       NULL,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,NULL);
-      dwLastIOError = GetLastError();
       if (fSuccess = (hFile != INVALID_HANDLE_VALUE)) {
         CloseHandle(hFile);
         FileVars_Init(NULL,0,&fvCurFile);
@@ -7015,6 +7024,9 @@ BOOL FileLoad(BOOL bDontSave,BOOL bNew,BOOL bReload,BOOL bNoEncDetect,LPCWSTR lp
         SendMessage(hwndEdit,SCI_SETCODEPAGE,(iEncoding == CPI_DEFAULT) ? iDefaultCodePage : SC_CP_UTF8,0);
         bReadOnly = FALSE;
         EditSetNewText(hwndEdit,"",0);
+      }
+      else {
+        Err_CaptureLastError();
       }
     }
     else
@@ -7088,6 +7100,8 @@ BOOL FileSave(BOOL bSaveAlways,BOOL bAsk,BOOL bSaveAs,BOOL bSaveCopy)
   WCHAR tchFile[MAX_PATH_LONG];
   BOOL fSuccess = FALSE;
   BOOL bCancelDataLoss = FALSE;
+
+  Err_Clear();
 
   BOOL bIsEmptyNewFile = FALSE;
   if (lstrlen(szCurFile) == 0) {

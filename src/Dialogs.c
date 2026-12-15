@@ -33,6 +33,7 @@
 #include "dlapi.h"
 #include "dialogs.h"
 #include "helpers.h"
+#include "error.h"
 #include "resource.h"
 #include "version.h"
 
@@ -40,7 +41,6 @@
 extern HWND  hwndMain;
 extern HWND  hwndEdit;
 extern HINSTANCE g_hInstance;
-extern DWORD dwLastIOError;
 extern BOOL bSkipUnicodeDetection;
 extern BOOL bLoadASCIIasUTF8;
 extern BOOL bLoadNFOasOEM;
@@ -72,23 +72,15 @@ int MsgBox(int iType,UINT uIdMsg,...)
   if (uIdMsg == IDS_ERR_LOADFILE || uIdMsg == IDS_ERR_SAVEFILE ||
       uIdMsg == IDS_CREATEINI_FAIL || uIdMsg == IDS_WRITEINI_FAIL ||
       uIdMsg == IDS_EXPORT_FAIL) {
-    LPVOID lpMsgBuf;
-    WCHAR wcht;
-    FormatMessage(
-      FORMAT_MESSAGE_ALLOCATE_BUFFER|FORMAT_MESSAGE_FROM_SYSTEM|FORMAT_MESSAGE_IGNORE_INSERTS,
-      NULL,
-      dwLastIOError,
-      MAKELANGID(LANG_NEUTRAL,SUBLANG_DEFAULT),
-      (LPTSTR)&lpMsgBuf,
-      0,
-      NULL);
-    StrTrim(lpMsgBuf,L" \a\b\f\n\r\t\v");
-    StrCatBuff(szText,L"\n",COUNTOF(szText));
-    StrCatBuff(szText,lpMsgBuf,COUNTOF(szText));
-    LocalFree(lpMsgBuf);
-    wcht = *CharPrev(szText,StrEnd(szText));
-    if (IsCharAlphaNumeric(wcht) || wcht == '"' || wcht == '\'')
-      StrCatBuff(szText,L".",COUNTOF(szText));
+    WCHAR szCause[1024];
+
+    // Errors are captured by the failing operation, so an unrelated failure
+    // is never appended to this message. Err_Describe() falls back to the
+    // numeric code when FormatMessage() has no text for it.
+    if (Err_Describe(szCause,COUNTOF(szCause))) {
+      StrCatBuff(szText,L"\n",COUNTOF(szText));
+      StrCatBuff(szText,szCause,COUNTOF(szText));
+    }
   }
 
   GetString(IDS_APPTITLE,szTitle,COUNTOF(szTitle));
