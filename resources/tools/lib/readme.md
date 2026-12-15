@@ -13,7 +13,7 @@ Reusable Node.js modules used by `../tools.js`. Modules must be safe to
 | `build.js` | Build matrix orchestration (arch × configuration × target). |
 | `version.js` | Generates `src/VersionRev.h` from git history. |
 | `checks.js` | Static code-quality scan used by `check`. |
-| `lexlink.js` | Prunes unused Scintilla lexers from `Catalogue.cxx`. |
+| `lexlink.js` | Prunes unused lexers from Lexilla's `Lexilla.cxx` catalogue. |
 
 Keep functions small and return structured data. Throw `Error` objects with
 actionable messages; `tools.js` turns them into a non-zero exit code.

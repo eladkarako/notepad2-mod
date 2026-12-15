@@ -23,17 +23,17 @@ The Notepad2 Source Code
 
 Rebuilding from the Source Code
 
-  Notepad2 4.2.25 is based on Scintilla 2.24 [1].
+  Notepad2 is based on Scintilla 5.7 and Lexilla 5.6 [1].
 
   [1] http://www.scintilla.org
 
-  To be able to rebuild Notepad2, the source code of the Scintilla
-  editing component has to be unzipped to the "scintilla" subdirectory
-  of the Notepad2 source code directory.
+  The Scintilla core (in the "scintilla" subdirectory) and the lexer
+  library (in the "lexilla" subdirectory) are included in this source
+  tree. Both are built as static libraries before notepad2.exe.
 
-  Many of the Scintilla lexing modules are not used by Notepad2. Run
-  LinkLex.js to adapt the list (in "scintilla/src/Catalogue.cxx") and
-  make linking work properly.
+  Lexilla ships many lexers that Notepad2 does not use. Run
+  "node resources/tools/tools.js lexlink" to comment out the unused
+  modules in "lexilla/src/Lexilla.cxx" before linking.
 
 
 Creating a Compact Executable Program File
@@ -55,11 +55,15 @@ How to add or modify Syntax Schemes
 
   Add your own lexer data structs to the global pLexArray (Styles.c),
   then adjust NUMLEXERS (Styles.h) to the new total number of syntax
-  schemes. Include the "scintilla/lexers/Lex*.cxx" file required for
-  your language into your project. Ensure the new module is initialized
-  (in "scintilla/src/Catalogue.cxx"), either by manually uncommenting
-  the corresponding LINK_LEXER() macro call, or by updating and
-  re-running LinkLex.js.
+  schemes. Add the "lexilla/lexers/Lex*.cxx" file required for your
+  language to "lexilla/Lexilla.vcxproj". Ensure the new module is
+  registered (in "lexilla/src/Lexilla.cxx") by running
+  "node resources/tools/tools.js lexlink", which keeps only the lexers
+  listed in "resources/tools/lib/lexlink.js".
+
+  A lexer that is not part of Lexilla (such as the bundled AutoHotkey
+  lexer) can be registered at startup with AddStaticLexerModule(); see
+  "src/ScintillaBridge.cpp" and "lexilla/lexers/LexAHK.cxx".
 
 
 Copyright
