@@ -1,4 +1,13 @@
-*.sh  eol=lf
-*.cmd eol=crlf
-*.bat eol=crlf
-*.js  eol=lf
+# Line endings: every text file in this repository is checked out with Windows
+# (CRLF) line endings; git stores LF in the index. The files are also UTF-8
+# without a byte order mark, which .gitattributes cannot express. Run
+# `node resources/tools/tools.js normalize` to fix a file that drifted and
+# `check` to verify the whole tree.
+* text=auto eol=crlf
+
+# Binary assets are never converted.
+*.bmp binary
+*.cur binary
+*.ico binary
+*.jpg binary
+*.png binary

@@ -28,7 +28,7 @@ function readVersion() {
     text = fs.readFileSync(VERSION_FILE, 'utf8').trim();
   } else {
     text = today();
-    fs.writeFileSync(VERSION_FILE, `${text}\n`, 'utf8');
+    fs.writeFileSync(VERSION_FILE, `${text}\r\n`, 'utf8');
     logger.ok(`version.txt created: ${text}`);
   }
 
@@ -71,7 +71,7 @@ async function generate() {
     `#define VERSION_HASH L"${hash}"`,
     `#define VERSION_REV_FULL L"${version.date}"`,
   ];
-  const content = `${lines.join('\n')}\n`;
+  const content = `${lines.join('\r\n')}\r\n`;
 
   const written = writeIfChanged(paths.versionRev, content);
   if (written) {

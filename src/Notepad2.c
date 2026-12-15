@@ -6643,6 +6643,83 @@ int CreateIniFile() {
 }
 
 
+//=============================================================================
+//
+//  WriteDefaultIniFile()
+//
+//  Seeds an empty settings file with the default configuration embedded as
+//  IDR_DEFAULTINI. The resource is UTF-8 without a byte order mark, like every
+//  text file in this repository, but the Windows profile functions only treat a
+//  file as Unicode when it starts with a UTF-16 LE byte order mark, so the text
+//  is transcoded and the mark is written here. A missing resource keeps the
+//  historical header so nothing regresses.
+//
+static BOOL WriteDefaultIniFile(HANDLE hFile)
+{
+  static const WCHAR tchFallback[] = L"\xFEFF[notepad2]\r\n";
+  static const WCHAR tchByteOrderMark[] = { 0xFEFF };
+  HRSRC hRsrc;
+  HGLOBAL hRsrcMem;
+  LPCVOID pDefaultIni;
+  DWORD cbDefaultIni;
+  DWORD dw;
+  HMODULE hModule;
+  WCHAR *pszDefaultIni;
+  int cchDefaultIni;
+  BOOL bResult;
+
+  hModule = GetModuleHandle(NULL);
+  pDefaultIni = NULL;
+  cbDefaultIni = 0;
+
+  hRsrc = FindResource(hModule,MAKEINTRESOURCE(IDR_DEFAULTINI),RT_RCDATA);
+  if (hRsrc != NULL) {
+    hRsrcMem = LoadResource(hModule,hRsrc);
+    if (hRsrcMem != NULL) {
+      pDefaultIni = LockResource(hRsrcMem);
+      cbDefaultIni = SizeofResource(hModule,hRsrc);
+    }
+  }
+
+  if (pDefaultIni == NULL || cbDefaultIni == 0)
+    return(WriteFile(hFile,tchFallback,sizeof(tchFallback) - 2,&dw,NULL));
+
+  // Already UTF-16 LE with a byte order mark: write the resource unchanged.
+  if (cbDefaultIni >= 2 &&
+      ((const BYTE *)pDefaultIni)[0] == 0xFF &&
+      ((const BYTE *)pDefaultIni)[1] == 0xFE)
+    return(WriteFile(hFile,pDefaultIni,cbDefaultIni,&dw,NULL));
+
+  if (cbDefaultIni >= 3 &&
+      ((const BYTE *)pDefaultIni)[0] == 0xEF &&
+      ((const BYTE *)pDefaultIni)[1] == 0xBB &&
+      ((const BYTE *)pDefaultIni)[2] == 0xBF) {
+    pDefaultIni = (const BYTE *)pDefaultIni + 3;
+    cbDefaultIni -= 3;
+  }
+
+  cchDefaultIni = MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,
+                    (LPCSTR)pDefaultIni,(int)cbDefaultIni,NULL,0);
+  if (cchDefaultIni <= 0) {
+    SetLastError(ERROR_BAD_FORMAT);
+    return(FALSE);
+  }
+
+  pszDefaultIni = (WCHAR *)LocalAlloc(LPTR,(cchDefaultIni + 1) * sizeof(WCHAR));
+  if (pszDefaultIni == NULL)
+    return(FALSE);
+
+  MultiByteToWideChar(CP_UTF8,0,(LPCSTR)pDefaultIni,(int)cbDefaultIni,
+    pszDefaultIni,cchDefaultIni);
+
+  bResult = WriteFile(hFile,tchByteOrderMark,sizeof(WCHAR),&dw,NULL) &&
+            WriteFile(hFile,pszDefaultIni,cchDefaultIni * sizeof(WCHAR),&dw,NULL);
+
+  LocalFree(pszDefaultIni);
+  return(bResult);
+}
+
+
 int CreateIniFileEx(LPCWSTR lpszIniFile) {
 
   if (*lpszIniFile) {
@@ -6650,12 +6727,6 @@ int CreateIniFileEx(LPCWSTR lpszIniFile) {
     HANDLE hFile;
     WCHAR tchDirectory[MAX_PATH_LONG];
     WCHAR tchExtended[MAX_PATH_LONG];
-    HRSRC hRsrc;
-    HGLOBAL hRsrcMem;
-    LPCVOID pDefaultIni;
-    DWORD cbDefaultIni;
-    DWORD dw;
-    HMODULE hModule;
 
     lstrcpyn(tchDirectory,lpszIniFile,COUNTOF(tchDirectory));
     if (PathRemoveFileSpecLong(tchDirectory,COUNTOF(tchDirectory)))
@@ -6668,22 +6739,7 @@ int CreateIniFileEx(LPCWSTR lpszIniFile) {
               NULL,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,NULL);
     if (hFile != INVALID_HANDLE_VALUE) {
       if (GetFileSize(hFile,NULL) == 0) {
-        hModule = GetModuleHandle(NULL);
-        pDefaultIni = NULL;
-        cbDefaultIni = 0;
-        hRsrc = FindResource(hModule,MAKEINTRESOURCE(IDR_DEFAULTINI),RT_RCDATA);
-        if (hRsrc != NULL) {
-          hRsrcMem = LoadResource(hModule,hRsrc);
-          if (hRsrcMem != NULL) {
-            pDefaultIni = LockResource(hRsrcMem);
-            cbDefaultIni = SizeofResource(hModule,hRsrc);
-          }
-        }
-        if (pDefaultIni == NULL || cbDefaultIni == 0) {
-          pDefaultIni = L"\xFEFF[notepad2]\r\n";
-          cbDefaultIni = 26;
-        }
-        if (!WriteFile(hFile,pDefaultIni,cbDefaultIni,&dw,NULL)) {
+        if (!WriteDefaultIniFile(hFile)) {
           Err_CaptureLastError();
           Err_ContextFormat(L"Creating \"%ls\"",lpszIniFile);
           CloseHandle(hFile);

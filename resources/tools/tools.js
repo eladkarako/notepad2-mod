@@ -10,6 +10,7 @@ const checksLib = require('./lib/checks');
 const versionLib = require('./lib/version');
 const lexlinkLib = require('./lib/lexlink');
 const testLib = require('./lib/test');
+const textLib = require('./lib/text');
 const vs = require('./lib/vs');
 const paths = require('./lib/paths');
 
@@ -88,6 +89,20 @@ async function main(argv) {
       break;
     }
 
+    case 'normalize': {
+      const dryRun = rest.includes('--dry-run');
+      const changed = textLib.normalize({ dryRun });
+      if (changed.length === 0) {
+        logger.ok('All text files are UTF-8 without a BOM with CRLF line endings.');
+        break;
+      }
+      for (const file of changed) {
+        logger.info(`${dryRun ? 'would fix' : 'fixed'} ${file}`);
+      }
+      logger.ok(`${changed.length} file(s) ${dryRun ? 'would be normalized' : 'normalized'}`);
+      break;
+    }
+
     case 'lexlink': {
       const checkOnly = rest.includes('--check');
       lexlinkLib.link({ write: !checkOnly });
@@ -136,6 +151,7 @@ function printHelp() {
     '  rebuild  [arch] [config]            Clean then build',
     '  version                             Generate src/VersionRev.h from git',
     '  check                               Static code-quality scan (use --strict)',
+    '  normalize [--dry-run]               Rewrite own text files as UTF-8 without BOM, CRLF',
     '  lexlink                             Enable only the lexers Notepad2 uses',
     '  test [name]                         Compile and run the C tests in tests/',
     '  info                                Show toolchain/environment information',

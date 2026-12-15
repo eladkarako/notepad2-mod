@@ -1,6 +1,8 @@
-# EditorConfig — https://editorconfig.org
+# EditorConfig - https://editorconfig.org
 root = true
 
+# Every text file in this repository: UTF-8 without a BOM, CRLF line endings,
+# one final newline. `node resources/tools/tools.js normalize` enforces this.
 [*]
 charset = utf-8
 end_of_line = crlf
@@ -18,9 +20,7 @@ indent_size = 2
 [*.md]
 trim_trailing_whitespace = false
 
-# Resource files are UTF-16 LE with BOM and must keep that encoding.
+# rc.exe reads resource scripts through #pragma code_page(1252); keeping them
+# ASCII means an editor cannot silently change how strings are compiled.
 [*.rc]
-charset = utf-16le
-
-[*.ver]
-charset = utf-16le
+charset = utf-8

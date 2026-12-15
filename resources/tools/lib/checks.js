@@ -5,6 +5,7 @@ const path = require('path');
 const { walk, relativeToRoot } = require('./fsx');
 const logger = require('./logger');
 const paths = require('./paths');
+const text = require('./text');
 
 // ANSI Win32 entry points that should be avoided in favour of the wide (W)
 // or extended (ExW) variants. Keep this list focused on functions that are
@@ -189,10 +190,13 @@ function scanFile(file) {
 
 function check({ strict = false, quiet = false } = {}) {
   const files = walk(paths.src, { extensions: SOURCE_EXTENSIONS });
-  const all = [];
+  const code = [];
   for (const file of files) {
-    all.push(...scanFile(file));
+    code.push(...scanFile(file));
   }
+
+  const textResult = text.check();
+  const all = code.concat(textResult.problems);
 
   const byRule = new Map();
   for (const problem of all) {
@@ -205,7 +209,8 @@ function check({ strict = false, quiet = false } = {}) {
     }
   }
 
-  logger.info(`Scanned ${files.length} source files, found ${all.length} issue(s)`);
+  logger.info(`Scanned ${files.length} source files, found ${code.length} issue(s)`);
+  logger.info(`Checked ${textResult.files} text files, found ${textResult.problems.length} issue(s)`);
   for (const [rule, count] of byRule) {
     logger.info(`  ${rule}: ${count}`);
   }
