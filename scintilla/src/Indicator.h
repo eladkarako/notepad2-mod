@@ -8,53 +8,53 @@
 #ifndef INDICATOR_H
 #define INDICATOR_H
 
-#ifdef SCI_NAMESPACE
-namespace Scintilla {
-#endif
+namespace Scintilla::Internal {
 
 struct StyleAndColour {
-	int style;
-	ColourDesired fore;
-	StyleAndColour() : style(INDIC_PLAIN), fore(0, 0, 0) {
+	Scintilla::IndicatorStyle style = Scintilla::IndicatorStyle::Plain;
+	ColourRGBA fore = black;
+	StyleAndColour() noexcept = default;
+	explicit StyleAndColour(Scintilla::IndicatorStyle style_, ColourRGBA fore_ = black) noexcept : style(style_), fore(fore_) {
 	}
-	StyleAndColour(int style_, ColourDesired fore_ = ColourDesired(0, 0, 0)) : style(style_), fore(fore_) {
-	}
-	bool operator==(const StyleAndColour &other) const {
-		return (style == other.style) && (fore == other.fore);
-	}
+	constexpr bool operator==(const StyleAndColour &other) const noexcept = default;
 };
+
+constexpr int strokeWidthScale = 100;
+constexpr int strokeWidthMax = 10 * strokeWidthScale;
 
 /**
  */
 class Indicator {
 public:
-	enum DrawState { drawNormal, drawHover };
+	static constexpr int fillAlphaDefault = 30;
+	static constexpr int outlineAlphaDefault = 50;
+	enum class State { normal, hover };
 	StyleAndColour sacNormal;
 	StyleAndColour sacHover;
-	bool under;
-	int fillAlpha;
-	int outlineAlpha;
-	int attributes;
-	Indicator() : under(false), fillAlpha(30), outlineAlpha(50), attributes(0) {
+	bool under = false;
+	int fillAlpha = fillAlphaDefault;
+	int outlineAlpha = outlineAlphaDefault;
+	Scintilla::IndicFlag attributes = Scintilla::IndicFlag::None;
+	XYPOSITION strokeWidth = 1.0f;
+	Indicator() noexcept = default;
+	explicit Indicator(Scintilla::IndicatorStyle style_, ColourRGBA fore_=black, bool under_=false,
+		int fillAlpha_=fillAlphaDefault, int outlineAlpha_=outlineAlphaDefault) noexcept :
+		sacNormal(style_, fore_), sacHover(style_, fore_), under(under_), fillAlpha(fillAlpha_), outlineAlpha(outlineAlpha_) {
 	}
-	Indicator(int style_, ColourDesired fore_=ColourDesired(0,0,0), bool under_=false, int fillAlpha_=30, int outlineAlpha_=50) :
-		sacNormal(style_, fore_), sacHover(style_, fore_), under(under_), fillAlpha(fillAlpha_), outlineAlpha(outlineAlpha_), attributes(0) {
-	}
-	void Draw(Surface *surface, const PRectangle &rc, const PRectangle &rcLine, const PRectangle &rcCharacter, DrawState drawState, int value) const;
-	bool IsDynamic() const {
+	void Draw(Surface *surface, const PRectangle &rc, const PRectangle &rcLine, const PRectangle &rcCharacter, State drawState, int value) const;
+	[[nodiscard]] bool IsDynamic() const noexcept {
 		return !(sacNormal == sacHover);
 	}
-	bool OverridesTextFore() const {
-		return sacNormal.style == INDIC_TEXTFORE || sacHover.style == INDIC_TEXTFORE;
+	[[nodiscard]] bool OverridesTextFore() const noexcept {
+		return sacNormal.style == Scintilla::IndicatorStyle::TextFore || sacHover.style == Scintilla::IndicatorStyle::TextFore;
 	}
-	int Flags() const {
+	[[nodiscard]] Scintilla::IndicFlag Flags() const noexcept {
 		return attributes;
 	}
-	void SetFlags(int attributes_);
+	bool SetStyle(Scintilla::IndicatorStyle style) noexcept;
+	bool SetFore(ColourRGBA fore) noexcept;
 };
 
-#ifdef SCI_NAMESPACE
 }
-#endif
 
 #endif

@@ -28,6 +28,8 @@
 #include <stdio.h>
 #include "scintilla.h"
 #include "scilexer.h"
+#include "Notepad2Lexers.h"
+#include "Lexilla.h"
 #include "notepad2.h"
 #include "edit.h"
 #include "styles.h"
@@ -314,7 +316,7 @@ EDITLEXER lexCSS = { SCLEX_CSS, 63003, L"CSS Style Sheets", L"css", L"", &KeyWor
                      { SCE_CSS_OPERATOR, 63132, L"Operator", L"fore:#B000B0", L"" },
                      { SCE_CSS_IMPORTANT, 63202, L"Important", L"bold; fore:#C80000", L"" },
                      { SCE_CSS_DIRECTIVE, 63203, L"Directive", L"bold; fore:#000000; back:#FFF1A8", L"" },
-                     { SCE_CSS_MEDIA, 63382, L"Media", L"bold; fore:#0A246A", L"" },
+                     { SCE_CSS_GROUP_RULE, 63382, L"Media", L"bold; fore:#0A246A", L"" },
                      { SCE_CSS_VARIABLE, 63249, L"Variable", L"bold; fore:#FF4000", L"" },
                      { SCE_CSS_UNKNOWN_PSEUDOCLASS, 63198, L"Unknown Pseudo-class", L"fore:#C80000; back:#FFFF80", L"" },
                      { SCE_CSS_UNKNOWN_IDENTIFIER, 63200, L"Unknown Property", L"fore:#C80000; back:#FFFF80", L"" },
@@ -2821,6 +2823,54 @@ BOOL Style_Export(HWND hwnd)
 
 //=============================================================================
 //
+//  Style_LexerName()
+//
+//  Maps a Scintilla language id (SCLEX_*) to the Lexilla module name that
+//  SCI_SETILEXER / CreateLexer() expects.
+//
+static const char* Style_LexerName(int iLexer)
+{
+  switch (iLexer) {
+  case SCLEX_NULL:         return "null";
+  case SCLEX_HTML:         return "hypertext";
+  case SCLEX_XML:          return "xml";
+  case SCLEX_CSS:          return "css";
+  case SCLEX_CPP:          return "cpp";
+  case SCLEX_MAKEFILE:     return "makefile";
+  case SCLEX_VBSCRIPT:     return "vbscript";
+  case SCLEX_VB:           return "vb";
+  case SCLEX_PASCAL:       return "pascal";
+  case SCLEX_ASM:          return "asm";
+  case SCLEX_PERL:         return "perl";
+  case SCLEX_PROPERTIES:   return "props";
+  case SCLEX_BATCH:        return "batch";
+  case SCLEX_DIFF:         return "diff";
+  case SCLEX_SQL:          return "sql";
+  case SCLEX_PYTHON:       return "python";
+  case SCLEX_CONF:         return "conf";
+  case SCLEX_POWERSHELL:   return "powershell";
+  case SCLEX_NSIS:         return "nsis";
+  case SCLEX_INNOSETUP:    return "inno";
+  case SCLEX_RUBY:         return "ruby";
+  case SCLEX_LUA:          return "lua";
+  case SCLEX_BASH:         return "bash";
+  case SCLEX_TCL:          return "tcl";
+  case SCLEX_AU3:          return "au3";
+  case SCLEX_LATEX:        return "latex";
+  case SCLEX_AHK:          return "ahk";
+  case SCLEX_CMAKE:        return "cmake";
+  case SCLEX_AVS:          return "avs";
+  case SCLEX_MARKDOWN:     return "markdown";
+  case SCLEX_YAML:         return "yaml";
+  case SCLEX_VHDL:         return "vhdl";
+  case SCLEX_COFFEESCRIPT: return "coffeescript";
+  default:                 return "null";
+  }
+}
+
+
+//=============================================================================
+//
 //  Style_SetLexer()
 //
 void Style_SetLexer(HWND hwnd,PEDITLEXER pLexNew)
@@ -2830,7 +2880,6 @@ void Style_SetLexer(HWND hwnd,PEDITLEXER pLexNew)
   int rgb;
   int iValue;
   int iIdx;
-  int iStyleBits;
   WCHAR wchCaretStyle[64] = L"";
 
   // Select default if NULL is specified
@@ -2838,10 +2887,11 @@ void Style_SetLexer(HWND hwnd,PEDITLEXER pLexNew)
     pLexNew = pLexArray[iDefaultLexer];
 
   // Lexer
-  SendMessage(hwnd,SCI_SETLEXER,pLexNew->iLexer,0);
-
-  iStyleBits = (int)SendMessage(hwnd,SCI_GETSTYLEBITSNEEDED,0,0);
-  SendMessage(hwnd,SCI_SETSTYLEBITS,(WPARAM)iStyleBits,0);
+  {
+    ILexer5 *pILexer = CreateLexer(Style_LexerName(pLexNew->iLexer));
+    if (pILexer)
+      SendMessage(hwnd,SCI_SETILEXER,0,(LPARAM)pILexer);
+  }
 
   if (pLexNew->iLexer == SCLEX_XML)
     SendMessage(hwnd,SCI_SETPROPERTY,(WPARAM)"lexer.xml.allow.scripts",(LPARAM)"1");

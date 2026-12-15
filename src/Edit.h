@@ -23,6 +23,7 @@
 // extern "C" declarations of Scintilla functions
 BOOL Scintilla_RegisterClasses(void*);
 BOOL Scintilla_ReleaseResources();
+void Notepad2_RegisterCustomLexers(void);
 
 
 typedef struct _editfindreplace

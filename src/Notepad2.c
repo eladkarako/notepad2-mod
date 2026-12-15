@@ -31,6 +31,7 @@
 #include <time.h>
 #include "scintilla.h"
 #include "scilexer.h"
+#include "Notepad2Lexers.h"
 #include "notepad2.h"
 #include "edit.h"
 #include "styles.h"
@@ -270,7 +271,8 @@ BOOL      fIsElevated = FALSE;
 WCHAR     wchWndClass[16] = WC_NOTEPAD2;
 
 HINSTANCE g_hInstance;
-HANDLE    g_hScintilla;
+sptr_t     g_hScintilla;
+SciFnDirect g_fnScintilla;
 UINT16    g_uWinVer;
 WCHAR     g_wchAppUserModelID[32] = L"";
 WCHAR     g_wchWorkingDirectory[MAX_PATH_LONG] = L"";
@@ -671,6 +673,7 @@ int WINAPI WinMain(HINSTANCE hInstance,HINSTANCE hPrevInst,LPSTR lpCmdLine,int n
   hModUxTheme = LoadLibrary(L"uxtheme.dll");
 
   Scintilla_RegisterClasses(hInstance);
+  Notepad2_RegisterCustomLexers();
 
   // Load Settings
   LoadSettings();
