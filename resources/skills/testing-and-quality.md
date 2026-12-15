@@ -30,8 +30,9 @@ Integration tests are ordinary test programs that launch the built
 `notepad2.exe` and drive it with Win32 messages. The runner exports
 `NP2_TEST_EXE` (the x64 Release or Debug executable); a test returns `77` when
 it has to skip because the application has not been built. Prefer an
-integration test for anything that only manifests in the real window
-procedure, such as dialog lifetime and error message boxes.
+integration test for anything that only manifests in the real window procedure
+or the embedded manifest, such as dialog lifetime, error message boxes,
+`longPathAware` and loading a file beyond `MAX_PATH`.
 
 ## Build gate
 

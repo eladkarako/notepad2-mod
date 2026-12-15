@@ -158,6 +158,30 @@ is a larger binary (+~100 KB) for measurably faster code, exactly like
 </details>
 
 <details>
+<summary><b>Allocator: mimalloc 3.4.5 replaces the CRT heap</b></summary>
+
+* `mimalloc/` vendors **mimalloc 3.4.5** (MIT) with only `include/`, `src/`,
+  `LICENSE` and `upstream-readme.md`; the upstream CMake and Visual Studio
+  projects are not part of the tree.
+* `mimalloc/NP2Mimalloc.c` is the only file this project adds. It includes
+  `src/static.c`, defines `MI_MALLOC_OVERRIDE` and is compiled as C++ (the mode
+  upstream uses for its own static-override projects), so `malloc`, `free`,
+  `realloc`, `calloc`, `_recalloc`, the `_aligned_*` family, `_msize` and C++
+  `new`/`delete` resolve to mimalloc.
+* The object is compiled into the three **Release** configurations only. Debug
+  keeps `/MTd` and the debug CRT: `_malloc_dbg` / `_free_dbg` must stay paired,
+  and mixing them with mimalloc hangs while the CRT tears down its per-thread
+  data. `NP2Mimalloc.c` rejects an accidental debug-CRT build with `#error`.
+* In Release the object is compiled directly into `notepad2.exe`, so its
+  definitions win over the CRT archives at link time. There is no DLL, import
+  library or installer change, and the static CRT (`/MT`) is kept.
+* `resources/tools/tests/mimalloc-override.c` compiles the same translation
+  unit with `/MT` and checks with `mi_check_owned` that each C entry point
+  really returns mimalloc memory.
+
+</details>
+
+<details>
 <summary><b>Tooling: dependency-free Node.js build, version, check, lexlink and test commands</b></summary>
 
 Everything lives in `resources/tools` and uses only the Node.js standard
@@ -215,6 +239,10 @@ zero `MAX_PATH` uses in `src/`.
   `COPYDATA`, favourites, recent files, launch and run (`src/Notepad2.c`).
 * **Safety** — buffers that receive data from another process (dropped files,
   `WM_COPYDATA`) are validated and copied to the heap before use.
+* **Tests** — `manifest-long-path` loads the embedded `RT_MANIFEST` and asserts
+  `longPathAware`, PerMonitorV2, `asInvoker` and the Windows 10/11 entry;
+  `long-path-open` creates a 433-character path and opens it through the real
+  executable.
 
 Long paths also require the `longPathAware` manifest entry above and, on
 Windows 10, the machine-wide `LongPathsEnabled` policy for some APIs; the
@@ -275,6 +303,34 @@ Fixes:
 * `resources/tools/tests/dialog-lifecycle.c` reproduces the original scenario:
   it launches the real executable and opens/dismisses 17 modal dialogs,
   checking after each one that the process is still alive.
+
+</details>
+
+<details>
+<summary><b>Robustness: allocation and event failures stop the operation</b></summary>
+
+This sweep does not change normal behaviour; it turns silent NULL or
+`INVALID_HANDLE_VALUE` dereferences into a captured error and an orderly
+failure.
+
+* `src/Dialogs.c`: the `FileMRU` dialog checks its `ICONTHREADINFO` allocation
+  and both events before publishing the window property; `WM_DESTROY` and the
+  refresh path tolerate a missing property. `InfoBox` checks its 1 KiB message
+  buffer.
+* `src/Dlapi.c`: `DirList_Init` allocates the property only after both events
+  exist, every `DirList_*` entry point handles a missing property, and the
+  per-item `LV_ITEMDATA` / `DC_ITEMDATA` allocations and `IL_Create` free the
+  PIDL and skip the item instead of writing through NULL.
+* `src/Edit.c`: text conversion, clipboard read/append, file-load conversion
+  buffers, and the find-dialog clipboard/selection buffers are checked.
+  `EditCopyAppend` always owns and frees `pszTextW`; a failed
+  `SetClipboardData` frees `hNew`.
+* `src/Styles.c`: both 32 KiB style-section buffers are checked before
+  `LocalSize`.
+* These out-of-memory paths cannot be forced deterministically without a
+  failing allocator, so they are covered by review rather than a unit test; the
+  long-path, dialog, error and mimalloc tests keep the surrounding code
+  exercised.
 
 </details>
 
@@ -491,6 +547,19 @@ refer to this repository.
 </details>
 
 <details>
+<summary><b>Allocator</b></summary>
+
+```
++ mimalloc/: vendored mimalloc 3.4.5 (include, src, MIT LICENSE, upstream readme) (67ae0f5)
++ mimalloc/NP2Mimalloc.c: single-source static override, MI_MALLOC_OVERRIDE, compiled as C++ with third-party warnings suppressed (67ae0f5)
+* Release: malloc, free, realloc, calloc, _recalloc, _aligned_*, _msize and C++ new/delete use mimalloc; /MT is unchanged (67ae0f5)
+* Debug: keeps /MTd and the debug CRT; the override is not linked there (b5d86cc)
+- Debug: _expand workaround removed; an accidental debug-CRT build now stops with #error (b5d86cc)
+```
+
+</details>
+
+<details>
 <summary><b>Tooling</b></summary>
 
 ```
@@ -553,6 +622,18 @@ refer to this repository.
 </details>
 
 <details>
+<summary><b>Robustness</b></summary>
+
+```
+* src/Dialogs.c: FileMRU allocation and both events checked, missing property tolerated, InfoBox message buffer checked (468f32d)
+* src/Dlapi.c: DirList_Init property/events, every DirList entry point, LV/DC item allocations and IL_Create checked (468f32d)
+* src/Edit.c: conversion, clipboard, find-dialog and load buffers checked; EditCopyAppend owns/frees pszTextW; failed SetClipboardData frees hNew (468f32d)
+* src/Styles.c: 32 KiB style section buffers checked (468f32d)
+```
+
+</details>
+
+<details>
 <summary><b>Error handling</b></summary>
 
 ```
@@ -589,6 +670,9 @@ refer to this repository.
 + resources/tools/tests/dialog-lifecycle.c: opens and dismisses 17 modal dialogs against the real executable (c65848f)
 + resources/tools/tests/error-chain.c: capture, context order, unknown codes, truncation, clearing, thread isolation (08fdd8b)
 + resources/tools/tests/error-dialog.c: uncreatable file -> message box names the file and keeps the cause; process survives (08fdd8b)
++ resources/tools/tests/manifest-long-path.c: reads RT_MANIFEST, checks longPathAware, PerMonitorV2, asInvoker and Windows 10/11 supportedOS (e9ec8a4)
++ resources/tools/tests/long-path-open.c: 433-character path loaded through the real executable (e9ec8a4)
++ resources/tools/tests/mimalloc-override.c: malloc, calloc, realloc, _msize and _aligned_malloc are mimalloc-owned (67ae0f5)
 ```
 
 </details>
@@ -599,11 +683,12 @@ refer to this repository.
 ```
 + resources/skills/: workflow and commits, code style, do-and-do-not, Windows/Unicode, portability, performance/threading, Scintilla/lexers, build/release, testing/quality, error handling, index (bab0736, 08fdd8b, 5d5208b)
 + resources/{icons,manifest,config,tools,skills}/readme.md: purpose and rules per folder (24790ab, bab0736, 6947866)
++ mimalloc/readme.md: vendored version, contents and update steps (this commit)
 * resources/skills/build-and-release.md: Cargo-style release profile table and measured binary size (5d5208b)
 * resources/skills/testing-and-quality.md: integration tests via NP2_TEST_EXE and exit code 77 (c65848f)
 * resources/skills/windows-unicode.md: check:allow opt-outs and .cmd wrappers (71be353)
-* resources/tools/readme.md, resources/tools/tests/readme.md: command reference and test rules (24790ab, d1c1641, c65848f)
-+ README.md: this document; merges the former root readmes (this commit)
+* resources/tools/readme.md, resources/tools/tests/readme.md: command reference and test rules (24790ab, d1c1641, c65848f, 67ae0f5, e9ec8a4)
++ README.md: this document; merges the former root readmes and documents the allocator, robustness sweep and long-path tests (this commit)
 - Readme.md, Readme-mod.txt, Readme.txt: replaced by README.md (this commit)
 - resources/config/readme.md: configuration is documented in this README (this commit)
 ```
