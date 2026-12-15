@@ -5,7 +5,7 @@
 * PathHelper.c
 *   Long-path aware wrappers around the Win32 path APIs
 *
-* See License.txt for details about distribution and modification.
+* See LICENSE for details about distribution and modification.
 *
 ******************************************************************************/
 

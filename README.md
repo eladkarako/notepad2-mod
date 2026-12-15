@@ -12,7 +12,7 @@
 | Runtime | None: static CRT (`/MT`), no installer, no MSI; settings in `notepad2.ini` |
 | Settings | `notepad2.ini` next to the executable; the name follows the exe name |
 | Version | Date based from `version.txt` (`YY.MM.DD`), e.g. `26.12.15` |
-| License | [License.txt](License.txt) — free software, use at your own risk |
+| License | [LICENSE](LICENSE) — MIT, Copyright (c) 2026 Elad Karako |
 
 ## Quick start
 
@@ -441,7 +441,7 @@ Notepad2-mod/
   tests are in resources/tools/tests
   bin/                        build output (ignored by git)
   version.txt                 date version (YY.MM.DD)
-  License.txt                 license
+  LICENSE                     MIT license
   Notepad2.txt                original Notepad2 4.2.25 manual (historical reference)
 ```
 
@@ -714,8 +714,8 @@ refer to this repository.
 
 ## License and more information
 
-* License: [License.txt](License.txt). Notepad2 is free software; use is at your
-  own risk.
+* License: [LICENSE](LICENSE). MIT, Copyright (c) 2026 Elad Karako. The bundled
+  Scintilla, Lexilla and mimalloc keep their own license files in their folders.
 * Original manual: [Notepad2.txt](Notepad2.txt) — features, keyboard shortcuts,
   regular expression syntax and command-line switches of Notepad2 4.2.25. Its
   build instructions are historical; use this README instead.

@@ -4,7 +4,7 @@
 *
 * Version.h
 *
-* See License.txt for details about distribution and modification.
+* See LICENSE for details about distribution and modification.
 *
 *                                       (c) XhmikosR 2010-2017
 *                                       https://github.com/XhmikosR/notepad2-mod
