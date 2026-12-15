@@ -107,7 +107,7 @@ tables are maintained in `src/Styles.c` and `lexilla/lexers/`.
 
 The sections below describe everything this (2026) maintenance pass changed in
 the source tree, in enough detail to rebuild or review it. Each theme appears
-again as one-line entries in the [technical changelog](#technical-changelog).
+again as one-line entries in [changelog.txt](changelog.txt).
 
 <details>
 <summary><b>Toolchain: Visual Studio 2026, toolset v145, x86 / x64 / ARM64</b></summary>
@@ -442,7 +442,7 @@ Notepad2-mod/
   bin/                        build output (ignored by git)
   version.txt                 date version (YY.MM.DD)
   LICENSE                     MIT license
-  Notepad2.txt                original Notepad2 4.2.25 manual (historical reference)
+  changelog.txt               change history of this fork and of upstream Notepad2
 ```
 
 ## Building
@@ -530,179 +530,6 @@ and return exit code `77` to skip when the application has not been built.
 
 ---
 
-## Technical changelog
-
-One line per change. Prefixes: `+` add, `*` modify, `-` remove. Commit hashes
-refer to this repository.
-
-<details>
-<summary><b>Build system and toolchain</b></summary>
-
-```
-* build/Notepad2.sln: retarget all projects to VS2026 toolset v145 (MSVC 14.52, _MSC_VER 1952), Debug/Release x Win32/x64/ARM64 (6947866)
-* src/Notepad2.vcxproj: static CRT /MT, /W4, GenerateManifest=false, resources and manifest via rc, /STACK:2097152 (6947866, 9c751f9)
-* scintilla/Scintilla.vcxproj, lexilla/Lexilla.vcxproj: static libraries, /MT, rebuild before the app (6947866, f087f31)
-* Release: /O2 /Ot /Oi /GL /LTCG /GF /Gy /OPT:REF /OPT:ICF /RELEASE /CHECKSUM /MERGE:.rdata=.text, /INCREMENTAL:NO, no PDB (5d5208b)
-* src/Notepad2.c: GetVersion() replaced with a runtime ntdll!RtlGetVersion lookup for the OS version flag (6947866)
-+ resources/manifest/app.manifest: PerMonitorV2 DPI, longPathAware, supportedOS Vista..Windows 11, asInvoker (6947866)
-- build: appveyor.yml, distrib/ (Inno Setup, icons), res/, __use/, build/*.bat (VS2017, WDK, installer, zip, sign, coverity) (6947866)
-- build: version.sh, update_rev.bat, SubWCRev revision substitution and SVN keyword remnants (6947866, 6a4743f)
-```
-
-</details>
-
-<details>
-<summary><b>Allocator</b></summary>
-
-```
-+ mimalloc/: vendored mimalloc 3.4.5 (include, src, MIT LICENSE, upstream readme) (67ae0f5)
-+ mimalloc/NP2Mimalloc.c: single-source static override, MI_MALLOC_OVERRIDE, compiled as C++ with third-party warnings suppressed (67ae0f5)
-* Release: malloc, free, realloc, calloc, _recalloc, _aligned_*, _msize and C++ new/delete use mimalloc; /MT is unchanged (67ae0f5)
-* Debug: keeps /MTd and the debug CRT; the override is not linked there (b5d86cc)
-- Debug: _expand workaround removed; an accidental debug-CRT build now stops with #error (b5d86cc)
-```
-
-</details>
-
-<details>
-<summary><b>Tooling</b></summary>
-
-```
-+ resources/tools/tools.js: build, clean, rebuild, version, check, lexlink, test, info, help dispatch (24790ab)
-+ resources/tools/lib/{build,checks,exec,fsx,lexlink,logger,paths,test,version,vs}.js: dependency-free CommonJS modules (24790ab, d1c1641)
-+ resources/tools/bin/*.cmd: one thin wrapper per command, no logic (24790ab)
-+ build/clean/rebuild: vswhere-based VS discovery (VS_INSTALL override), arch/config/target parsing, MSBuild /m (24790ab)
-+ version: version.txt date + git short hash -> src/VersionRev.h, run as a pre-build event (24790ab, 6a4743f)
-+ check: ANSI API list, MAX_PATH, trailing whitespace, mixed line endings; // check:allow opt-outs; --strict (24790ab, e48bc78)
-+ test: compiles tests/*.c with /MT /W4 /WX, resolves // uses: under src/, exports NP2_TEST_EXE, 77=skip (d1c1641)
-+ lexlink: comments out unused modules in lexilla/src/Lexilla.cxx; --check dry run (24790ab, f087f31)
-* resources/tools/lib/checks.js: inline allowance parser with per-rule suppression (e48bc78)
-```
-
-</details>
-
-<details>
-<summary><b>Long paths</b></summary>
-
-```
-+ src/PathHelper.h: MAX_PATH_LONG 32767 replaces MAX_PATH for complete paths (7a6f004)
-+ src/PathHelper.c: PathToExtendedPath / PathFromExtendedPath (\\?\C: and \\?\UNC\), PathCreateDirectoryTree (7a6f004)
-+ PathHelper: PathCreateFile, PathGetFileAttributes, PathSetFileAttributes, PathFileExistsLong, PathFindFirstFile switch to \\?\ at/over MAX_PATH (6394c68)
-+ PathHelper: PathAppendLong, PathRemoveFileSpecLong, PathRenameExtensionLong, PathGetModuleFileName, PathExpandEnvironmentStrings (7a6f004)
-* src/Helpers.c: PathCanonicalizeLong uses GetFullPathNameW instead of the MAX_PATH-limited SHLWAPI PathCanonicalize (8cd330c)
-* src/Helpers.c: window title, MRU and .lnk resolution use MAX_PATH_LONG buffers (be3accd)
-* src/Dialogs.c: browse/open/save buffers are MAX_PATH_LONG; directory picker long-path aware (91d828e)
-* src/Dlapi.c: directory listing via PathFindFirstFile with long buffers (91d828e)
-* src/Edit.c: file load/save use PathCreateFile and MAX_PATH_LONG text buffers (6394c68)
-* src/Styles.c: style import/export and INI paths long-path aware (91d828e)
-* src/Notepad2.c: command line, drag-and-drop, single-instance COPYDATA, favourites, recent files, launch/run use MAX_PATH_LONG and heap copies (d972abe, 9c751f9)
-- src: every MAX_PATH declaration removed; check reports zero (7a6f004..d972abe)
-```
-
-</details>
-
-<details>
-<summary><b>Scintilla and Lexilla</b></summary>
-
-```
-+ scintilla/: Scintilla 5.7.0 core only, built as Scintilla.lib (f087f31)
-+ lexilla/: Lexilla 5.6.0 (include, src, lexlib, lexers, doc, scripts), built as Lexilla.lib (f087f31)
-+ lexilla/include/Notepad2Lexers.h: SCLEX_AHK 200 and 21 SCE_AHK_* style IDs kept stable (f087f31)
-+ src/ScintillaBridge.cpp: AddStaticLexerModule(&lmAHK) registers the bundled LexAHK.cxx (f087f31)
-* src/Styles.c: 38 schemes adapted to the Lexilla/SciLexer 5 SCI_* API and catalogue (f087f31)
-- scintilla: unused lexers, extra docs/binaries and the CPP-no-case lexer removed; Lexilla.cxx pruned by lexlink (f087f31, 04885fe)
-```
-
-</details>
-
-<details>
-<summary><b>Stability and stack usage</b></summary>
-
-```
-* src/Notepad2.c (WM_COMMAND): ignore SCEN_SETFOCUS / SCEN_KILLFOCUS so Scintilla focus notifications cannot re-enter MsgCommand (9c751f9)
-* src/Notepad2.c: HandleDropFiles, HandleCopyData, CommandFile*, CommandEditInsertFilename, CommandWebAction, FileLoadCurrentPath extracted from MsgCommand (9c751f9)
-* MsgCommand stack frame 0x48640 -> 0x1AE0 bytes; /STACK:2097152 absorbs dialog-owner re-activation (9c751f9)
-```
-
-</details>
-
-<details>
-<summary><b>Robustness</b></summary>
-
-```
-* src/Dialogs.c: FileMRU allocation and both events checked, missing property tolerated, InfoBox message buffer checked (468f32d)
-* src/Dlapi.c: DirList_Init property/events, every DirList entry point, LV/DC item allocations and IL_Create checked (468f32d)
-* src/Edit.c: conversion, clipboard, find-dialog and load buffers checked; EditCopyAppend owns/frees pszTextW; failed SetClipboardData frees hNew (468f32d)
-* src/Styles.c: 32 KiB style section buffers checked (468f32d)
-```
-
-</details>
-
-<details>
-<summary><b>Error handling</b></summary>
-
-```
-+ src/Error.h/.c: thread-local 8 x 256 WCHAR context chain plus Win32 code, zero allocation; Err_Clear/Occurred/Capture/CaptureLastError/Context/ContextFormat/ContextLastError/Describe (08fdd8b)
-* src/Dialogs.c: MsgBox appends Err_Describe to IDS_ERR_LOADFILE/SAVEFILE/CREATEINI_FAIL/WRITEINI_FAIL/EXPORT_FAIL, with a "Windows error N (0x........)" fallback (08fdd8b)
-- src: dwLastIOError global and its extern in Dialogs.c removed (08fdd8b)
-* src/Edit.c: Err_Clear on load/save, nine GetLastError sites replaced, GlobalAlloc guards for text buffers (08fdd8b)
-* src/Notepad2.c: Err_Clear in FileLoad/FileSave; INI write/create and new-file create capture; COPYDATA validates cbData and checks LocalAlloc (08fdd8b)
-* src/Styles.c: export writes capture errors; 32 KiB section buffer allocation guarded (08fdd8b)
-* src/Notepad2.c: Windows 2000 check uses the error chain instead of a raw FormatMessage allocation (08fdd8b)
-```
-
-</details>
-
-<details>
-<summary><b>Versioning, naming and configuration</b></summary>
-
-```
-+ version.txt: date version YY.MM.DD, currently 26.12.15 (6a4743f)
-+ src/VersionRev.h (generated, git-ignored): VERSION_DATE, VERSION_HASH, numeric macros for the rc file and About (6a4743f)
-* src/Version.h, src/Notepad2.ver, src/Notepad2.rc: date-based version strings; About shows date version, compiler and 32/64-bit label (6a4743f)
-* artifacts: lowercase notepad2.exe and notepad2.ini; settings file name follows the executable base name (6a4743f)
-* resources/config/notepad2.ini: minimal portable default config shipped with builds (6947866, 6a4743f)
-```
-
-</details>
-
-<details>
-<summary><b>Tests</b></summary>
-
-```
-+ resources/tools/tests/path-helper-strings.c: append, remove spec, rename extension, extended-path conversion, canonicalize, expand (d1c1641)
-+ resources/tools/tests/path-helper-files.c: creates, writes, finds and deletes a 386-character tree (d1c1641)
-+ resources/tools/tests/dialog-lifecycle.c: opens and dismisses 17 modal dialogs against the real executable (c65848f)
-+ resources/tools/tests/error-chain.c: capture, context order, unknown codes, truncation, clearing, thread isolation (08fdd8b)
-+ resources/tools/tests/error-dialog.c: uncreatable file -> message box names the file and keeps the cause; process survives (08fdd8b)
-+ resources/tools/tests/manifest-long-path.c: reads RT_MANIFEST, checks longPathAware, PerMonitorV2, asInvoker and Windows 10/11 supportedOS (e9ec8a4)
-+ resources/tools/tests/long-path-open.c: 433-character path loaded through the real executable (e9ec8a4)
-* resources/tools/tests/long-path-open.c: walks the tree with FindFirstFileW to remove it, waits for a terminated application, fails if the tree remains (449f72e)
-+ resources/tools/tests/mimalloc-override.c: malloc, calloc, realloc, _msize and _aligned_malloc are mimalloc-owned (67ae0f5)
-```
-
-</details>
-
-<details>
-<summary><b>Documentation</b></summary>
-
-```
-+ resources/skills/: workflow and commits, code style, do-and-do-not, Windows/Unicode, portability, performance/threading, Scintilla/lexers, build/release, testing/quality, error handling, index (bab0736, 08fdd8b, 5d5208b)
-+ resources/{icons,manifest,config,tools,skills}/readme.md: purpose and rules per folder (24790ab, bab0736, 6947866)
-+ mimalloc/readme.md: vendored version, contents and update steps (this commit)
-* resources/skills/build-and-release.md: Cargo-style release profile table and measured binary size (5d5208b)
-* resources/skills/testing-and-quality.md: integration tests via NP2_TEST_EXE and exit code 77 (c65848f)
-* resources/skills/windows-unicode.md: check:allow opt-outs and .cmd wrappers (71be353)
-* resources/tools/readme.md, resources/tools/tests/readme.md: command reference and test rules (24790ab, d1c1641, c65848f, 67ae0f5, e9ec8a4)
-+ README.md: this document; merges the former root readmes and documents the allocator, robustness sweep and long-path tests (this commit)
-- Readme.md, Readme-mod.txt, Readme.txt: replaced by README.md (this commit)
-- resources/config/readme.md: configuration is documented in this README (this commit)
-```
-
-</details>
-
----
-
 ## Credits
 
 * [Florian Balmer](http://www.flos-freeware.ch) — original Notepad2
@@ -716,8 +543,9 @@ refer to this repository.
 
 * License: [LICENSE](LICENSE). MIT, Copyright (c) 2026 Elad Karako. The bundled
   Scintilla, Lexilla and mimalloc keep their own license files in their folders.
-* Original manual: [Notepad2.txt](Notepad2.txt) — features, keyboard shortcuts,
-  regular expression syntax and command-line switches of Notepad2 4.2.25. Its
-  build instructions are historical; use this README instead.
+* Changelog: [changelog.txt](changelog.txt) — changes in this fork, followed by
+  the complete history of upstream Notepad2 4.2.25 and earlier. The manual of
+  4.2.25 (features, keyboard shortcuts, regular expression syntax and
+  command-line switches) is summarised in this README.
 * Official Notepad2 site: <http://www.flos-freeware.ch/notepad2.html>
 * Code folding guide: <https://github.com/XhmikosR/notepad2-mod/wiki/Code-Folding-Usage>

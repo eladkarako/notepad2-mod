@@ -1,0 +1,574 @@
+Notepad2-mod changelog
+
+All notable changes, newest first, one line per change.
+
+This fork is based on Notepad2 4.2.25 by Florian Balmer, with patches from
+Kai Liu and others, modernised for Visual Studio 2026 and long paths.
+
+The fork section lists the work in this repository. The commit hash at the end
+of a line identifies the change that introduced it; "this commit" marks the
+change that added this file. Prefixes: + added, * changed, - removed.
+
+The upstream section lists the history of Notepad2 4.2.25 and earlier, one line
+per change, with the original release dates.
+
+
+26.12.15
+
+Configuration, license and changelog
+
++ resources/config/minimal/notepad2.ini, resources/config/full/notepad2.ini: embedded default and reference configuration replace the two former files (240d001)
++ src/Notepad2.rc, src/resource.h: IDR_DEFAULTINI 303 as RCDATA from resources/config/minimal/notepad2.ini (240d001)
+* src/Notepad2.c: CreateIniFileEx writes the embedded configuration when a settings file is created, keeps the old [notepad2] header as a fallback and reports write failures through the error chain (240d001)
++ resources/tools/tests/embedded-config.c: runs "Save Settings Now" against a missing file and checks the BOM, the sections and the embedded-only keys (240d001)
++ resources/config/readme.md: every section, key, default, style value and all 38 lexer schemes (68d0479)
++ LICENSE: MIT, Copyright (c) 2026 Elad Karako (5dfb651)
+- License.txt: replaced by LICENSE (5dfb651)
++ changelog.txt: this file, replaces Notepad2.txt and the README technical changelog (this commit)
+- Notepad2.txt: historical manual and version history moved into changelog.txt (this commit)
+* README.md: configuration section, layout table and license references follow the new files (240d001, 5dfb651)
+- README.md: technical changelog section moved here (this commit)
+
+Build system and toolchain
+
+* build/Notepad2.sln: retarget all projects to VS2026 toolset v145 (MSVC 14.52, _MSC_VER 1952), Debug/Release x Win32/x64/ARM64 (6947866)
+* src/Notepad2.vcxproj: static CRT /MT, /W4, GenerateManifest=false, resources and manifest via rc, /STACK:2097152 (6947866, 9c751f9)
+* scintilla/Scintilla.vcxproj, lexilla/Lexilla.vcxproj: static libraries, /MT, rebuild before the app (6947866, f087f31)
+* Release: /O2 /Ot /Oi /GL /LTCG /GF /Gy /OPT:REF /OPT:ICF /RELEASE /CHECKSUM /MERGE:.rdata=.text, /INCREMENTAL:NO, no PDB (5d5208b)
+* src/Notepad2.c: GetVersion() replaced with a runtime ntdll!RtlGetVersion lookup for the OS version flag (6947866)
++ resources/manifest/app.manifest: PerMonitorV2 DPI, longPathAware, supportedOS Vista..Windows 11, asInvoker (6947866)
+- build: appveyor.yml, distrib/ (Inno Setup, icons), res/, __use/, build/*.bat (VS2017, WDK, installer, zip, sign, coverity) (6947866)
+- build: version.sh, update_rev.bat, SubWCRev revision substitution and SVN keyword remnants (6947866, 6a4743f)
+
+Allocator
+
++ mimalloc/: vendored mimalloc 3.4.5 (include, src, MIT LICENSE, upstream readme) (67ae0f5)
++ mimalloc/NP2Mimalloc.c: single-source static override, MI_MALLOC_OVERRIDE, compiled as C++ with third-party warnings suppressed (67ae0f5)
+* Release: malloc, free, realloc, calloc, _recalloc, _aligned_*, _msize and C++ new/delete use mimalloc; /MT is unchanged (67ae0f5)
+* Debug: keeps /MTd and the debug CRT; the override is not linked there (b5d86cc)
+- Debug: _expand workaround removed; an accidental debug-CRT build now stops with #error (b5d86cc)
+
+Tooling
+
++ resources/tools/tools.js: build, clean, rebuild, version, check, lexlink, test, info, help dispatch (24790ab)
++ resources/tools/lib/{build,checks,exec,fsx,lexlink,logger,paths,test,version,vs}.js: dependency-free CommonJS modules (24790ab, d1c1641)
++ resources/tools/bin/*.cmd: one thin wrapper per command, no logic (24790ab)
++ build/clean/rebuild: vswhere-based VS discovery (VS_INSTALL override), arch/config/target parsing, MSBuild /m (24790ab)
++ version: version.txt date + git short hash -> src/VersionRev.h, run as a pre-build event (24790ab, 6a4743f)
++ check: ANSI API list, MAX_PATH, trailing whitespace, mixed line endings; // check:allow opt-outs; --strict (24790ab, e48bc78)
++ test: compiles tests/*.c with /MT /W4 /WX, resolves // uses: under src/, exports NP2_TEST_EXE, 77=skip (d1c1641)
++ lexlink: comments out unused modules in lexilla/src/Lexilla.cxx; --check dry run (24790ab, f087f31)
+* resources/tools/lib/checks.js: inline allowance parser with per-rule suppression (e48bc78)
+
+Long paths
+
++ src/PathHelper.h: MAX_PATH_LONG 32767 replaces MAX_PATH for complete paths (7a6f004)
++ src/PathHelper.c: PathToExtendedPath / PathFromExtendedPath (\\?\C: and \\?\UNC\), PathCreateDirectoryTree (7a6f004)
++ PathHelper: PathCreateFile, PathGetFileAttributes, PathSetFileAttributes, PathFileExistsLong, PathFindFirstFile switch to \\?\ at/over MAX_PATH (6394c68)
++ PathHelper: PathAppendLong, PathRemoveFileSpecLong, PathRenameExtensionLong, PathGetModuleFileName, PathExpandEnvironmentStrings (7a6f004)
+* src/Helpers.c: PathCanonicalizeLong uses GetFullPathNameW instead of the MAX_PATH-limited SHLWAPI PathCanonicalize (8cd330c)
+* src/Helpers.c: window title, MRU and .lnk resolution use MAX_PATH_LONG buffers (be3accd)
+* src/Dialogs.c: browse/open/save buffers are MAX_PATH_LONG; directory picker long-path aware (91d828e)
+* src/Dlapi.c: directory listing via PathFindFirstFile with long buffers (91d828e)
+* src/Edit.c: file load/save use PathCreateFile and MAX_PATH_LONG text buffers (6394c68)
+* src/Styles.c: style import/export and INI paths long-path aware (91d828e)
+* src/Notepad2.c: command line, drag-and-drop, single-instance COPYDATA, favourites, recent files, launch/run use MAX_PATH_LONG and heap copies (d972abe, 9c751f9)
+- src: every MAX_PATH declaration removed; check reports zero (7a6f004..d972abe)
+
+Scintilla and Lexilla
+
++ scintilla/: Scintilla 5.7.0 core only, built as Scintilla.lib (f087f31)
++ lexilla/: Lexilla 5.6.0 (include, src, lexlib, lexers, doc, scripts), built as Lexilla.lib (f087f31)
++ lexilla/include/Notepad2Lexers.h: SCLEX_AHK 200 and 21 SCE_AHK_* style IDs kept stable (f087f31)
++ src/ScintillaBridge.cpp: AddStaticLexerModule(&lmAHK) registers the bundled LexAHK.cxx (f087f31)
+* src/Styles.c: 38 schemes adapted to the Lexilla/SciLexer 5 SCI_* API and catalogue (f087f31)
+- scintilla: unused lexers, extra docs/binaries and the CPP-no-case lexer removed; Lexilla.cxx pruned by lexlink (f087f31, 04885fe)
+
+Stability and stack usage
+
+* src/Notepad2.c (WM_COMMAND): ignore SCEN_SETFOCUS / SCEN_KILLFOCUS so Scintilla focus notifications cannot re-enter MsgCommand (9c751f9)
+* src/Notepad2.c: HandleDropFiles, HandleCopyData, CommandFile*, CommandEditInsertFilename, CommandWebAction, FileLoadCurrentPath extracted from MsgCommand (9c751f9)
+* MsgCommand stack frame 0x48640 -> 0x1AE0 bytes; /STACK:2097152 absorbs dialog-owner re-activation (9c751f9)
+
+Robustness
+
+* src/Dialogs.c: FileMRU allocation and both events checked, missing property tolerated, InfoBox message buffer checked (468f32d)
+* src/Dlapi.c: DirList_Init property/events, every DirList entry point, LV/DC item allocations and IL_Create checked (468f32d)
+* src/Edit.c: conversion, clipboard, find-dialog and load buffers checked; EditCopyAppend owns/frees pszTextW; failed SetClipboardData frees hNew (468f32d)
+* src/Styles.c: 32 KiB style section buffers checked (468f32d)
+
+Error handling
+
++ src/Error.h/.c: thread-local 8 x 256 WCHAR context chain plus Win32 code, zero allocation; Err_Clear/Occurred/Capture/CaptureLastError/Context/ContextFormat/ContextLastError/Describe (08fdd8b)
+* src/Dialogs.c: MsgBox appends Err_Describe to IDS_ERR_LOADFILE/SAVEFILE/CREATEINI_FAIL/WRITEINI_FAIL/EXPORT_FAIL, with a "Windows error N (0x........)" fallback (08fdd8b)
+- src: dwLastIOError global and its extern in Dialogs.c removed (08fdd8b)
+* src/Edit.c: Err_Clear on load/save, nine GetLastError sites replaced, GlobalAlloc guards for text buffers (08fdd8b)
+* src/Notepad2.c: Err_Clear in FileLoad/FileSave; INI write/create and new-file create capture; COPYDATA validates cbData and checks LocalAlloc (08fdd8b)
+* src/Styles.c: export writes capture errors; 32 KiB section buffer allocation guarded (08fdd8b)
+* src/Notepad2.c: Windows 2000 check uses the error chain instead of a raw FormatMessage allocation (08fdd8b)
+
+Versioning, naming and configuration
+
++ version.txt: date version YY.MM.DD, currently 26.12.15 (6a4743f)
++ src/VersionRev.h (generated, git-ignored): VERSION_DATE, VERSION_HASH, numeric macros for the rc file and About (6a4743f)
+* src/Version.h, src/Notepad2.ver, src/Notepad2.rc: date-based version strings; About shows date version, compiler and 32/64-bit label (6a4743f)
+* artifacts: lowercase notepad2.exe and notepad2.ini; settings file name follows the executable base name (6a4743f)
+* resources/config/minimal/notepad2.ini: portable default configuration embedded in the executable (6947866, 6a4743f, 240d001)
+
+Tests
+
++ resources/tools/tests/path-helper-strings.c: append, remove spec, rename extension, extended-path conversion, canonicalize, expand (d1c1641)
++ resources/tools/tests/path-helper-files.c: creates, writes, finds and deletes a 386-character tree (d1c1641)
++ resources/tools/tests/dialog-lifecycle.c: opens and dismisses 17 modal dialogs against the real executable (c65848f)
++ resources/tools/tests/error-chain.c: capture, context order, unknown codes, truncation, clearing, thread isolation (08fdd8b)
++ resources/tools/tests/error-dialog.c: uncreatable file -> message box names the file and keeps the cause; process survives (08fdd8b)
++ resources/tools/tests/manifest-long-path.c: reads RT_MANIFEST, checks longPathAware, PerMonitorV2, asInvoker and Windows 10/11 supportedOS (e9ec8a4)
++ resources/tools/tests/long-path-open.c: 433-character path loaded through the real executable (e9ec8a4)
+* resources/tools/tests/long-path-open.c: walks the tree with FindFirstFileW to remove it, waits for a terminated application, fails if the tree remains (449f72e)
++ resources/tools/tests/mimalloc-override.c: malloc, calloc, realloc, _msize and _aligned_malloc are mimalloc-owned (67ae0f5)
+
+Documentation
+
++ resources/skills/: workflow and commits, code style, do-and-do-not, Windows/Unicode, portability, performance/threading, Scintilla/lexers, build/release, testing/quality, error handling, index (bab0736, 08fdd8b, 5d5208b)
++ resources/{icons,manifest,config,tools,skills}/readme.md: purpose and rules per folder (24790ab, bab0736, 6947866)
++ mimalloc/readme.md: vendored version, contents and update steps (8989f5d)
+* resources/skills/build-and-release.md: Cargo-style release profile table and measured binary size (5d5208b)
+* resources/skills/testing-and-quality.md: integration tests via NP2_TEST_EXE and exit code 77 (c65848f)
+* resources/skills/windows-unicode.md: check:allow opt-outs and .cmd wrappers (71be353)
+* resources/tools/readme.md, resources/tools/tests/readme.md: command reference and test rules (24790ab, d1c1641, c65848f, 67ae0f5, e9ec8a4)
++ README.md: this document; merges the former root readmes and documents the allocator, robustness sweep and long-path tests (cf4e9ce)
+- Readme.md, Readme-mod.txt, Readme.txt: replaced by README.md (cf4e9ce)
+* resources/tools/tests/readme.md: embedded-config row and the long-path cleanup note (240d001, 27c0089)
+
+
+Upstream history (Notepad2 4.2.25 and earlier)
+
+Versions are listed newest first. Each release keeps its original date.
+
+4.2.25 (May 06, 2011)
+- "Align Lines" with several options (Alt+J)
+- "Modify Lines" supports several variables to insert numbers (Alt+M)
+- "Sort Lines" (Alt+O) handles column sort (rectangular selection)
+- "Sort Lines" also handles shuffle, remove duplicates and uniques
+- "Merge Blank Lines" block command (Alt+Y)
+- Use built-in Windows functionality for "Title Case" on Windows 7
+- Convert between characters and hex codes (Ctrl+Alt+X, Ctrl+Alt+C)
+- "Recode file as default encoding" (Ctrl+Shift+F)
+- UTF-16 and UTF-16 BE formats are valid recoding options
+- Enable case-insensitive searching for non-ASCII text
+- Regex quantifier ? to match 0 or 1 times
+- Regex quantifiers * and + available as non-greedy forms *? and +?
+- Regex syntax for tagged regions simplified from \(...\) to (...)
+- Updated HTML5 and CSS3 schemes according to current working drafts
+- Updated Assembly scheme with x64 and SSE4 instructions
+- Several minor updates to syntax schemes and keywords
+- Merged caret styles into a single item and added "noblink" option
+- /l and /l- cmd switches to control auto-reloading of modified files
+- Ini-option to specify auto-reload timeout (see FAQ on my website)
+- Support combination of /g and /m command line switches
+- /o and /o- cmd switches to control "Always on top" option
+- Copy window position to clipboard as cmd line switch (Ctrl+Shift+K)
+- Move window to default position on current screen (Ctrl+Shift+P)
+- Fixed Notepad .LOG feature (broken since 4.1.24)
+- Launch command uses current file directory as working directory
+- Don't lock any directories except the one containing notepad2.exe
+- Forward system MRU, taskbar and jump list behaviour to new windows
+- Always show file name extensions (ignore Windows Explorer setting)
+- Check availability of "Consolas" when set as default font
+- Support a few more file variables (see FAQ on my website)
+- Configure whether backspace should reformat indenting whitespace
+- Transform backslashes function understands \u#### hex codes
+- Several F2, F3 and F4 hotkeys work in find and replace dialogs
+- Removed "Select Up" and "Select Down" buttons from find dialog
+- Ini-options to block suppression of notification messages
+- Simplified appearance of word wrap settings dialog
+- Remapped "Unescape C Special Chars" to Ctrl+Alt+R (fix duplicate)
+- Reloading keeps scrolling position more unerringly with word wrap
+- Jumps with /g switch locate position more accurately with word wrap
+- Various internal optimizations and fixes
+- Improved look of disabled toolbar buttons on Windows XP and above
+- Improved overall look of toolbar buttons on Windows 2k
+- Lower frequency of NFS access delays by caching file display names
+- Improved compatibility with Windows 7
+- Released x64 build of notepad2.exe
+- Updated Scintilla library to 2.24
+
+4.1.24 (March 02, 2010)
+- /z command line switch (support registry-based Notepad replacement)
+- /u command line switch (launch Notepad2 with elevated privileges)
+- Fixed some /p command line switch options not working properly
+- Display more informative error messages for file operation failures
+- Hotkey to copy pathname of current file to clipboard (Shift+F9)
+- Window title indicator when running with elevated privileges
+- Ini-options to control system MRU, taskbar and jump list behaviour
+- Enhanced portability for directory settings inside My Documents
+- Configure whether tab key should reformat indenting whitespace
+- Revised word wrap settings dialog and added more detailed options
+- New style setting to control font smoothing (see FAQ on my website)
+- New style setting to control size of visible white space dots
+- Improved cursor visibility on any background color
+- Added new "HTML Element Text" and "XML Element Text" styles
+- Improved default style utilization for HTML-embedded schemes
+- Updated PowerShell keywords to version 2.0
+- Added missing keywords to VBScript scheme
+- Fixed deleted files reappearing in MRU lists
+- Updated Scintilla library to 2.03
+
+4.0.23 (October 06, 2009)
+- Added PowerShell Script syntax highlighting
+- Added missing keywords to JavaScript schemes
+- Further simplified syntax schemes by consolidating certain styles
+- More accurate "mode" file variable matching with tightened rules
+- Avoid repetitive zone checks when running notepad2.exe internally
+- Fixed choice of encoding conversion prompt being ignored
+- Fixed recent file dialog hang with inaccessible UNC paths
+- Internal changes to allow complete internationalization (future)
+
+4.0.22 (July 28, 2009)
+- Support for numerous Windows, DOS, ISO, Mac and EBCDIC encodings
+- Enhanced encoding selection dialog (F9)
+- "Recode" (F8) to reload file with different source encoding
+- "Recode file as system default ANSI" (Ctrl+Shift+A)
+- "Recode file as system default OEM" (Ctrl+Shift+O)
+- "Recode 7-bit ASCII file as UTF-8" (Shift+F8)
+- Option to load 7-bit ASCII files as UTF-8 (File, Encoding, Default)
+- Option to disable encoding tag parsing (File, Encoding, Default)
+- Issue warning if data can't be converted to selected file encoding
+- Fix loading of (invalid) Unicode files with embedded null bytes
+- /e command line switch to specify file source encoding
+- "Insert Encoding Identifier" (Ctrl+F8)
+- "Tabify Indent" (Ctrl+Alt+T) and "Untabify Indent" (Ctrl+Alt+S)
+- "Increase Number" (Ctrl+Alt++) and "Decrease Number" (Ctrl+Alt+-)
+- Option to auto-reload unmodified files changed by external programs
+- Hotkey (Alt+F5) and auto-reset option for file change notification
+- Manual and automatic reloading of files keeps current encoding
+- Scroll find matches and jump positions away from bottom border
+- Enabled new Scintilla indent modes for wrapped lines
+- Option to set any characters as boundaries for word wrap
+- Allow bigger tab-/indent-widths (256) and long line limit (4096)
+- Allow setting extra line spacing (through "Default Text" scheme)
+- Dropping directories displays file open dialog
+- Consolidated styles to simplify configuration (patch by Kai Liu)
+- Ensure cursor visibility on any background color (patch by Kai Liu)
+- Enabled improved Scintilla Pascal lexing module (patch by Kai Liu)
+- Updated HTML keywords to version 5.0
+- Remapped "Manage Favorites" hotkey to Alt+F9
+- Remapped "Invert Case" hotkey to Ctrl+Alt+U
+- Remapped "Title Case" hotkey to Ctrl+Alt+I
+- Remapped "Sentence Case" hotkey to Ctrl+Alt+O
+- Fixed various minor bugs
+- notepad2.exe program file no longer compressed with UPX
+- Updated Scintilla library to 1.79
+
+3.1.21 (June 21, 2009)
+- No ini-file is created by default (save settings with F7, once)
+- "Move Up" and "Move Down" keep selection and work with blocks
+- Set cursor to start (Ctrl+,) or end of text selection (Ctrl+.)
+- "URL Encode" (Ctrl+Shift+E) and "URL Decode" (Ctrl+Shift+R)
+- "Escape" (Ctrl+Alt+E) and "Unescape C Special Chars" (Ctrl+Alt+U)
+- "Sort Lines" with several options (Alt+O)
+- "Pad With Spaces" block command (Alt+B)
+- "Replace Next" assigned to hotkey (F4)
+- Auto strip trailing blanks option (File, Line Endings, Default)
+- Remapped "Transparent Mode" hotkey to Ctrl+0
+- Simple XML detection for files without extensions
+- Simple language detection for cgi and fcgi files
+- Reload file without file variable parsing (Alt+F8)
+- Enabled better styling of C/C++ preprocessor elements
+- Recent files and search strings merged with existing items on save
+- Paste board mode ignores immediately repeated copy actions
+- Command line switch + to accept multiple files (quoted spaces)
+- Command line switch - to accept single file argument (no quotes)
+- Option to set default command line mode (single or multiple files)
+- Command line switches to set file encoding and line ending mode
+- More /p command line switches (see "Command Line Switches" below)
+- /r command line switch to reuse existing window
+- /ns and /rs command line switches to enable single file instance
+- Renamed /t command line switch to /d (select default text scheme)
+- /t command line switch to set window title
+- Set window title to excerpt of current text selection (Ctrl+9)
+- Save relative pathnames for recent files (ini-option to disable)
+- Save relative directories for "Open with..." and "Favorites"
+- "Open with..." no longer sends short pathnames to external programs
+- External commands use current file directory as working directory
+- Remember "Save Copy" location until exit
+- Require only single click to restore window from tray icon
+- "Reuse Window" option timeout improves opening multiple files
+- Replaced "Find Up" option with "Find Previous" button in dialogs
+- "Find Wrap" notification dialogs provide "Cancel" button
+- Option to suppress replace count notifications
+- Find and replace dialogs provide new system menu commands
+- Dialog boxes use correct theme fonts on Vista
+- Patches to default styles, file types and auto-detection by Kai Liu
+- Incorporated base x64 source code compatibility patch
+- Fixed some problems with relative ini-file locations
+- Fixed some minor file variable problems
+- Fixed some encoding detection issues
+- Fixed some find and replace problems
+- Fixed several memory leaks when saving files
+- Fixed several memory leaks for editing operations
+- Reduced size of notepad2.exe program file
+
+3.0.20 (October 31, 2008)
+- Notepad2 converted to a native Win32 Unicode application
+- "Copy Add" (Ctrl+E) to append selected text to clipboard
+- "Unwrap Paragraphs" (Ctrl+Shift+J)
+- "Strip Last Character" (Alt+U)
+- "Select Line", can be used repeatedly (Ctrl+Shift+Space)
+- Remapped "Delete Line" hotkey to Ctrl+Shift+D
+- Remapped "Transparent Mode" hotkey to Alt+O
+- Allow easy toggling of find and replace dialogs (Ctrl+F, Ctrl+H)
+- Save and restore find and replace dialog positions (Ctrl+O, Ctrl+P)
+- Files with UTF-8 Signature always loaded in UTF-8 mode
+- Simple HTML detection for files without extensions
+- Support basic Emacs file variables (see FAQ on my website)
+- Update timestamps (Shift+F5) (see FAQ on my website)
+- %APPDATA% searched for existing ini-file
+- Modest enhancements to scheme customization dialog
+- Improved performance for saving settings to ini-file
+- Less restrictive handling of quoted filenames on command line
+- Keep scrolling positions when reloading changed files
+- Modified /s command line switch to work with extensions, not ids
+- /m command line switch to match specified text
+- /q command line switch to force creation of new files
+- Pass command line switches to existing windows: /s /t /h /x /g /q
+- Proceed to next match after choosing "replace" in replace dialog
+- Fixed some more find and replace problems
+- Improved visual appearance on Windows Vista
+- Updated Scintilla library to 1.77
+
+2.1.19 (April 10, 2008)
+- "Line Comment" (Ctrl+Q) and "Stream Comment" (Ctrl+Shift+Q)
+- "Title Case" (Ctrl+Alt+T) and "Sentence Case" (Ctrl+Alt+S)
+- "Compress Whitespace" (Alt+P) command reduces spaces and tabs
+- Original Notepad .LOG feature
+- /f command line switch to set ini-file (/f0 to omit ini-file)
+- /p command line switch trumps sticky window position
+- /p0 uses system default settings for new window position
+- Move new off-screen windows prior to resizing
+- Option to skip Unicode text detection (File, Encoding, Default)
+- Reload file with different default encoding (Ctrl+F8, Shift+F8)
+- Unsaved documents with just whitespace considered empty
+- Improved handling of relative path names
+- File dialog filters can be specified in the Notepad2 ini-file
+- Type of indent guides can be specified in the Notepad2 ini-file
+- Track width of displayed text to adjust horizontal scroll range
+- Selected find results are better scrolled into view
+- Restore scrolling positions on revert
+- Ctrl+Back and Ctrl+Del stop at newlines, as usual on Windows
+- Ctrl+Space doesn't select initial line indentation whitespace
+- Ctrl+Tab hotkey modified to always insert a tabulator
+- Increase (Alt++) and decrease (Alt+-) long lines limit
+- Display long lines limit in statusbar if visual marker enabled
+- Import and export settings from customization dialog (Alt+I, Alt+X)
+- Added "Regular Expression" style to JavaScript and Java schemes
+- Updated filename extension lists with more default types
+- Updated Python keywords to version 3.0
+- Simplified SQL keywords (merged from MySQL and SQLite)
+- Improved compatibility with Windows Vista
+- Improved visual appearance of toolbar button images
+- Print margins can be set to "0"
+- Fixed several bugs with regular expression find and replace
+- Fixed bug with hanging of recent files dialog
+- Fixed bug with charset not being saved properly
+- Fixed bug with display of text selection at the beginning of lines
+- Fixed bug with cursor movement at start and end of wrapped lines
+- Updated Scintilla library to 1.76
+
+2.0.18 (July 26, 2007)
+- "Select To" command in find dialog allows expanding the selection
+- "Select To Next" (F2) and "Select To Previous" (Shift+F2)
+- "Save Find Text" (Alt+F3) for later use with F2, F3, etc.
+- "Swap" (Ctrl+K) to exchange selected text with clipboard contents
+- notepad2.exe program file is compressed with UPX by default
+
+2.0.17 (July 24, 2007)
+- Option to allow only one Notepad2 window for each file
+- Option to display filename in window title in various forms
+- Hotkey Shift+Esc to save file and exit Notepad2
+- Indent size can be specified separately from tab width
+- Indent guides are highlighted along with matching braces
+- Caret can be displayed as a block (specify "block" for caret width)
+- Find and replace dialogs can be toggled from the toolbar
+- Tray icon is restored when Explorer is restarted
+- Fixed bug with brace matching
+- Fixed bug with replacement of ^c cutting the last character
+- Fixed bug with regular expression search causing infinite loop
+- Updated Scintilla library to 1.74
+
+2.0.16 (May 14, 2007)
+- The msvcr70.dll runtime library is no longer required
+- "Enclose Selection" helper tool (Alt+Q)
+- Single line files are opened with default line ending mode
+- Remapped hotkey Ctrl+Shift+Z from "Undo" to "Redo"
+- Remapped hotkey Ctrl+Shift+Y from "Redo" to "Undo"
+- Fixed bug: problem with MRU lists causing random crashes
+- Fixed bug: moving lines up/down not working properly
+- Fixed bug: window settings overwritten on new screen resolution
+
+2.0.15 (April 07, 2007)
+- BSD License for Notepad2 and source code (see License.txt)
+- "Insert HTML/XML Tag" helper tool (Alt+X)
+- Regex support for \d, \D, \s, \S, \w, \W, \xHH
+- Text selection can have "eolfilled" style (on by default)
+- Caret blink rate is set to system default on startup
+- Support for opening makefiles without filename extension
+- Dropped Windows 9x support
+- Requires msvcr70.dll runtime library
+- Updated Scintilla library to 1.73
+
+2.0.14 (not released to the public)
+- Find and replace dialogs: Don't wrap around on find option
+- Use the clipboard contents as the replacement text (enter ^c)
+- Date and time formats can be changed using template strings
+- "FileCheckInterval" ini-setting (see FAQ on my website)
+
+2.0.13 (not released to the public)
+- Settings are stored in ini-file
+- File change notification (optional)
+- Find and replace dialogs are now modeless
+- Multiline find and replace through transform backslashes function
+- Find next / previous word / selected text (Ctrl+F3, Ctrl+Shift+F3)
+- Find and replace dialogs: exclusive options deactivate each other
+- Find wrap notification message can be deactivated
+- Preview function in scheme customization dialog
+- Quickly change the default font (F2)
+- Script information is saved along with font settings
+- Selection and current line background support transparency
+- Open ASCII files as UTF-8 if the default setting is UTF-8
+- Open empty files with default encoding and line ending settings
+- Don't prompt to save modified empty untitled documents
+- Line endings are always converted to current setting on paste
+- Ensure consistent line endings option (File, Line Endings, Default)
+- NTFS streams are preserved when saving files
+- Switching encoding performs proper text conversion to new encoding
+- Encoding conversion notification message can be deactivated
+- Encoding selection dialog displays info about system ANSI code page
+- Downgraded ANSI code page support to system default only
+- Big file warning message can be deactivated
+- "Wrap Text To Column" command (Ctrl+Shift+W)
+- "Modify Lines" command to prefix and append text to lines (Alt+M)
+- "Duplicate Selection" command (Alt+D)
+- "Invert Case" command (Ctrl+Shift+E)
+- "Clear clipboard" command (in the "Edit" menu)
+- Force indent and unindent (Ctrl+Tab, Ctrl+Shift+Tab)
+- Highlight current line (Ctrl+Shift+I)
+- Additional hotkey for "New File": Ctrl+F4
+- Mapped Ctrl+Shift+Y/Z to Ctrl+Y/Z
+- New hotkey for "Tab Settings" (Ctrl+T)
+- Changed hotkey for "Join Lines" (Ctrl+J)
+- Rearranged some items in the "View" and "Settings" menus
+- "Copy" tool button works as "Copy All" when no text selected
+- "Clear" tool button works as "Clear All" when no text selected
+- Ctrl+Space: select line if word is already selected
+- <br>, <hr> and other tags are no longer closed automatically
+- File, revert now asks if you really want to revert the file
+- "Open with..." and "Favorites" directories can be relative
+- Directories can be used as favorites (triggers open dialog)
+- Filter for open and save dialogs is always set to *.*
+- Location of metapath.exe can be specified in ini-file
+- "DefaultDirectory" ini-setting (see FAQ on my website)
+- "DefaultExtension" ini-setting (see FAQ on my website)
+- Select print color mode (defaults to color on white)
+- Don't print separator line if header or footer omitted
+- Added proper support for multiple monitor systems
+- Allow multiple window position settings for different screen sizes
+- Option to use a sticky window position
+- New command line switches to select syntax schemes: /s, /t, /h, /x
+- Added Apache Config Files syntax highlighting
+- Added Perl POD verbatim style
+- Updated PHP keywords to PHP5
+- Updated SQL keywords
+- Updated CSS syntax highlighting to CSS2
+- Removed NSIS syntax highlighting
+- Removed ActionScript syntax highlighting
+- Removed "Bookmarks" feature
+- Removed "Delete Line Left/Right" and "Transpose Line" commands
+- Removed code page trace message
+- Fixed several bugs that caused Notepad2 to crash when saving files
+- Fixed crash when printing to offline printer
+- Fixed bug with transparency level setting
+
+1.0.12 (June 25, 2004)
+- Notepad2 source code now released under the GNU GPL
+- "Read Only" option handles file attributes
+- Enhanced find and replace dialogs with new options
+- Optionally auto close HTML/XML tags (Ctrl+Shift+H)
+- Improved tabify/untabify selection functions
+- New hotkey to select XML scheme (Shift+F11)
+
+1.0.11 (May 30, 2004)
+- Simple favorites management based on file shortcuts (Alt+I)
+- Optional toolbar buttons for favorites management
+- Improved undo / redo handling of auto indent text
+- Better cursor behaviour for line editing commands
+- Clipboard text is converted according to font character set
+- Auto-select ANSI code page option (File, Encoding, Default...)
+- Windows system text and background colors used by default
+- Enabled some new comment styles for C/C++ related languages
+
+1.0.10 (May 21, 2004)
+- Option to select a default syntax scheme (F12)
+- Find, replace, upper- and lowercase handle umlauts and accents
+- Paste board feature (cmd switch /b) to collect clipboard entries
+- Text is copied to clipboard in Unicode format (Windows NT/2k/XP)
+- Reload current file without encoding detection (F8)
+- Updated CSS properties to version 2.1
+- "Reuse Window" disabled by default to allow multiple windows
+
+1.0.09 (May 13, 2004)
+- Convert tabs to spaces and vice versa (Ctrl+Shift+S/T)
+- Insert time/date (short form/long form) (Ctrl+F5, Ctrl+Shift+F5)
+- Insert filename/path and filename (Ctrl+F9, Ctrl+Shift+F9)
+- Added missing copy line command (Ctrl+Shift+C)
+- Enabled script selection in font dialogs
+
+1.0.08 (May 08, 2004)
+- Find and replace dialogs accept Unicode input (Windows NT/2k/XP)
+- Warning message for large files (customizable using Notepad2.reg)
+- Default file extension is "txt" (customizable using Notepad2.reg)
+- New command line parameters: /c, /g, /?
+- Fixed writing of hidden and system files (Windows XP/2k)
+- Fixed some handling problems with relative pathnames
+- Notepad2.txt outlines how to import and export Notepad2 settings
+
+1.0.07 (May 03, 2004)
+- Select default encoding for new files
+- Select default line endings for new files
+- Right clicking moves cursor if no selection
+- Zooming with Ctrl+Mousewheel recalculates line number width
+
+1.0.06 (April 30, 2004)
+- Word wrap settings, show word wrap symbols (Ctrl+Shift+0)
+- Move line up/down (Ctrl+Shift+Up/Down)
+- Remove blank lines (Alt+R)
+- Bookmarks for file navigation (Ctrl+F2)
+- Minimal print header and footer customization
+- Remapped some keyboard shortcuts (see Notepad2.txt)
+- Added a few comments to Notepad2.txt
+
+1.0.05 (April 26, 2004)
+- Support for XML, ActionScript 2.0, Python, NSIS Script
+- Fully customizable second default style (Shift+F12)
+- Find matching brace (Ctrl+B)
+- Select to matching brace (Ctrl+Shift+B)
+- Goto column (Ctrl+J)
+- Optionally change background color of long lines
+- Transparent mode on Windows 2k and above (Alt+U)
+- Fixed line endings detection for Unicode files
+
+1.0.04 (April 20, 2004)
+- Fixed loading of UTF-8 files with signature
+
+1.0.03 (April 19,2004)
+- Toggle word wrap toolbar button
+- New block command: strip first character (Alt+Z)
+- Strip trailing blanks uses selection, if any
+
+1.0.02 (April 17, 2004)
+- Reload current file (F5)
+- Revised printing functionality
+- Zooming recalculates line number width
+
+1.0.01 (April 15, 2004)
+- Initial public release
