@@ -55,6 +55,19 @@ function outputPath(testFile) {
   return path.join(paths.bin, 'tests', `${name}.exe`);
 }
 
+// Integration tests launch the real application. Prefer an explicit
+// NP2_TEST_EXE, otherwise use the x64 build directory.
+function findAppExecutable() {
+  if (process.env.NP2_TEST_EXE) {
+    return process.env.NP2_TEST_EXE;
+  }
+  const candidates = [
+    path.join(paths.bin, 'x64', 'Release', 'notepad2.exe'),
+    path.join(paths.bin, 'x64', 'Debug', 'notepad2.exe'),
+  ];
+  return candidates.find((candidate) => exists(candidate)) || null;
+}
+
 async function runTest(info, testFile) {
   const name = path.basename(testFile, TEST_EXTENSION);
   const sources = [testFile, ...parseUses(testFile)];
@@ -92,8 +105,17 @@ async function runTest(info, testFile) {
     return { name, passed: false, reason: 'compile failed' };
   }
 
+  const env = { ...process.env };
+  const app = findAppExecutable();
+  if (app) {
+    env.NP2_TEST_EXE = app;
+  }
+
   logger.step(`Run ${name}`);
-  const result = await run(exe, [], { cwd: paths.root, inherit: true });
+  const result = await run(exe, [], { cwd: paths.root, inherit: true, env });
+  if (result.code === 77) {
+    return { name, skipped: true, reason: 'skipped' };
+  }
   return { name, passed: result.code === 0, reason: `exit code ${result.code}` };
 }
 
@@ -126,8 +148,12 @@ async function test({ only = null } = {}) {
   }
 
   let failed = 0;
+  let skipped = 0;
   for (const result of results) {
-    if (result.passed) {
+    if (result.skipped) {
+      logger.warn(`${result.name} skipped`);
+      skipped++;
+    } else if (result.passed) {
       logger.ok(`${result.name} passed`);
     } else {
       logger.error(`${result.name} failed (${result.reason})`);
@@ -138,7 +164,8 @@ async function test({ only = null } = {}) {
   if (failed > 0) {
     throw new Error(`${failed} test(s) failed`);
   }
-  logger.ok(`All ${results.length} test(s) passed`);
+  const ran = results.length - skipped;
+  logger.ok(`All ${ran} test(s) passed${skipped ? `, ${skipped} skipped` : ''}`);
   return results;
 }
 

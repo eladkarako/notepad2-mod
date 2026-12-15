@@ -29,6 +29,17 @@ node tools.js test
 * Print via `wprintf`. Object files and the `.exe` are written to
   `bin/tests/<name>.exe` (git-ignored); the source of truth stays in this
   folder.
+* Return `77` to skip a test that cannot run here. The runner treats skipped
+  tests as neither passed nor failed.
+
+## Integration tests
+
+Tests that drive the real application are ordinary test programs; they just
+launch `notepad2.exe` and talk to it through Win32 messages. The runner exports
+`NP2_TEST_EXE` with the built x64 executable
+(`bin/x64/Release`, then `bin/x64/Debug`), so a test can start the application
+without hard-coding a path. Build the application first; otherwise the test
+reports `SKIP`.
 
 ## Current tests
 
@@ -36,3 +47,4 @@ node tools.js test
 | --- | --- |
 | `path-helper-strings` | `PathAppendLong`, `PathRemoveFileSpecLong`, `PathRenameExtensionLong`, `PathToExtendedPath`/`FromExtendedPath`, `PathCanonicalizeLong`, `PathExpandEnvironmentStrings`. |
 | `path-helper-files` | Creating and deleting a directory tree and file beyond `MAX_PATH`, plus `PathCreateFile`, `PathGetFileAttributes`, `PathFileExistsLong`, `PathFindFirstFile`, `PathSetFileAttributes`. |
+| `dialog-lifecycle` | Opens and dismisses modal dialogs (About, Run, favorites, encoding, line tools, ...) and checks the process survives. Regression test for the stack overflow that closed the application when a dialog was dismissed. |
