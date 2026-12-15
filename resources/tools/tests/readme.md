@@ -47,6 +47,8 @@ reports `SKIP`.
 | --- | --- |
 | `path-helper-strings` | `PathAppendLong`, `PathRemoveFileSpecLong`, `PathRenameExtensionLong`, `PathToExtendedPath`/`FromExtendedPath`, `PathCanonicalizeLong`, `PathExpandEnvironmentStrings`. |
 | `path-helper-files` | Creating and deleting a directory tree and file beyond `MAX_PATH`, plus `PathCreateFile`, `PathGetFileAttributes`, `PathFileExistsLong`, `PathFindFirstFile`, `PathSetFileAttributes`. |
+| `manifest-long-path` | Reads the embedded `RT_MANIFEST` and checks `longPathAware`, per-monitor DPI awareness, `asInvoker` and the Windows 10/11 compatibility entry. |
+| `long-path-open` | Opens a file in a directory tree beyond `MAX_PATH` through the real application and checks that it loads and closes cleanly. |
 | `mimalloc-override` | Compiles the static override and checks that `malloc`, `calloc`, `realloc`, `_msize` and `_aligned_malloc` are served by mimalloc. |
 | `dialog-lifecycle` | Opens and dismisses modal dialogs (About, Run, favorites, encoding, line tools, ...) and checks the process survives. Regression test for the stack overflow that closed the application when a dialog was dismissed. |
 | `error-chain` | Error chain helper: capture, context order, unknown Win32 codes, truncation, clearing and thread isolation. |
