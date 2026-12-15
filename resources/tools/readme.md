@@ -75,7 +75,9 @@ byte order mark with CRLF line endings and one final newline. `lib/text.js`
 implements the rules (plus "resource scripts stay ASCII", because rc.exe reads
 them through `#pragma code_page(1252)`); `check` reports a violation and
 `normalize` rewrites the file. Binary assets (`.bmp`, `.ico`, `.cur`, `.png`,
-`.jpg`) and `bin/` are skipped automatically.
+`.jpg`) and the root `bin/` build output are skipped automatically; the wrappers
+in `resources/tools/bin` are ordinary text files and are normalized like the
+rest.
 
 ## Versioning
 

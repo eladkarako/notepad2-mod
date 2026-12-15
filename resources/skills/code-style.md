@@ -40,7 +40,8 @@ Match the surrounding file rather than imposing a new style.
   one final newline, vendored trees included. `node
   resources/tools/tools.js normalize` rewrites the tree; `check` reports a file
   that drifted.
-* Binary assets (`.bmp`, `.ico`, `.cur`, `.png`, `.jpg`) and `bin/` are exempt.
+* Binary assets (`.bmp`, `.ico`, `.cur`, `.png`, `.jpg`) and the root `bin/`
+  build output are exempt.
 * `.rc` files stay ASCII: rc.exe reads them through `#pragma code_page(1252)`,
   so a non-ASCII character would be transcoded by the compiler.
 * The live `notepad2.ini` is UTF-16 LE with a byte order mark because the

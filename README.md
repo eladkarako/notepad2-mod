@@ -225,8 +225,8 @@ silenced on a single line when a narrow Win32 function has no wide variant.
 * `resources/tools/lib/text.js` implements the policy: no BOM, valid UTF-8, CRLF
   only, one final newline, and ASCII-only `.rc` files. `check` reports a file
   that violates it, `normalize` rewrites the tree in place.
-* Binary assets (`.bmp`, `.ico`, `.cur`, `.png`, `.jpg`) and the `bin/` build
-  output are exempt.
+* Binary assets (`.bmp`, `.ico`, `.cur`, `.png`, `.jpg`) and the root `bin/`
+  build output are exempt.
 * `src/Notepad2.rc` stays ASCII because rc.exe compiles it through `#pragma
   code_page(1252)`; a non-ASCII character would be transcoded by the compiler.
   The two ellipsis characters that had replaced the `.` option token of the

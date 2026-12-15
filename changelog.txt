@@ -39,6 +39,7 @@ Text format
 * resources/config/minimal/notepad2.ini, resources/config/full/notepad2.ini: UTF-16 LE with a BOM to UTF-8 without a BOM with CRLF (8f7c1be)
 * src/Notepad2.c: CreateIniFileEx transcodes the embedded UTF-8 configuration to UTF-16 LE and writes the byte order mark (8f7c1be)
 * resources/tools/lib/version.js: version.txt and VersionRev.h are written with CRLF (8f7c1be)
+* resources/tools/lib/text.js: only the root bin/ build output is skipped; the resources/tools/bin wrappers are text files and are normalized too (this commit)
 + README.md, resources/tools/readme.md, resources/config/readme.md, resources/skills/code-style.md: the text format policy is documented (this commit)
 
 Build system and toolchain

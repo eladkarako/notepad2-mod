@@ -8,7 +8,12 @@ const paths = require('./paths');
 // Every text file in the repository, vendored libraries included, is stored as
 // UTF-8 without a byte order mark and checked out with Windows (CRLF) line
 // endings. Only build output and the binary assets listed below are exempt.
-const SKIP_DIRECTORIES = ['.git', 'bin', 'node_modules', 'obj'];
+const SKIP_DIRECTORIES = ['.git', '.vs', 'node_modules'];
+
+// Only the build output directory at the root is skipped. Skipping every
+// directory called "bin" would also skip resources/tools/bin, whose wrappers
+// are text files like any other.
+const EXCLUDED_DIRECTORIES = [path.join(paths.root, 'bin')];
 
 const BINARY_EXTENSIONS = new Set([
   '.7z', '.bmp', '.cur', '.gif', '.ico', '.jpeg', '.jpg', '.pdf', '.png',
@@ -43,6 +48,7 @@ function isBinary(file) {
 // Every file the policy applies to, sorted for stable output.
 function listFiles() {
   return walk(paths.root, { skipDirs: SKIP_DIRECTORIES })
+    .filter((file) => !EXCLUDED_DIRECTORIES.some((dir) => file.startsWith(`${dir}${path.sep}`)))
     .filter((file) => !isBinary(file))
     .sort();
 }
