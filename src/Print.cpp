@@ -7,7 +7,7 @@
 *   Scintilla Printing Functionality
 *   Mostly taken from SciTE, (c) Neil Hodgson, http://www.scintilla.org
 *
-* See Readme.txt for more information about this source code.
+* See README.md for more information about this source code.
 * Please send me your comments to this work.
 *
 * See License.txt for details about distribution and modification.

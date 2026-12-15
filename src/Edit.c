@@ -6,7 +6,7 @@
 * Edit.c
 *   Text File Editing Helper Stuff
 *
-* See Readme.txt for more information about this source code.
+* See README.md for more information about this source code.
 * Please send me your comments to this work.
 *
 * See License.txt for details about distribution and modification.
@@ -1805,7 +1805,7 @@ void EditTitleCase(HWND hwnd)
       bPrevWasSpace = TRUE;
       for (i = 0; i < cchTextW; i++)
       {
-          if (!IsCharAlphaNumericW(pszTextW[i]) && (!StrChr(L"'`΄’",pszTextW[i]) ||  bPrevWasSpace ) )
+          if (!IsCharAlphaNumericW(pszTextW[i]) && (!StrChr(L"'`?????",pszTextW[i]) ||  bPrevWasSpace ) )
           {
               bNewWord = TRUE;
           }
@@ -4147,7 +4147,7 @@ void EditWrapToColumn(HWND hwnd,int nColumn/*,int nTabWidth*/)
   cchConvW = 0;
   iLineLength = 0;
 
-#define ISDELIMITER(wc) StrChr(L",;.:-+%&¦|/*?!\"\'~΄#=",wc)
+#define ISDELIMITER(wc) StrChr(L",;.:-+%&??|/*?!\"\'~??#=",wc)
 #define ISWHITE(wc) StrChr(L" \t",wc)
 #define ISWORDEND(wc) (/*ISDELIMITER(wc) ||*/ StrChr(L" \t\r\n",wc))
 
