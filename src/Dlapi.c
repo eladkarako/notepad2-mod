@@ -26,6 +26,7 @@
 #include <shlwapi.h>
 #include <string.h>
 #include "dlapi.h"
+#include "error.h"
 
 
 
@@ -70,7 +71,10 @@ BOOL DirList_Init(HWND hwnd,LPCWSTR pszHeader)
 
   // Allocate DirListData Property
   LPDLDATA lpdl = (LPVOID)GlobalAlloc(GPTR,sizeof(DLDATA));
-  SetProp(hwnd,pDirListProp,(HANDLE)lpdl);
+  if (NULL == lpdl) {
+    Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+    return FALSE;
+  }
 
   // Setup dl
   lpdl->hwnd = hwnd;
@@ -106,6 +110,18 @@ BOOL DirList_Init(HWND hwnd,LPCWSTR pszHeader)
   lpdl->hExitThread = CreateEvent(NULL,TRUE,FALSE,NULL);
   lpdl->hTerminatedThread = CreateEvent(NULL,TRUE,TRUE,NULL);
 
+  if (NULL == lpdl->hExitThread || NULL == lpdl->hTerminatedThread) {
+    Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+    if (lpdl->hExitThread)
+      CloseHandle(lpdl->hExitThread);
+    if (lpdl->hTerminatedThread)
+      CloseHandle(lpdl->hTerminatedThread);
+    GlobalFree(lpdl);
+    return FALSE;
+  }
+
+  SetProp(hwnd,pDirListProp,(HANDLE)lpdl);
+
   lvc;
   pszHeader;
 
@@ -124,6 +140,8 @@ BOOL DirList_Destroy(HWND hwnd)
 {
 
   LPDLDATA lpdl = (LPVOID)GetProp(hwnd,pDirListProp);
+  if (NULL == lpdl)
+    return FALSE;
 
   // Release multithreading objects
   DirList_TerminateIconThread(hwnd);
@@ -156,6 +174,8 @@ BOOL DirList_StartIconThread(HWND hwnd)
 
   DWORD dwtid;
   LPDLDATA lpdl = (LPVOID)GetProp(hwnd,pDirListProp);
+  if (NULL == lpdl)
+    return FALSE;
 
   DirList_TerminateIconThread(hwnd);
 
@@ -179,6 +199,8 @@ BOOL DirList_TerminateIconThread(HWND hwnd)
 {
 
   LPDLDATA lpdl = (LPVOID)GetProp(hwnd,pDirListProp);
+  if (NULL == lpdl)
+    return FALSE;
 
   SetEvent(lpdl->hExitThread);
 
@@ -231,6 +253,11 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
   SHFILEINFO shfi;
 
   LPDLDATA lpdl = (LPVOID)GetProp(hwnd,pDirListProp);
+
+  if (NULL == lpdl) {
+    Err_Capture(ERROR_INVALID_HANDLE);
+    return(-1);
+  }
 
   // Initialize default icons
   SHGetFileInfo(L"Icon",FILE_ATTRIBUTE_DIRECTORY,&shfi,sizeof(SHFILEINFO),
@@ -331,6 +358,11 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
               {
 
                 lplvid = CoTaskMemAlloc(sizeof(LV_ITEMDATA));
+                if (NULL == lplvid) {
+                  Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+                  CoTaskMemFree(pidlEntry);
+                  continue;
+                }
 
                 lplvid->pidl = pidlEntry;
                 lplvid->lpsf = lpsf;
@@ -447,9 +479,13 @@ DWORD WINAPI DirList_IconThread(LPVOID lpParam)
       if (!lpshi || NOERROR != lpshi->lpVtbl->GetIconOf(lpshi,lplvid->pidl,GIL_FORSHELL,&lvi.iImage))
       {
         pidl = IL_Create(lpdl->pidl,lpdl->cbidl,lplvid->pidl,0);
-        SHGetFileInfo((LPCWSTR)pidl,0,&shfi,sizeof(SHFILEINFO),SHGFI_PIDL | SHGFI_SYSICONINDEX | SHGFI_SMALLICON);
-        CoTaskMemFree(pidl);
-        lvi.iImage = shfi.iIcon;
+        if (pidl) {
+          SHGetFileInfo((LPCWSTR)pidl,0,&shfi,sizeof(SHFILEINFO),SHGFI_PIDL | SHGFI_SYSICONINDEX | SHGFI_SMALLICON);
+          CoTaskMemFree(pidl);
+          lvi.iImage = shfi.iIcon;
+        }
+        else
+          lvi.iImage = 0;
       }
 
       // It proved necessary to reset the state bits...
@@ -1168,6 +1204,11 @@ int DriveBox_Fill(HWND hwnd)
               {
 
                 lpdcid = CoTaskMemAlloc(sizeof(DC_ITEMDATA));
+                if (NULL == lpdcid) {
+                  Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+                  CoTaskMemFree(pidlEntry);
+                  continue;
+                }
 
                 //lpdcid->pidl = IL_Copy(pidlEntry);
                 lpdcid->pidl = pidlEntry;
@@ -1477,6 +1518,10 @@ LPITEMIDLIST IL_Create(LPCITEMIDLIST pidl1,UINT cb1,
 
   // Allocate Memory
   pidl = CoTaskMemAlloc(cb1 + cb2);
+  if (NULL == pidl) {
+    Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+    return NULL;
+  }
 
   // Init new ITEMIDLIST
   if (pidl1)

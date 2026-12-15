@@ -1056,10 +1056,27 @@ INT_PTR CALLBACK FileMRUDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
         LVCOLUMN lvc = { LVCF_FMT|LVCF_TEXT, LVCFMT_LEFT, 0, L"", -1, 0, 0, 0 };
 
         LPICONTHREADINFO lpit = (LPVOID)GlobalAlloc(GPTR,sizeof(ICONTHREADINFO));
-        SetProp(hwnd,L"it",(HANDLE)lpit);
+        if (NULL == lpit) {
+          Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+          EndDialog(hwnd,IDCANCEL);
+          return TRUE;
+        }
+
         lpit->hwnd = GetDlgItem(hwnd,IDC_FILEMRU);
         lpit->hExitThread = CreateEvent(NULL,TRUE,FALSE,NULL);
         lpit->hTerminatedThread = CreateEvent(NULL,TRUE,TRUE,NULL);
+        if (NULL == lpit->hExitThread || NULL == lpit->hTerminatedThread) {
+          Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+          if (lpit->hExitThread)
+            CloseHandle(lpit->hExitThread);
+          if (lpit->hTerminatedThread)
+            CloseHandle(lpit->hTerminatedThread);
+          GlobalFree(lpit);
+          EndDialog(hwnd,IDCANCEL);
+          return TRUE;
+        }
+
+        SetProp(hwnd,L"it",(HANDLE)lpit);
 
         SetWindowLongPtr(hwnd,DWLP_USER,(LONG_PTR)lParam);
 
@@ -1091,18 +1108,20 @@ INT_PTR CALLBACK FileMRUDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
     case WM_DESTROY:
       {
         LPICONTHREADINFO lpit = (LPVOID)GetProp(hwnd,L"it");
-        SetEvent(lpit->hExitThread);
-        while (WaitForSingleObject(lpit->hTerminatedThread,0) != WAIT_OBJECT_0) {
-          MSG msg;
-          if (PeekMessage(&msg,NULL,0,0,PM_REMOVE)) {
-            TranslateMessage(&msg);
-            DispatchMessage(&msg);
+        if (lpit) {
+          SetEvent(lpit->hExitThread);
+          while (WaitForSingleObject(lpit->hTerminatedThread,0) != WAIT_OBJECT_0) {
+            MSG msg;
+            if (PeekMessage(&msg,NULL,0,0,PM_REMOVE)) {
+              TranslateMessage(&msg);
+              DispatchMessage(&msg);
+            }
           }
+          CloseHandle(lpit->hExitThread);
+          CloseHandle(lpit->hTerminatedThread);
+          RemoveProp(hwnd,L"it");
+          GlobalFree(lpit);
         }
-        CloseHandle(lpit->hExitThread);
-        CloseHandle(lpit->hTerminatedThread);
-        RemoveProp(hwnd,L"it");
-        GlobalFree(lpit);
 
         bSaveRecentFiles = (IsDlgButtonChecked(hwnd,IDC_SAVEMRU)) ? 1 : 0;
 
@@ -1238,16 +1257,18 @@ INT_PTR CALLBACK FileMRUDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
             DWORD dwtid;
             LPICONTHREADINFO lpit = (LPVOID)GetProp(hwnd,L"it");
 
-            SetEvent(lpit->hExitThread);
-            while (WaitForSingleObject(lpit->hTerminatedThread,0) != WAIT_OBJECT_0) {
-              MSG msg;
-              if (PeekMessage(&msg,NULL,0,0,PM_REMOVE)) {
-                TranslateMessage(&msg);
-                DispatchMessage(&msg);
+            if (lpit) {
+              SetEvent(lpit->hExitThread);
+              while (WaitForSingleObject(lpit->hTerminatedThread,0) != WAIT_OBJECT_0) {
+                MSG msg;
+                if (PeekMessage(&msg,NULL,0,0,PM_REMOVE)) {
+                  TranslateMessage(&msg);
+                  DispatchMessage(&msg);
+                }
               }
+              ResetEvent(lpit->hExitThread);
+              SetEvent(lpit->hTerminatedThread);
             }
-            ResetEvent(lpit->hExitThread);
-            SetEvent(lpit->hTerminatedThread);
 
             ListView_DeleteAllItems(GetDlgItem(hwnd,IDC_FILEMRU));
 
@@ -2312,6 +2333,10 @@ INT_PTR InfoBox(int iType,LPCWSTR lpstrSetting,int uidMessage,...)
     return(-1);
 
   ib.lpstrMessage = LocalAlloc(LPTR,1024 * sizeof(WCHAR));
+  if (NULL == ib.lpstrMessage) {
+    Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+    return(-1);
+  }
   wvsprintf(ib.lpstrMessage,wchFormat,(LPVOID)((PUINT_PTR)&uidMessage + 1));
   ib.lpstrSetting = (LPWSTR)lpstrSetting;
   ib.bDisableCheckBox = (lstrlen(szIniFile) == 0 || lstrlen(lpstrSetting) == 0 || iMode == 2) ? TRUE : FALSE;

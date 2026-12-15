@@ -348,12 +348,21 @@ BOOL EditConvertText(HWND hwnd,UINT cpSource,UINT cpDest,BOOL bSetSavePoint)
   }
 
   else {
-    pchText = GlobalAlloc(GPTR,length*5+2);
+    pchText = GlobalAlloc(GPTR,(SIZE_T)length*5+2);
+    if (NULL == pchText) {
+      Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+      return(FALSE);
+    }
 
     tr.lpstrText = pchText;
     SendMessage(hwnd,SCI_GETTEXTRANGE,0,(LPARAM)&tr);
 
-    pwchText = GlobalAlloc(GPTR,length*3+2);
+    pwchText = GlobalAlloc(GPTR,(SIZE_T)length*3+2);
+    if (NULL == pwchText) {
+      Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+      GlobalFree(pchText);
+      return(FALSE);
+    }
     cbwText  = MultiByteToWideChar(cpSource,0,pchText,length,pwchText,length*3+2);
     cbText   = WideCharToMultiByte(cpDest,0,pwchText,cbwText,pchText,length*5+2,NULL,NULL);
 
@@ -396,10 +405,11 @@ BOOL EditSetNewEncoding(HWND hwnd,int iCurrentEncoding,int iNewEncoding,BOOL bNo
       if ((iCurrentEncoding == CPI_DEFAULT || iNewEncoding == CPI_DEFAULT) &&
           (bNoUI || bIsEmptyUndoHistory || InfoBox(MBYESNO,L"MsgConv2",IDS_ASK_ENCODING2) == IDYES)) {
 
-        EditConvertText(hwnd,
+        if (!EditConvertText(hwnd,
           (mEncoding[iCurrentEncoding].uFlags & NCP_DEFAULT) ? iDefaultCodePage : SC_CP_UTF8,
           (mEncoding[iNewEncoding].uFlags & NCP_DEFAULT) ? iDefaultCodePage : SC_CP_UTF8,
-          bSetSavePoint);
+          bSetSavePoint))
+          return(FALSE);
 
         return(TRUE);
       }
@@ -413,10 +423,13 @@ BOOL EditSetNewEncoding(HWND hwnd,int iCurrentEncoding,int iNewEncoding,BOOL bNo
 
       BeginWaitCursor();
 
-      EditConvertText(hwnd,
+      if (!EditConvertText(hwnd,
         (mEncoding[iCurrentEncoding].uFlags & NCP_DEFAULT) ? iDefaultCodePage : SC_CP_UTF8,
         (mEncoding[iNewEncoding].uFlags & NCP_DEFAULT) ? iDefaultCodePage : SC_CP_UTF8,
-        FALSE);
+        FALSE)) {
+        EndWaitCursor();
+        return(FALSE);
+      }
 
       EndWaitCursor();
 
@@ -450,7 +463,16 @@ char* EditGetClipboardText(HWND hwnd)
     return(NULL);
 
   hmem = GetClipboardData(CF_UNICODETEXT);
+  if (NULL == hmem) {
+    CloseClipboard();
+    return(NULL);
+  }
+
   pwch = GlobalLock(hmem);
+  if (NULL == pwch) {
+    CloseClipboard();
+    return(NULL);
+  }
 
   wlen = lstrlenW(pwch);
 
@@ -458,9 +480,20 @@ char* EditGetClipboardText(HWND hwnd)
   eolmode  = (int)SendMessage(hwnd,SCI_GETEOLMODE,0,0);
 
   mlen = WideCharToMultiByte(codepage,0,pwch,wlen + 1,NULL,0,0,0) - 1;
+  if (mlen < 0) {
+    GlobalUnlock(hmem);
+    CloseClipboard();
+    return(NULL);
+  }
+
   pmch = LocalAlloc(LPTR,mlen + 1);
-  if (pmch)
-    WideCharToMultiByte(codepage,0,pwch,wlen + 1,pmch,mlen + 1,NULL,NULL);
+  if (NULL == pmch) {
+    Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+    GlobalUnlock(hmem);
+    CloseClipboard();
+    return(NULL);
+  }
+  WideCharToMultiByte(codepage,0,pwch,wlen + 1,pmch,mlen + 1,NULL,NULL);
 
   ptmp = LocalAlloc(LPTR,mlen * 2 + 1);
   if (ptmp) {
@@ -490,11 +523,24 @@ char* EditGetClipboardText(HWND hwnd)
     *d++ = 0;
     mlen2 = (int)(d - ptmp) - 1;
 
-    LocalFree(pmch);
-    pmch = LocalAlloc(LPTR,mlen2 + 1);
-    lstrcpyA(pmch,ptmp);
-    LocalFree(ptmp);
+    {
+      char *pmch2 = LocalAlloc(LPTR,mlen2 + 1);
+      if (NULL == pmch2) {
+        Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+        LocalFree(ptmp);
+        LocalFree(pmch);
+        GlobalUnlock(hmem);
+        CloseClipboard();
+        return(NULL);
+      }
+      lstrcpyA(pmch2,ptmp);
+      LocalFree(pmch);
+      pmch = pmch2;
+      LocalFree(ptmp);
+    }
   }
+  else
+    Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
 
   GlobalUnlock(hmem);
   CloseClipboard();
@@ -546,28 +592,40 @@ BOOL EditCopyAppend(HWND hwnd)
         (int)SendMessage(hwnd,SCI_GETSELECTIONEND,0,0) -
         (int)SendMessage(hwnd,SCI_GETSELECTIONSTART,0,0);
 
-      pszText = LocalAlloc(LPTR,iSelCount + 1);
-      (int)SendMessage(hwnd,SCI_GETSELTEXT,0,(LPARAM)pszText);
+      pszText = LocalAlloc(LPTR,(SIZE_T)iSelCount + 1);
+      if (NULL == pszText) {
+        Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+        return(FALSE);
+      }
+      SendMessage(hwnd,SCI_GETSELTEXT,0,(LPARAM)pszText);
     }
   }
 
   else {
     int cchText = (int)SendMessage(hwnd,SCI_GETLENGTH,0,0);
-    pszText = LocalAlloc(LPTR,cchText + 1);
+    pszText = LocalAlloc(LPTR,(SIZE_T)cchText + 1);
+    if (NULL == pszText) {
+      Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+      return(FALSE);
+    }
     SendMessage(hwnd,SCI_GETTEXT,(int)LocalSize(pszText),(LPARAM)pszText);
   }
 
   uCodePage = (SendMessage(hwnd,SCI_GETCODEPAGE,0,0) == SC_CP_UTF8) ? CP_UTF8 : CP_ACP;
 
   cchTextW = MultiByteToWideChar(uCodePage,0,pszText,-1,NULL,0);
-  if (cchTextW > 0) {
-    pszTextW = LocalAlloc(LPTR,sizeof(WCHAR)*(lstrlen(pszSep) + cchTextW + 1));
-    lstrcpy(pszTextW,pszSep);
+  if (cchTextW < 0)
+    cchTextW = 0;
+
+  pszTextW = LocalAlloc(LPTR,sizeof(WCHAR)*(lstrlen(pszSep) + cchTextW + 1));
+  if (NULL == pszTextW) {
+    Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+    LocalFree(pszText);
+    return(FALSE);
+  }
+  lstrcpy(pszTextW,pszSep);
+  if (cchTextW > 0)
     MultiByteToWideChar(uCodePage,0,pszText,-1,StrEnd(pszTextW),(int)LocalSize(pszTextW)/sizeof(WCHAR));
-  }
-  else {
-    pszTextW = L"";
-  }
 
   LocalFree(pszText);
 
@@ -577,11 +635,37 @@ BOOL EditCopyAppend(HWND hwnd)
   }
 
   hOld   = GetClipboardData(CF_UNICODETEXT);
+  if (NULL == hOld) {
+    LocalFree(pszTextW);
+    CloseClipboard();
+    return(FALSE);
+  }
+
   pszOld = GlobalLock(hOld);
+  if (NULL == pszOld) {
+    LocalFree(pszTextW);
+    CloseClipboard();
+    return(FALSE);
+  }
 
   hNew = GlobalAlloc(GMEM_MOVEABLE|GMEM_ZEROINIT,
            sizeof(WCHAR) * (lstrlen(pszOld) + lstrlen(pszTextW) + 1));
+  if (NULL == hNew) {
+    Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+    GlobalUnlock(hOld);
+    LocalFree(pszTextW);
+    CloseClipboard();
+    return(FALSE);
+  }
   pszNew = GlobalLock(hNew);
+  if (NULL == pszNew) {
+    Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+    GlobalFree(hNew);
+    GlobalUnlock(hOld);
+    LocalFree(pszTextW);
+    CloseClipboard();
+    return(FALSE);
+  }
 
   lstrcpy(pszNew,pszOld);
   lstrcat(pszNew,pszTextW);
@@ -590,8 +674,10 @@ BOOL EditCopyAppend(HWND hwnd)
   GlobalUnlock(hOld);
 
   EmptyClipboard();
-  SetClipboardData(CF_UNICODETEXT,hNew);
+  if (NULL == SetClipboardData(CF_UNICODETEXT,hNew))
+    GlobalFree(hNew);
   CloseClipboard();
+  LocalFree(pszTextW);
 
   return(TRUE);
 }
@@ -1323,7 +1409,14 @@ BOOL EditLoadFile(
         *iEncoding = CPI_UNICODE;
     }
 
-    lpDataUTF8 = GlobalAlloc(GPTR,(cbData * 3) + 2);
+    lpDataUTF8 = GlobalAlloc(GPTR,(SIZE_T)cbData * 3 + 2);
+    if (NULL == lpDataUTF8) {
+      Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+      GlobalFree(lpData);
+      iSrcEncoding = -1;
+      iWeakSrcEncoding = -1;
+      return FALSE;
+    }
     cbData = WideCharToMultiByte(CP_UTF8,0,(bBOM) ? (LPWSTR)lpData + 1 : (LPWSTR)lpData,
               (bBOM) ? (cbData)/sizeof(WCHAR) : cbData/sizeof(WCHAR) + 1,lpDataUTF8,(int)GlobalSize(lpDataUTF8),NULL,NULL);
 
@@ -1402,11 +1495,25 @@ BOOL EditLoadFile(
 
         uCodePage  = mEncoding[*iEncoding].uCodePage;
 
-        lpDataWide = GlobalAlloc(GPTR,cbData * 2 + 16);
+        lpDataWide = GlobalAlloc(GPTR,(SIZE_T)cbData * 2 + 16);
+        if (NULL == lpDataWide) {
+          Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+          GlobalFree(lpData);
+          iSrcEncoding = -1;
+          iWeakSrcEncoding = -1;
+          return FALSE;
+        }
         cbDataWide = MultiByteToWideChar(uCodePage,0,lpData,cbData,lpDataWide,(int)GlobalSize(lpDataWide)/sizeof(WCHAR));
 
         GlobalFree(lpData);
-        lpData = GlobalAlloc(GPTR,cbDataWide * 3 + 16);
+        lpData = GlobalAlloc(GPTR,(SIZE_T)cbDataWide * 3 + 16);
+        if (NULL == lpData) {
+          Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+          GlobalFree(lpDataWide);
+          iSrcEncoding = -1;
+          iWeakSrcEncoding = -1;
+          return FALSE;
+        }
 
         cbData = WideCharToMultiByte(CP_UTF8,0,lpDataWide,cbDataWide,lpData,(int)GlobalSize(lpData),NULL,NULL);
         GlobalFree(lpDataWide);
@@ -4948,36 +5055,41 @@ INT_PTR CALLBACK EditFindReplaceDlgProcW(HWND hwnd,UINT umsg,WPARAM wParam,LPARA
           {
             cchSelection = (int)SendMessage(lpefr->hwnd,SCI_GETSELTEXT,0,0);
             lpszSelection = GlobalAlloc(GPTR,cchSelection+2);
-            SendMessage(lpefr->hwnd,SCI_GETSELTEXT,0,(LPARAM)lpszSelection);
+            if (lpszSelection) {
+              SendMessage(lpefr->hwnd,SCI_GETSELTEXT,0,(LPARAM)lpszSelection);
 
 #ifdef BOOKMARK_EDITION
-            // First time you bring up find/replace dialog, copy content from clipboard to find box (but only if nothing is selected in the editor)
-            if (lstrcmpA( lpszSelection , "" ) == 0  &&  bFirstTime )
-            {
-                char *pClip = EditGetClipboardText(hwndEdit);
-                if( lstrlenA( pClip ) > 0  &&  lstrlenA( pClip ) <= 500 )
-                {
-                    GlobalFree(lpszSelection);
-                    lpszSelection = GlobalAlloc(GPTR,lstrlenA( pClip )+2);
-                    lstrcpynA( lpszSelection , pClip , 500 );
-                }
-                LocalFree(pClip);
-            }
-            bFirstTime = FALSE;
+              // First time you bring up find/replace dialog, copy content from clipboard to find box (but only if nothing is selected in the editor)
+              if (lstrcmpA( lpszSelection , "" ) == 0  &&  bFirstTime )
+              {
+                  char *pClip = EditGetClipboardText(hwndEdit);
+                  if( pClip && lstrlenA( pClip ) > 0  &&  lstrlenA( pClip ) <= 500 )
+                  {
+                      char *pNew = GlobalAlloc(GPTR,lstrlenA( pClip )+2);
+                      if (pNew) {
+                          GlobalFree(lpszSelection);
+                          lpszSelection = pNew;
+                          lstrcpynA( lpszSelection , pClip , 500 );
+                      }
+                  }
+                  LocalFree(pClip);
+              }
+              bFirstTime = FALSE;
 #endif
 
-            // Check lpszSelection and truncate bad chars
-            lpsz = StrChrA(lpszSelection,13);
-            if (lpsz) *lpsz = '\0';
+              // Check lpszSelection and truncate bad chars
+              lpsz = StrChrA(lpszSelection,13);
+              if (lpsz) *lpsz = '\0';
 
-            lpsz = StrChrA(lpszSelection,10);
-            if (lpsz) *lpsz = '\0';
+              lpsz = StrChrA(lpszSelection,10);
+              if (lpsz) *lpsz = '\0';
 
-            lpsz = StrChrA(lpszSelection,9);
-            if (lpsz) *lpsz = '\0';
+              lpsz = StrChrA(lpszSelection,9);
+              if (lpsz) *lpsz = '\0';
 
-            SetDlgItemTextA2W(uCPEdit,hwnd,IDC_FINDTEXT,lpszSelection);
-            GlobalFree(lpszSelection);
+              SetDlgItemTextA2W(uCPEdit,hwnd,IDC_FINDTEXT,lpszSelection);
+              GlobalFree(lpszSelection);
+            }
           }
         }
 

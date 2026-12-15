@@ -2590,7 +2590,13 @@ void Style_Load()
   int i,iLexer;
   WCHAR tch[32];
   WCHAR *pIniSection = LocalAlloc(LPTR,sizeof(WCHAR)*32*1024);
-  int   cchIniSection = (int)LocalSize(pIniSection)/sizeof(WCHAR);
+  int   cchIniSection;
+
+  if (NULL == pIniSection) {
+    Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+    return;
+  }
+  cchIniSection = (int)LocalSize(pIniSection)/sizeof(WCHAR);
 
   // Custom colors
   crCustom [0] = RGB(0x00,0x00,0x00);
@@ -2671,7 +2677,13 @@ void Style_Save()
   int i,iLexer;
   WCHAR tch[32];
   WCHAR *pIniSection = LocalAlloc(LPTR,sizeof(WCHAR)*32*1024);
-  int   cchIniSection = (int)LocalSize(pIniSection)/sizeof(WCHAR);
+  int   cchIniSection;
+
+  if (NULL == pIniSection) {
+    Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+    return;
+  }
+  cchIniSection = (int)LocalSize(pIniSection)/sizeof(WCHAR);
 
   // Custom colors
   for (i = 0; i < 16; i++) {
