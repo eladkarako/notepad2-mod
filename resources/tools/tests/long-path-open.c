@@ -84,28 +84,62 @@ static BOOL FindApplicationPath(WCHAR *buffer,size_t count)
   return GetFileAttributesW(buffer) != INVALID_FILE_ATTRIBUTES;
 }
 
-static void RemoveTree(const WCHAR *root)
+static BOOL RemoveTreeRecursive(const WCHAR *directory)
+{
+  WCHAR *pattern;
+  WCHAR *child;
+  WIN32_FIND_DATAW data;
+  HANDLE find;
+  size_t length = wcslen(directory);
+  BOOL ok = TRUE;
+
+  // The deep tree makes fixed-size buffers on the stack expensive at every
+  // recursion level, so the two paths live on the heap.
+  pattern = (WCHAR *)malloc((length + 3) * sizeof(WCHAR));
+  child = (WCHAR *)malloc((length + MAX_PATH + 2) * sizeof(WCHAR));
+  if (pattern == NULL || child == NULL) {
+    free(pattern);
+    free(child);
+    return FALSE;
+  }
+
+  swprintf_s(pattern,length + 3,L"%ls\\*",directory);
+  find = FindFirstFileW(pattern,&data);
+  if (find != INVALID_HANDLE_VALUE) {
+    do {
+      if (lstrcmpW(data.cFileName,L".") == 0 ||
+          lstrcmpW(data.cFileName,L"..") == 0)
+        continue;
+      swprintf_s(child,length + MAX_PATH + 2,L"%ls\\%ls",directory,data.cFileName);
+      if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+        if (!RemoveTreeRecursive(child))
+          ok = FALSE;
+      } else {
+        SetFileAttributesW(child,FILE_ATTRIBUTE_NORMAL);
+        if (!DeleteFileW(child))
+          ok = FALSE;
+      }
+    } while (FindNextFileW(find,&data));
+    FindClose(find);
+  }
+
+  if (!RemoveDirectoryW(directory))
+    ok = FALSE;
+
+  free(pattern);
+  free(child);
+  return ok;
+}
+
+static BOOL RemoveTree(const WCHAR *root)
 {
   WCHAR path[MAX_PATH_LONG];
-  WCHAR prefix[MAX_PATH_LONG];
-  size_t prefixLength;
-  WCHAR *slash;
 
-  if (!PathToExtendedPath(root,prefix,_countof(prefix)))
-    return;
+  if (!PathToExtendedPath(root,path,_countof(path)))
+    return FALSE;
 
-  prefixLength = wcslen(prefix);
-  wcscpy_s(path,_countof(path),prefix);
-
-  for (;;) {
-    RemoveDirectoryW(path);
-    if (wcslen(path) <= prefixLength)
-      break;
-    slash = wcsrchr(path,L'\\');
-    if (slash == NULL)
-      break;
-    *slash = L'\0';
-  }
+  RemoveTreeRecursive(path);
+  return GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES;
 }
 
 int wmain(void)
@@ -229,15 +263,20 @@ int wmain(void)
   ok = TRUE;
 
 cleanup:
-  if (!ok && WaitForSingleObject(process.hProcess,0) != WAIT_OBJECT_0)
+  if (!ok && WaitForSingleObject(process.hProcess,0) != WAIT_OBJECT_0) {
     TerminateProcess(process.hProcess,1);
+    WaitForSingleObject(process.hProcess,5000);
+  }
 
   CloseHandle(process.hThread);
   CloseHandle(process.hProcess);
 
   PathToExtendedPath(file,extended,_countof(extended));
   DeleteFileW(extended);
-  RemoveTree(root);
+  if (!RemoveTree(root)) {
+    wprintf(L"FAIL: could not remove %ls\n",root);
+    ok = FALSE;
+  }
 
   return ok ? 0 : 1;
 }
