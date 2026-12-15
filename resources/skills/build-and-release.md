@@ -37,8 +37,26 @@ The solution lives at `build/Notepad2.sln` and the projects at
 | Large address aware (x86) | `/LARGEADDRESSAWARE` | Use more than 2 GB on 64-bit Windows. |
 | Enhanced instruction set (x86) | SSE2 | Baseline for all supported x86 CPUs. |
 | Manifest | static, embedded via `.rc` | DPI + long path support. |
+| Stack reserve | 2 MB (`/STACK:2097152`) | Dialog re-entry used to overflow the 1 MB default. |
 
 ARM64 does not take the x86 SSE option or large-address flag.
+
+## Release profile (Cargo analogy)
+
+The Release configuration is tuned like a Cargo release profile:
+
+| Cargo `[profile.release]` | MSVC equivalent | Notes |
+| --- | --- | --- |
+| `codegen-units = 1`, `lto = true` | `/GL` + `/LTCG` | Whole-program optimization in all three projects, so cross-module calls in Scintilla and Lexilla are optimized together. |
+| `opt-level = 3` | `/O2` (`MaxSpeed`) | Speed first, size second. |
+| `debug = false`, `strip = true` | `GenerateDebugInformation=false`, `DebugInformationFormat=None` | No PDB, no COFF symbols in the shipped executable or static libs. |
+| `incremental = false` | `LinkIncremental=false` (`/INCREMENTAL:NO`) | Release relinks from scratch for predictable output. |
+| `panic = "abort"` | not applicable | C does not unwind; the C++ units still need `/EHsc` because Scintilla uses exceptions and must keep its current behaviour. |
+| `rpath = false` | not applicable | PE imports have no runtime search path. |
+
+`/OPT:REF` and `/OPT:ICF` stay on so the extra inlining from LTCG does not keep
+unused code. Release builds are slower than Debug builds because of `/GL`;
+that is expected.
 
 ## Architecture notes
 
