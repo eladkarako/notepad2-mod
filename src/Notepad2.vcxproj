@@ -83,6 +83,7 @@
     </ResourceCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
+      <StackReserveSize>2097152</StackReserveSize>
       <AdditionalDependencies>comctl32.lib;imm32.lib;shlwapi.lib;msimg32.lib;gdi32.lib;ole32.lib;oleaut32.lib;advapi32.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <RandomizedBaseAddress>true</RandomizedBaseAddress>
       <DataExecutionPrevention>true</DataExecutionPrevention>

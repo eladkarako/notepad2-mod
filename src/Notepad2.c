@@ -1032,6 +1032,146 @@ HWND InitInstance(HINSTANCE hInstance,LPSTR pszCmdLine,int nCmdShow)
 
 //=============================================================================
 //
+//  MainWndProc helpers
+//
+//  Keep the message handler itself small: MSVC reserves the stack frame of a
+//  function up front, so large path buffers belong in their own helpers.
+//
+//
+static void HandleDropFiles(HWND hwnd,HDROP hDrop)
+{
+  WCHAR szBuf[MAX_PATH_LONG];
+
+  // Reset Change Notify
+  //bPendingChangeNotify = FALSE;
+
+  if (IsIconic(hwnd))
+    ShowWindow(hwnd,SW_RESTORE);
+
+  //SetForegroundWindow(hwnd);
+
+  DragQueryFile(hDrop,0,szBuf,COUNTOF(szBuf));
+
+  if (PathIsDirectory(szBuf)) {
+    WCHAR tchFile[MAX_PATH_LONG];
+    if (OpenFileDlg(hwndMain,tchFile,COUNTOF(tchFile),szBuf))
+      FileLoad(FALSE,FALSE,FALSE,FALSE,tchFile);
+  }
+
+  else
+    FileLoad(FALSE,FALSE,FALSE,FALSE,szBuf);
+
+  if (DragQueryFile(hDrop,(UINT)(-1),NULL,0) > 1)
+    MsgBox(MBWARN,IDS_ERR_DROP);
+
+  DragFinish(hDrop);
+}
+
+static LRESULT HandleCopyData(HWND hwnd,PCOPYDATASTRUCT pcds)
+{
+  // Reset Change Notify
+  //bPendingChangeNotify = FALSE;
+
+  SetDlgItemInt(hwnd,IDC_REUSELOCK,GetTickCount(),FALSE);
+
+  if (pcds->dwData == DATA_NOTEPAD2_PARAMS) {
+    LPNP2PARAMS params = LocalAlloc(LPTR,pcds->cbData);
+    CopyMemory(params,pcds->lpData,pcds->cbData);
+
+    if (params->flagLexerSpecified)
+      flagLexerSpecified = 1;
+
+    if (params->flagQuietCreate)
+      flagQuietCreate = 1;
+
+    if (params->flagFileSpecified) {
+
+      BOOL bOpened = FALSE;
+      iSrcEncoding = params->iSrcEncoding;
+
+      if (PathIsDirectory(&params->wchData)) {
+        WCHAR tchFile[MAX_PATH_LONG];
+        if (OpenFileDlg(hwndMain,tchFile,COUNTOF(tchFile),&params->wchData))
+          bOpened = FileLoad(FALSE,FALSE,FALSE,FALSE,tchFile);
+      }
+
+      else
+        bOpened = FileLoad(FALSE,FALSE,FALSE,FALSE,&params->wchData);
+
+      if (bOpened) {
+
+        if (params->flagChangeNotify == 1) {
+          iFileWatchingMode = 0;
+          bResetFileWatching = TRUE;
+          InstallFileWatching(szCurFile);
+        }
+        else if (params->flagChangeNotify == 2) {
+          iFileWatchingMode = 2;
+          bResetFileWatching = TRUE;
+          InstallFileWatching(szCurFile);
+        }
+
+        if (0 != params->flagSetEncoding) {
+          flagSetEncoding = params->flagSetEncoding;
+          SendMessage(
+            hwnd,
+            WM_COMMAND,
+            MAKELONG(IDM_ENCODING_ANSI + flagSetEncoding -1,1),
+            0);
+          flagSetEncoding = 0;
+        }
+
+        if (0 != params->flagSetEOLMode) {
+          flagSetEOLMode = params->flagSetEOLMode;
+          SendMessage(
+            hwndMain,
+            WM_COMMAND,
+            MAKELONG(IDM_LINEENDINGS_CRLF + flagSetEOLMode -1,1),
+            0);
+          flagSetEOLMode = 0;
+        }
+
+        if (params->flagLexerSpecified) {
+          if (params->iInitialLexer < 0) {
+            WCHAR wchExt[32] = L".";
+            lstrcpyn(CharNext(wchExt),StrEnd(&params->wchData)+1,30);
+            Style_SetLexerFromName(hwndEdit,&params->wchData,wchExt);
+          }
+          else if (params->iInitialLexer >=0 && params->iInitialLexer < NUMLEXERS)
+            Style_SetLexerFromID(hwndEdit,params->iInitialLexer);
+        }
+
+        if (params->flagTitleExcerpt) {
+          lstrcpyn(szTitleExcerpt,StrEnd(&params->wchData)+1,COUNTOF(szTitleExcerpt));
+          SetWindowTitle(hwnd,uidsAppTitle,fIsElevated,IDS_UNTITLED,szCurFile,
+            iPathNameFormat,bModified || iEncoding != iOriginalEncoding,
+            IDS_READONLY,bReadOnly,szTitleExcerpt);
+        }
+      }
+      // reset
+      iSrcEncoding = -1;
+    }
+
+    if (params->flagJumpTo) {
+      if (params->iInitialLine == 0)
+        params->iInitialLine = 1;
+      EditJumpTo(hwndEdit,params->iInitialLine,params->iInitialColumn);
+      EditEnsureSelectionVisible(hwndEdit);
+    }
+
+    flagLexerSpecified = 0;
+    flagQuietCreate = 0;
+
+    LocalFree(params);
+
+    UpdateStatusbar();
+  }
+
+  return TRUE;
+}
+
+//=============================================================================
+//
 //  MainWndProc()
 //
 //  Messages are distributed to the MsgXXX-handlers
@@ -1181,140 +1321,12 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 
 
     case WM_DROPFILES:
-      {
-        WCHAR szBuf[MAX_PATH_LONG];
-        HDROP hDrop = (HDROP)wParam;
-
-        // Reset Change Notify
-        //bPendingChangeNotify = FALSE;
-
-        if (IsIconic(hwnd))
-          ShowWindow(hwnd,SW_RESTORE);
-
-        //SetForegroundWindow(hwnd);
-
-        DragQueryFile(hDrop,0,szBuf,COUNTOF(szBuf));
-
-        if (PathIsDirectory(szBuf)) {
-          WCHAR tchFile[MAX_PATH_LONG];
-          if (OpenFileDlg(hwndMain,tchFile,COUNTOF(tchFile),szBuf))
-            FileLoad(FALSE,FALSE,FALSE,FALSE,tchFile);
-        }
-
-        else
-          FileLoad(FALSE,FALSE,FALSE,FALSE,szBuf);
-
-        if (DragQueryFile(hDrop,(UINT)(-1),NULL,0) > 1)
-          MsgBox(MBWARN,IDS_ERR_DROP);
-
-        DragFinish(hDrop);
-      }
+      HandleDropFiles(hwnd,(HDROP)wParam);
       break;
 
 
     case WM_COPYDATA:
-      {
-        PCOPYDATASTRUCT pcds = (PCOPYDATASTRUCT)lParam;
-
-        // Reset Change Notify
-        //bPendingChangeNotify = FALSE;
-
-        SetDlgItemInt(hwnd,IDC_REUSELOCK,GetTickCount(),FALSE);
-
-        if (pcds->dwData == DATA_NOTEPAD2_PARAMS) {
-          LPNP2PARAMS params = LocalAlloc(LPTR,pcds->cbData);
-          CopyMemory(params,pcds->lpData,pcds->cbData);
-
-          if (params->flagLexerSpecified)
-            flagLexerSpecified = 1;
-
-          if (params->flagQuietCreate)
-            flagQuietCreate = 1;
-
-          if (params->flagFileSpecified) {
-
-            BOOL bOpened = FALSE;
-            iSrcEncoding = params->iSrcEncoding;
-
-            if (PathIsDirectory(&params->wchData)) {
-              WCHAR tchFile[MAX_PATH_LONG];
-              if (OpenFileDlg(hwndMain,tchFile,COUNTOF(tchFile),&params->wchData))
-                bOpened = FileLoad(FALSE,FALSE,FALSE,FALSE,tchFile);
-            }
-
-            else
-              bOpened = FileLoad(FALSE,FALSE,FALSE,FALSE,&params->wchData);
-
-            if (bOpened) {
-
-              if (params->flagChangeNotify == 1) {
-                iFileWatchingMode = 0;
-                bResetFileWatching = TRUE;
-                InstallFileWatching(szCurFile);
-              }
-              else if (params->flagChangeNotify == 2) {
-                iFileWatchingMode = 2;
-                bResetFileWatching = TRUE;
-                InstallFileWatching(szCurFile);
-              }
-
-              if (0 != params->flagSetEncoding) {
-                flagSetEncoding = params->flagSetEncoding;
-                SendMessage(
-                  hwnd,
-                  WM_COMMAND,
-                  MAKELONG(IDM_ENCODING_ANSI + flagSetEncoding -1,1),
-                  0);
-                flagSetEncoding = 0;
-              }
-
-              if (0 != params->flagSetEOLMode) {
-                flagSetEOLMode = params->flagSetEOLMode;
-                SendMessage(
-                  hwndMain,
-                  WM_COMMAND,
-                  MAKELONG(IDM_LINEENDINGS_CRLF + flagSetEOLMode -1,1),
-                  0);
-                flagSetEOLMode = 0;
-              }
-
-              if (params->flagLexerSpecified) {
-                if (params->iInitialLexer < 0) {
-                  WCHAR wchExt[32] = L".";
-                  lstrcpyn(CharNext(wchExt),StrEnd(&params->wchData)+1,30);
-                  Style_SetLexerFromName(hwndEdit,&params->wchData,wchExt);
-                }
-                else if (params->iInitialLexer >=0 && params->iInitialLexer < NUMLEXERS)
-                  Style_SetLexerFromID(hwndEdit,params->iInitialLexer);
-              }
-
-              if (params->flagTitleExcerpt) {
-                lstrcpyn(szTitleExcerpt,StrEnd(&params->wchData)+1,COUNTOF(szTitleExcerpt));
-                SetWindowTitle(hwnd,uidsAppTitle,fIsElevated,IDS_UNTITLED,szCurFile,
-                  iPathNameFormat,bModified || iEncoding != iOriginalEncoding,
-                  IDS_READONLY,bReadOnly,szTitleExcerpt);
-              }
-            }
-            // reset
-            iSrcEncoding = -1;
-          }
-
-          if (params->flagJumpTo) {
-            if (params->iInitialLine == 0)
-              params->iInitialLine = 1;
-            EditJumpTo(hwndEdit,params->iInitialLine,params->iInitialColumn);
-            EditEnsureSelectionVisible(hwndEdit);
-          }
-
-          flagLexerSpecified = 0;
-          flagQuietCreate = 0;
-
-          LocalFree(params);
-
-          UpdateStatusbar();
-        }
-      }
-      return TRUE;
+      return HandleCopyData(hwnd,(PCOPYDATASTRUCT)lParam);
 
 
     case WM_CONTEXTMENU:
@@ -1388,6 +1400,12 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 
 
     case WM_COMMAND:
+      // Scintilla reports focus changes through WM_COMMAND (HIWORD is
+      // SCEN_SETFOCUS or SCEN_KILLFOCUS). They are notifications, not
+      // commands. Dispatching them would re-enter MsgCommand while a modal
+      // dialog is still active, which can exhaust the thread stack.
+      if (HIWORD(wParam) == SCEN_SETFOCUS || HIWORD(wParam) == SCEN_KILLFOCUS)
+        return 0;
       return MsgCommand(hwnd,wParam,lParam);
 
 
@@ -2317,6 +2335,370 @@ void MsgInitMenu(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
 //=============================================================================
 //
+//  MsgCommand helpers
+//
+//  These carry the largest path buffers so MsgCommand's own frame stays small
+//  even when it is re-entered while a modal dialog is active.
+//
+//
+static void CommandFileBrowse(HWND hwnd)
+{
+  SHELLEXECUTEINFO sei;
+  WCHAR tchParam[MAX_PATH_LONG+4] = L"";
+  WCHAR tchExeFile[MAX_PATH_LONG+4];
+  WCHAR tchTemp[MAX_PATH_LONG+4];
+
+  if (!IniGetString(L"Settings2",L"filebrowser.exe",L"",tchTemp,COUNTOF(tchTemp))) {
+    if (!SearchPath(NULL,L"metapath.exe",NULL,COUNTOF(tchExeFile),tchExeFile,NULL)) {
+      PathGetModuleFileName(NULL,tchExeFile,COUNTOF(tchExeFile));
+      PathRemoveFileSpecLong(tchExeFile,COUNTOF(tchExeFile));
+      PathAppendLong(tchExeFile,COUNTOF(tchExeFile),L"metapath.exe");
+    }
+  }
+
+  else {
+    ExtractFirstArgument(tchTemp,tchExeFile,tchParam);
+    if (PathIsRelative(tchExeFile)) {
+      if (!SearchPath(NULL,tchExeFile,NULL,COUNTOF(tchTemp),tchTemp,NULL)) {
+        PathGetModuleFileName(NULL,tchTemp,COUNTOF(tchTemp));
+        PathRemoveFileSpecLong(tchTemp,COUNTOF(tchTemp));
+        PathAppendLong(tchTemp,COUNTOF(tchTemp),tchExeFile);
+        lstrcpyn(tchExeFile,tchTemp,COUNTOF(tchExeFile));
+      }
+    }
+  }
+
+  if (lstrlen(tchParam) && lstrlen(szCurFile))
+    StrCatBuff(tchParam,L" ",COUNTOF(tchParam));
+
+  if (lstrlen(szCurFile)) {
+    StrCpyN(tchTemp,szCurFile,COUNTOF(tchTemp));
+    PathQuoteSpaces(tchTemp);
+    StrCatBuff(tchParam,tchTemp,COUNTOF(tchParam));
+  }
+
+  ZeroMemory(&sei,sizeof(SHELLEXECUTEINFO));
+
+  sei.cbSize = sizeof(SHELLEXECUTEINFO);
+  sei.fMask = SEE_MASK_FLAG_NO_UI | /*SEE_MASK_NOZONECHECKS*/0x00800000;
+  sei.hwnd = hwnd;
+  sei.lpVerb = NULL;
+  sei.lpFile = tchExeFile;
+  sei.lpParameters = tchParam;
+  sei.lpDirectory = NULL;
+  sei.nShow = SW_SHOWNORMAL;
+
+  ShellExecuteEx(&sei);
+
+  if ((INT_PTR)sei.hInstApp < 32)
+    MsgBox(MBWARN,IDS_ERR_BROWSE);
+}
+
+static void CommandFileNewWindow(HWND hwnd,BOOL bIncludeCurrentFile)
+{
+  SHELLEXECUTEINFO sei;
+  WCHAR szModuleName[MAX_PATH_LONG];
+  WCHAR szFileName[MAX_PATH_LONG];
+  WCHAR szParameters[2*MAX_PATH_LONG+64];
+
+  MONITORINFO mi;
+  HMONITOR hMonitor;
+  WINDOWPLACEMENT wndpl;
+  int x,y,cx,cy,imax;
+  WCHAR tch[64];
+
+  if (bSaveBeforeRunningTools && !FileSave(FALSE,TRUE,FALSE,FALSE))
+    return;
+
+  PathGetModuleFileName(NULL,szModuleName,COUNTOF(szModuleName));
+
+  wsprintf(tch,L"\"-appid=%s\"",g_wchAppUserModelID);
+  lstrcpyn(szParameters,tch,COUNTOF(szParameters));
+
+  wsprintf(tch,L" \"-sysmru=%i\"",(flagUseSystemMRU == 2) ? 1 : 0);
+  StrCatBuff(szParameters,tch,COUNTOF(szParameters));
+
+  StrCatBuff(szParameters,L" -f",COUNTOF(szParameters));
+  if (lstrlen(szIniFile)) {
+    StrCatBuff(szParameters,L" \"",COUNTOF(szParameters));
+    StrCatBuff(szParameters,szIniFile,COUNTOF(szParameters));
+    StrCatBuff(szParameters,L"\"",COUNTOF(szParameters));
+  }
+  else
+    StrCatBuff(szParameters,L"0",COUNTOF(szParameters));
+
+  StrCatBuff(szParameters,L" -n",COUNTOF(szParameters));
+
+  wndpl.length = sizeof(WINDOWPLACEMENT);
+  GetWindowPlacement(hwnd,&wndpl);
+
+  hMonitor = MonitorFromRect(&wndpl.rcNormalPosition,MONITOR_DEFAULTTONEAREST);
+  mi.cbSize = sizeof(mi);
+  GetMonitorInfo(hMonitor,&mi);
+
+  // offset new window position +10/+10
+  x = wndpl.rcNormalPosition.left + 10;
+  y = wndpl.rcNormalPosition.top  + 10;
+  cx = wndpl.rcNormalPosition.right - wndpl.rcNormalPosition.left;
+  cy = wndpl.rcNormalPosition.bottom - wndpl.rcNormalPosition.top;
+
+  // check if window fits monitor
+  if ((x + cx) > mi.rcWork.right || (y + cy) > mi.rcWork.bottom) {
+    x = mi.rcMonitor.left;
+    y = mi.rcMonitor.top;
+  }
+
+  imax = IsZoomed(hwnd);
+
+  wsprintf(tch,L" -pos %i,%i,%i,%i,%i",x,y,cx,cy,imax);
+  StrCatBuff(szParameters,tch,COUNTOF(szParameters));
+
+  if (bIncludeCurrentFile && lstrlen(szCurFile)) {
+    StrCpyN(szFileName,szCurFile,COUNTOF(szFileName));
+    PathQuoteSpaces(szFileName);
+    StrCatBuff(szParameters,L" ",COUNTOF(szParameters));
+    StrCatBuff(szParameters,szFileName,COUNTOF(szParameters));
+  }
+
+  ZeroMemory(&sei,sizeof(SHELLEXECUTEINFO));
+
+  sei.cbSize = sizeof(SHELLEXECUTEINFO);
+  sei.fMask = /*SEE_MASK_NOZONECHECKS*/0x00800000;
+  sei.hwnd = hwnd;
+  sei.lpVerb = NULL;
+  sei.lpFile = szModuleName;
+  sei.lpParameters = szParameters;
+  sei.lpDirectory = g_wchWorkingDirectory;
+  sei.nShow = SW_SHOWNORMAL;
+
+  ShellExecuteEx(&sei);
+}
+
+static void CommandEditInsertFilename(HWND hwnd,BOOL bUseFileName)
+{
+  SHFILEINFO shfi;
+  WCHAR *pszInsert;
+  WCHAR tchUntitled[32];
+  char  mszBuf[MAX_PATH_LONG*3];
+  UINT  uCP;
+
+  if (lstrlen(szCurFile)) {
+    if (bUseFileName) {
+      SHGetFileInfo2(szCurFile,0,&shfi,sizeof(SHFILEINFO),SHGFI_DISPLAYNAME);
+      pszInsert = shfi.szDisplayName;
+    }
+    else
+      pszInsert = szCurFile;
+  }
+
+  else {
+    GetString(IDS_UNTITLED,tchUntitled,COUNTOF(tchUntitled));
+    pszInsert = tchUntitled;
+  }
+
+  uCP = (SendMessage(hwndEdit,SCI_GETCODEPAGE,0,0) == SC_CP_UTF8) ? CP_UTF8 : CP_ACP;
+  WideCharToMultiByte(uCP,0,pszInsert,-1,mszBuf,COUNTOF(mszBuf),NULL,NULL);
+  SendMessage(hwndEdit,SCI_REPLACESEL,0,(LPARAM)mszBuf);
+}
+
+static void CommandFileLaunch(HWND hwnd)
+{
+  SHELLEXECUTEINFO sei;
+  WCHAR wchDirectory[MAX_PATH_LONG] = L"";
+
+  if (!lstrlen(szCurFile))
+    return;
+
+  if (bSaveBeforeRunningTools && !FileSave(FALSE,TRUE,FALSE,FALSE))
+    return;
+
+  if (lstrlen(szCurFile)) {
+    StrCpyN(wchDirectory,szCurFile,COUNTOF(wchDirectory));
+    PathRemoveFileSpecLong(wchDirectory,COUNTOF(wchDirectory));
+  }
+
+  ZeroMemory(&sei,sizeof(SHELLEXECUTEINFO));
+
+  sei.cbSize = sizeof(SHELLEXECUTEINFO);
+  sei.fMask = 0;
+  sei.hwnd = hwnd;
+  sei.lpVerb = NULL;
+  sei.lpFile = szCurFile;
+  sei.lpParameters = NULL;
+  sei.lpDirectory = wchDirectory;
+  sei.nShow = SW_SHOWNORMAL;
+
+  ShellExecuteEx(&sei);
+}
+
+static void CommandFileRun(HWND hwnd)
+{
+  WCHAR tchCmdLine[MAX_PATH_LONG+4];
+
+  if (bSaveBeforeRunningTools && !FileSave(FALSE,TRUE,FALSE,FALSE))
+    return;
+
+  StrCpyN(tchCmdLine,szCurFile,COUNTOF(tchCmdLine));
+  PathQuoteSpaces(tchCmdLine);
+
+  RunDlg(hwnd,tchCmdLine);
+}
+
+static void CommandWebAction(HWND hwnd,BOOL bFirstTemplate)
+{
+  BOOL  bCmdEnabled;
+  LPWSTR lpszTemplateName;
+  WCHAR  szCmdTemplate[256];
+  char  mszSelection[512] = { 0 };
+  DWORD cchSelection;
+  char  *lpsz;
+  LPWSTR lpszCommand;
+  LPWSTR lpszArgs;
+  SHELLEXECUTEINFO sei;
+  WCHAR wchDirectory[MAX_PATH_LONG] = L"";
+
+  lpszTemplateName = bFirstTemplate ? L"WebTemplate1" : L"WebTemplate2";
+
+  bCmdEnabled = IniGetString(L"Settings2",lpszTemplateName,L"",szCmdTemplate,COUNTOF(szCmdTemplate));
+
+  if (!bCmdEnabled)
+    return;
+
+  cchSelection = (int)SendMessage(hwndEdit,SCI_GETSELECTIONEND,0,0) -
+                 (int)SendMessage(hwndEdit,SCI_GETSELECTIONSTART,0,0);
+
+  if (cchSelection == 0 || cchSelection > 500 || SendMessage(hwndEdit,SCI_GETSELTEXT,0,0) >= COUNTOF(mszSelection))
+    return;
+
+  SendMessage(hwndEdit,SCI_GETSELTEXT,0,(LPARAM)mszSelection);
+  mszSelection[cchSelection] = 0; // zero terminate
+
+  // Check lpszSelection and truncate bad WCHARs
+  lpsz = StrChrA(mszSelection,13);
+  if (lpsz) *lpsz = '\0';
+
+  lpsz = StrChrA(mszSelection,10);
+  if (lpsz) *lpsz = '\0';
+
+  lpsz = StrChrA(mszSelection,9);
+  if (lpsz) *lpsz = '\0';
+
+  if (!lstrlenA(mszSelection))
+    return;
+
+  {
+    WCHAR wszSelection[512];
+    UINT uCP = (SendMessage(hwndEdit,SCI_GETCODEPAGE,0,0) == SC_CP_UTF8) ? CP_UTF8 : CP_ACP;
+    MultiByteToWideChar(uCP,0,mszSelection,-1,wszSelection,COUNTOF(wszSelection));
+
+    lpszCommand = GlobalAlloc(GPTR,sizeof(WCHAR)*(512+COUNTOF(szCmdTemplate)+MAX_PATH_LONG+32));
+    if (lpszCommand) {
+      wsprintf(lpszCommand,szCmdTemplate,wszSelection);
+      ExpandEnvironmentStringsEx(lpszCommand,(DWORD)GlobalSize(lpszCommand)/sizeof(WCHAR));
+    }
+
+    lpszArgs = GlobalAlloc(GPTR,GlobalSize(lpszCommand));
+    ExtractFirstArgument(lpszCommand,lpszCommand,lpszArgs);
+
+    if (lstrlen(szCurFile)) {
+      StrCpyN(wchDirectory,szCurFile,COUNTOF(wchDirectory));
+      PathRemoveFileSpecLong(wchDirectory,COUNTOF(wchDirectory));
+    }
+
+    ZeroMemory(&sei,sizeof(SHELLEXECUTEINFO));
+
+    sei.cbSize = sizeof(SHELLEXECUTEINFO);
+    sei.fMask = /*SEE_MASK_NOZONECHECKS*/0x00800000;
+    sei.hwnd = NULL;
+    sei.lpVerb = NULL;
+    sei.lpFile = lpszCommand;
+    sei.lpParameters = lpszArgs;
+    sei.lpDirectory = wchDirectory;
+    sei.nShow = SW_SHOWNORMAL;
+
+    ShellExecuteEx(&sei);
+
+    GlobalFree(lpszCommand);
+    GlobalFree(lpszArgs);
+  }
+}
+
+// FileLoad() may rewrite the path it is given, so reload commands hand it a
+// private copy of szCurFile instead of passing the global buffer. The copy is
+// heap-allocated: a long-path buffer is 64 KiB and would otherwise dominate
+// MsgCommand's stack frame.
+//
+static BOOL FileLoadCurrentPath(BOOL bAsk,BOOL bSave,BOOL bReload,BOOL bKeepUndo)
+{
+  WCHAR *pszPath;
+  BOOL bResult;
+
+  if (!lstrlen(szCurFile))
+    return FALSE;
+
+  pszPath = (WCHAR *)LocalAlloc(LMEM_FIXED,sizeof(WCHAR)*MAX_PATH_LONG);
+  if (NULL == pszPath)
+    return FALSE;
+
+  StrCpyN(pszPath,szCurFile,MAX_PATH_LONG);
+  bResult = FileLoad(bAsk,bSave,bReload,bKeepUndo,pszPath);
+
+  LocalFree(pszPath);
+  return bResult;
+}
+
+static void CommandFileOpenFavorite(HWND hwnd)
+{
+  WCHAR *pszItem;
+  WCHAR *pszFile;
+
+  if (!FileSave(FALSE,TRUE,FALSE,FALSE))
+    return;
+
+  pszItem = (WCHAR *)LocalAlloc(LMEM_FIXED,sizeof(WCHAR)*MAX_PATH_LONG);
+  pszFile = (WCHAR *)LocalAlloc(LMEM_FIXED,sizeof(WCHAR)*MAX_PATH_LONG);
+
+  if (pszItem && pszFile && FavoritesDlg(hwnd,pszItem)) {
+
+    if (PathIsLnkToDirectory(pszItem,NULL,0))
+      PathGetLnkPath(pszItem,pszItem,MAX_PATH_LONG);
+
+    if (PathIsDirectory(pszItem)) {
+      if (OpenFileDlg(hwndMain,pszFile,MAX_PATH_LONG,pszItem))
+        FileLoad(TRUE,FALSE,FALSE,FALSE,pszFile);
+    }
+    else
+      FileLoad(TRUE,FALSE,FALSE,FALSE,pszItem);
+  }
+
+  if (pszItem)
+    LocalFree(pszItem);
+  if (pszFile)
+    LocalFree(pszFile);
+}
+
+static void CommandFileRecent(HWND hwnd)
+{
+  WCHAR *pszFile;
+
+  if (MRU_Enum(pFileMRU,0,NULL,0) <= 0)
+    return;
+
+  if (!FileSave(FALSE,TRUE,FALSE,FALSE))
+    return;
+
+  pszFile = (WCHAR *)LocalAlloc(LMEM_FIXED,sizeof(WCHAR)*MAX_PATH_LONG);
+  if (NULL == pszFile)
+    return;
+
+  if (FileMRUDlg(hwnd,pszFile))
+    FileLoad(TRUE,FALSE,FALSE,FALSE,pszFile);
+
+  LocalFree(pszFile);
+}
+
+//=============================================================================
+//
 //  MsgCommand() - Handles WM_COMMAND
 //
 //
@@ -2340,8 +2722,6 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
       {
         if (lstrlen(szCurFile)) {
 
-          WCHAR tchCurFile2[MAX_PATH_LONG];
-
           int iCurPos     = (int)SendMessage(hwndEdit,SCI_GETCURRENTPOS,0,0);
           int iAnchorPos  = (int)SendMessage(hwndEdit,SCI_GETANCHOR,0,0);
           int iVisTopLine = (int)SendMessage(hwndEdit,SCI_GETFIRSTVISIBLELINE,0,0);
@@ -2351,10 +2731,8 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
           if ((bModified || iEncoding != iOriginalEncoding) && MsgBox(MBOKCANCEL,IDS_ASK_REVERT) != IDOK)
             return(0);
 
-          lstrcpy(tchCurFile2,szCurFile);
-
           iWeakSrcEncoding = iEncoding;
-          if (FileLoad(TRUE,FALSE,TRUE,FALSE,tchCurFile2))
+          if (FileLoadCurrentPath(TRUE,FALSE,TRUE,FALSE))
           {
             if (SendMessage(hwndEdit,SCI_GETLENGTH,0,0) >= 4) {
               char tch[5] = "";
@@ -2420,187 +2798,23 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
 
     case IDM_FILE_BROWSE:
-      {
-        SHELLEXECUTEINFO sei;
-        WCHAR tchParam[MAX_PATH_LONG+4] = L"";
-        WCHAR tchExeFile[MAX_PATH_LONG+4];
-        WCHAR tchTemp[MAX_PATH_LONG+4];
-
-        if (!IniGetString(L"Settings2",L"filebrowser.exe",L"",tchTemp,COUNTOF(tchTemp))) {
-          if (!SearchPath(NULL,L"metapath.exe",NULL,COUNTOF(tchExeFile),tchExeFile,NULL)) {
-            PathGetModuleFileName(NULL,tchExeFile,COUNTOF(tchExeFile));
-            PathRemoveFileSpecLong(tchExeFile,COUNTOF(tchExeFile));
-            PathAppendLong(tchExeFile,COUNTOF(tchExeFile),L"metapath.exe");
-          }
-        }
-
-        else {
-          ExtractFirstArgument(tchTemp,tchExeFile,tchParam);
-          if (PathIsRelative(tchExeFile)) {
-            if (!SearchPath(NULL,tchExeFile,NULL,COUNTOF(tchTemp),tchTemp,NULL)) {
-              PathGetModuleFileName(NULL,tchTemp,COUNTOF(tchTemp));
-              PathRemoveFileSpecLong(tchTemp,COUNTOF(tchTemp));
-              PathAppendLong(tchTemp,COUNTOF(tchTemp),tchExeFile);
-              lstrcpyn(tchExeFile,tchTemp,COUNTOF(tchExeFile));
-            }
-          }
-        }
-
-        if (lstrlen(tchParam) && lstrlen(szCurFile))
-          StrCatBuff(tchParam,L" ",COUNTOF(tchParam));
-
-        if (lstrlen(szCurFile)) {
-          StrCpyN(tchTemp,szCurFile,COUNTOF(tchTemp));
-          PathQuoteSpaces(tchTemp);
-          StrCatBuff(tchParam,tchTemp,COUNTOF(tchParam));
-        }
-
-        ZeroMemory(&sei,sizeof(SHELLEXECUTEINFO));
-
-        sei.cbSize = sizeof(SHELLEXECUTEINFO);
-        sei.fMask = SEE_MASK_FLAG_NO_UI | /*SEE_MASK_NOZONECHECKS*/0x00800000;
-        sei.hwnd = hwnd;
-        sei.lpVerb = NULL;
-        sei.lpFile = tchExeFile;
-        sei.lpParameters = tchParam;
-        sei.lpDirectory = NULL;
-        sei.nShow = SW_SHOWNORMAL;
-
-        ShellExecuteEx(&sei);
-
-        if ((INT_PTR)sei.hInstApp < 32)
-          MsgBox(MBWARN,IDS_ERR_BROWSE);
-      }
+      CommandFileBrowse(hwnd);
       break;
 
 
     case IDM_FILE_NEWWINDOW:
     case IDM_FILE_NEWWINDOW2:
-      {
-        SHELLEXECUTEINFO sei;
-        WCHAR szModuleName[MAX_PATH_LONG];
-        WCHAR szFileName[MAX_PATH_LONG];
-        WCHAR szParameters[2*MAX_PATH_LONG+64];
-
-        MONITORINFO mi;
-        HMONITOR hMonitor;
-        WINDOWPLACEMENT wndpl;
-        int x,y,cx,cy,imax;
-        WCHAR tch[64];
-
-        if (bSaveBeforeRunningTools && !FileSave(FALSE,TRUE,FALSE,FALSE))
-          break;
-
-        PathGetModuleFileName(NULL,szModuleName,COUNTOF(szModuleName));
-
-        wsprintf(tch,L"\"-appid=%s\"",g_wchAppUserModelID);
-        lstrcpyn(szParameters,tch,COUNTOF(szParameters));
-
-        wsprintf(tch,L" \"-sysmru=%i\"",(flagUseSystemMRU == 2) ? 1 : 0);
-        StrCatBuff(szParameters,tch,COUNTOF(szParameters));
-
-        StrCatBuff(szParameters,L" -f",COUNTOF(szParameters));
-        if (lstrlen(szIniFile)) {
-          StrCatBuff(szParameters,L" \"",COUNTOF(szParameters));
-          StrCatBuff(szParameters,szIniFile,COUNTOF(szParameters));
-          StrCatBuff(szParameters,L"\"",COUNTOF(szParameters));
-        }
-        else
-          StrCatBuff(szParameters,L"0",COUNTOF(szParameters));
-
-        StrCatBuff(szParameters,L" -n",COUNTOF(szParameters));
-
-        wndpl.length = sizeof(WINDOWPLACEMENT);
-        GetWindowPlacement(hwnd,&wndpl);
-
-        hMonitor = MonitorFromRect(&wndpl.rcNormalPosition,MONITOR_DEFAULTTONEAREST);
-        mi.cbSize = sizeof(mi);
-        GetMonitorInfo(hMonitor,&mi);
-
-        // offset new window position +10/+10
-        x = wndpl.rcNormalPosition.left + 10;
-        y = wndpl.rcNormalPosition.top  + 10;
-        cx = wndpl.rcNormalPosition.right - wndpl.rcNormalPosition.left;
-        cy = wndpl.rcNormalPosition.bottom - wndpl.rcNormalPosition.top;
-
-        // check if window fits monitor
-        if ((x + cx) > mi.rcWork.right || (y + cy) > mi.rcWork.bottom) {
-          x = mi.rcMonitor.left;
-          y = mi.rcMonitor.top;
-        }
-
-        imax = IsZoomed(hwnd);
-
-        wsprintf(tch,L" -pos %i,%i,%i,%i,%i",x,y,cx,cy,imax);
-        StrCatBuff(szParameters,tch,COUNTOF(szParameters));
-
-        if (LOWORD(wParam) != IDM_FILE_NEWWINDOW2 && lstrlen(szCurFile)) {
-          StrCpyN(szFileName,szCurFile,COUNTOF(szFileName));
-          PathQuoteSpaces(szFileName);
-          StrCatBuff(szParameters,L" ",COUNTOF(szParameters));
-          StrCatBuff(szParameters,szFileName,COUNTOF(szParameters));
-        }
-
-        ZeroMemory(&sei,sizeof(SHELLEXECUTEINFO));
-
-        sei.cbSize = sizeof(SHELLEXECUTEINFO);
-        sei.fMask = /*SEE_MASK_NOZONECHECKS*/0x00800000;
-        sei.hwnd = hwnd;
-        sei.lpVerb = NULL;
-        sei.lpFile = szModuleName;
-        sei.lpParameters = szParameters;
-        sei.lpDirectory = g_wchWorkingDirectory;
-        sei.nShow = SW_SHOWNORMAL;
-
-        ShellExecuteEx(&sei);
-      }
+      CommandFileNewWindow(hwnd,LOWORD(wParam) != IDM_FILE_NEWWINDOW2);
       break;
 
 
     case IDM_FILE_LAUNCH:
-      {
-        SHELLEXECUTEINFO sei;
-        WCHAR wchDirectory[MAX_PATH_LONG] = L"";
-
-        if (!lstrlen(szCurFile))
-          break;
-
-        if (bSaveBeforeRunningTools && !FileSave(FALSE,TRUE,FALSE,FALSE))
-          break;
-
-        if (lstrlen(szCurFile)) {
-          StrCpyN(wchDirectory,szCurFile,COUNTOF(wchDirectory));
-          PathRemoveFileSpecLong(wchDirectory,COUNTOF(wchDirectory));
-        }
-
-        ZeroMemory(&sei,sizeof(SHELLEXECUTEINFO));
-
-        sei.cbSize = sizeof(SHELLEXECUTEINFO);
-        sei.fMask = 0;
-        sei.hwnd = hwnd;
-        sei.lpVerb = NULL;
-        sei.lpFile = szCurFile;
-        sei.lpParameters = NULL;
-        sei.lpDirectory = wchDirectory;
-        sei.nShow = SW_SHOWNORMAL;
-
-        ShellExecuteEx(&sei);
-      }
+      CommandFileLaunch(hwnd);
       break;
 
 
     case IDM_FILE_RUN:
-      {
-        WCHAR tchCmdLine[MAX_PATH_LONG+4];
-
-        if (bSaveBeforeRunningTools && !FileSave(FALSE,TRUE,FALSE,FALSE))
-          break;
-
-        StrCpyN(tchCmdLine,szCurFile,COUNTOF(tchCmdLine));
-        PathQuoteSpaces(tchCmdLine);
-
-        RunDlg(hwnd,tchCmdLine);
-      }
+      CommandFileRun(hwnd);
       break;
 
 
@@ -2671,26 +2885,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
 
     case IDM_FILE_OPENFAV:
-      if (FileSave(FALSE,TRUE,FALSE,FALSE)) {
-
-        WCHAR tchSelItem[MAX_PATH_LONG];
-
-        if (FavoritesDlg(hwnd,tchSelItem))
-        {
-          if (PathIsLnkToDirectory(tchSelItem,NULL,0))
-            PathGetLnkPath(tchSelItem,tchSelItem,COUNTOF(tchSelItem));
-
-          if (PathIsDirectory(tchSelItem))
-          {
-            WCHAR tchFile[MAX_PATH_LONG];
-
-            if (OpenFileDlg(hwndMain,tchFile,COUNTOF(tchFile),tchSelItem))
-              FileLoad(TRUE,FALSE,FALSE,FALSE,tchFile);
-          }
-          else
-            FileLoad(TRUE,FALSE,FALSE,FALSE,tchSelItem);
-          }
-        }
+      CommandFileOpenFavorite(hwnd);
       break;
 
 
@@ -2724,13 +2919,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
 
     case IDM_FILE_RECENT:
-      if (MRU_Enum(pFileMRU,0,NULL,0) > 0) {
-        if (FileSave(FALSE,TRUE,FALSE,FALSE)) {
-          WCHAR tchFile[MAX_PATH_LONG];
-          if (FileMRUDlg(hwnd,tchFile))
-            FileLoad(TRUE,FALSE,FALSE,FALSE,tchFile);
-          }
-        }
+      CommandFileRecent(hwnd);
       break;
 
 
@@ -2788,8 +2977,6 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
       {
         if (lstrlen(szCurFile)) {
 
-          WCHAR tchCurFile2[MAX_PATH_LONG];
-
           int iNewEncoding = -1;
           if (iEncoding != CPI_DEFAULT)
             iNewEncoding = iEncoding;
@@ -2804,10 +2991,8 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
             return(0);
 
           if (RecodeDlg(hwnd,&iNewEncoding)) {
-
-            lstrcpy(tchCurFile2,szCurFile);
             iSrcEncoding = iNewEncoding;
-            FileLoad(TRUE,FALSE,TRUE,FALSE,tchCurFile2);
+            FileLoadCurrentPath(TRUE,FALSE,TRUE,FALSE);
           }
         }
       }
@@ -3368,34 +3553,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
     case IDM_EDIT_INSERT_FILENAME:
     case IDM_EDIT_INSERT_PATHNAME:
-      {
-        SHFILEINFO shfi;
-        WCHAR *pszInsert;
-        WCHAR tchUntitled[32];
-        char  mszBuf[MAX_PATH_LONG*3];
-        UINT  uCP;
-        //int   iSelStart;
-
-        if (lstrlen(szCurFile)) {
-          if (LOWORD(wParam) == IDM_EDIT_INSERT_FILENAME) {
-            SHGetFileInfo2(szCurFile,0,&shfi,sizeof(SHFILEINFO),SHGFI_DISPLAYNAME);
-            pszInsert = shfi.szDisplayName;
-          }
-          else
-            pszInsert = szCurFile;
-        }
-
-        else {
-          GetString(IDS_UNTITLED,tchUntitled,COUNTOF(tchUntitled));
-          pszInsert = tchUntitled;
-        }
-
-        uCP = (SendMessage(hwndEdit,SCI_GETCODEPAGE,0,0) == SC_CP_UTF8) ? CP_UTF8 : CP_ACP;
-        WideCharToMultiByte(uCP,0,pszInsert,-1,mszBuf,COUNTOF(mszBuf),NULL,NULL);
-        //iSelStart = SendMessage(hwndEdit,SCI_GETSELECTIONSTART,0,0);
-        SendMessage(hwndEdit,SCI_REPLACESEL,0,(LPARAM)mszBuf);
-        //SendMessage(hwndEdit,SCI_SETANCHOR,(WPARAM)iSelStart,0);
-      }
+      CommandEditInsertFilename(hwnd,LOWORD(wParam) == IDM_EDIT_INSERT_FILENAME);
       break;
 
 
@@ -4448,7 +4606,6 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
     case CMD_RECODEDEFAULT:
       {
-        WCHAR tchCurFile2[MAX_PATH_LONG];
         if (lstrlen(szCurFile)) {
           if (iDefaultEncoding == CPI_UNICODEBOM)
             iSrcEncoding = CPI_UNICODE;
@@ -4458,64 +4615,47 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
             iSrcEncoding = CPI_UTF8;
           else
             iSrcEncoding = iDefaultEncoding;
-          lstrcpy(tchCurFile2,szCurFile);
-          FileLoad(FALSE,FALSE,TRUE,FALSE,tchCurFile2);
+          FileLoadCurrentPath(FALSE,FALSE,TRUE,FALSE);
         }
       }
       break;
 
 
     case CMD_RELOADANSI:
-      {
-        WCHAR tchCurFile2[MAX_PATH_LONG];
-        if (lstrlen(szCurFile)) {
-          iSrcEncoding = CPI_DEFAULT;
-          lstrcpy(tchCurFile2,szCurFile);
-          FileLoad(FALSE,FALSE,TRUE,FALSE,tchCurFile2);
-        }
+      if (lstrlen(szCurFile)) {
+        iSrcEncoding = CPI_DEFAULT;
+        FileLoadCurrentPath(FALSE,FALSE,TRUE,FALSE);
       }
       break;
 
 
     case CMD_RELOADOEM:
-      {
-        WCHAR tchCurFile2[MAX_PATH_LONG];
-        if (lstrlen(szCurFile)) {
-          iSrcEncoding = CPI_OEM;
-          lstrcpy(tchCurFile2,szCurFile);
-          FileLoad(FALSE,FALSE,TRUE,FALSE,tchCurFile2);
-        }
+      if (lstrlen(szCurFile)) {
+        iSrcEncoding = CPI_OEM;
+        FileLoadCurrentPath(FALSE,FALSE,TRUE,FALSE);
       }
       break;
 
 
     case CMD_RELOADASCIIASUTF8:
-      {
-        WCHAR tchCurFile2[MAX_PATH_LONG];
+      if (lstrlen(szCurFile)) {
         BOOL _bLoadASCIIasUTF8 = bLoadASCIIasUTF8;
-        if (lstrlen(szCurFile)) {
-          bLoadASCIIasUTF8 = 1;
-          lstrcpy(tchCurFile2,szCurFile);
-          FileLoad(FALSE,FALSE,TRUE,FALSE,tchCurFile2);
-          bLoadASCIIasUTF8 = _bLoadASCIIasUTF8;
-        }
+        bLoadASCIIasUTF8 = 1;
+        FileLoadCurrentPath(FALSE,FALSE,TRUE,FALSE);
+        bLoadASCIIasUTF8 = _bLoadASCIIasUTF8;
       }
       break;
 
 
     case CMD_RELOADNOFILEVARS:
-      {
-        WCHAR tchCurFile2[MAX_PATH_LONG];
-        if (lstrlen(szCurFile)) {
-          int _fNoFileVariables = fNoFileVariables;
-          BOOL _bNoEncodingTags = bNoEncodingTags;
-          fNoFileVariables = 1;
-          bNoEncodingTags = 1;
-          lstrcpy(tchCurFile2,szCurFile);
-          FileLoad(FALSE,FALSE,TRUE,FALSE,tchCurFile2);
-          fNoFileVariables = _fNoFileVariables;
-          bNoEncodingTags = _bNoEncodingTags;
-        }
+      if (lstrlen(szCurFile)) {
+        int _fNoFileVariables = fNoFileVariables;
+        BOOL _bNoEncodingTags = bNoEncodingTags;
+        fNoFileVariables = 1;
+        bNoEncodingTags = 1;
+        FileLoadCurrentPath(FALSE,FALSE,TRUE,FALSE);
+        fNoFileVariables = _fNoFileVariables;
+        bNoEncodingTags = _bNoEncodingTags;
       }
       break;
 
@@ -4594,79 +4734,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
     case CMD_WEBACTION1:
     case CMD_WEBACTION2:
-      {
-        BOOL  bCmdEnabled;
-        LPWSTR lpszTemplateName;
-        WCHAR  szCmdTemplate[256];
-        char  mszSelection[512] = { 0 };
-        DWORD cchSelection;
-        char  *lpsz;
-        LPWSTR lpszCommand;
-        LPWSTR lpszArgs;
-        SHELLEXECUTEINFO sei;
-        WCHAR wchDirectory[MAX_PATH_LONG] = L"";
-
-        lpszTemplateName = (LOWORD(wParam) == CMD_WEBACTION1) ? L"WebTemplate1" : L"WebTemplate2";
-
-        bCmdEnabled = IniGetString(L"Settings2",lpszTemplateName,L"",szCmdTemplate,COUNTOF(szCmdTemplate));
-
-        if (bCmdEnabled) {
-
-          cchSelection = (int)SendMessage(hwndEdit,SCI_GETSELECTIONEND,0,0) -
-                          (int)SendMessage(hwndEdit,SCI_GETSELECTIONSTART,0,0);
-
-          if (cchSelection > 0 && cchSelection <= 500 && SendMessage(hwndEdit,SCI_GETSELTEXT,0,0) < COUNTOF(mszSelection))
-          {
-            SendMessage(hwndEdit,SCI_GETSELTEXT,0,(LPARAM)mszSelection);
-            mszSelection[cchSelection] = 0; // zero terminate
-
-            // Check lpszSelection and truncate bad WCHARs
-            lpsz = StrChrA(mszSelection,13);
-            if (lpsz) *lpsz = '\0';
-
-            lpsz = StrChrA(mszSelection,10);
-            if (lpsz) *lpsz = '\0';
-
-            lpsz = StrChrA(mszSelection,9);
-            if (lpsz) *lpsz = '\0';
-
-            if (lstrlenA(mszSelection)) {
-
-              WCHAR wszSelection[512];
-              UINT uCP = (SendMessage(hwndEdit,SCI_GETCODEPAGE,0,0) == SC_CP_UTF8) ? CP_UTF8 : CP_ACP;
-              MultiByteToWideChar(uCP,0,mszSelection,-1,wszSelection,COUNTOF(wszSelection));
-
-              lpszCommand = GlobalAlloc(GPTR,sizeof(WCHAR)*(512+COUNTOF(szCmdTemplate)+MAX_PATH_LONG+32));
-              wsprintf(lpszCommand,szCmdTemplate,wszSelection);
-              ExpandEnvironmentStringsEx(lpszCommand,(DWORD)GlobalSize(lpszCommand)/sizeof(WCHAR));
-
-              lpszArgs = GlobalAlloc(GPTR,GlobalSize(lpszCommand));
-              ExtractFirstArgument(lpszCommand,lpszCommand,lpszArgs);
-
-              if (lstrlen(szCurFile)) {
-                StrCpyN(wchDirectory,szCurFile,COUNTOF(wchDirectory));
-                PathRemoveFileSpecLong(wchDirectory,COUNTOF(wchDirectory));
-              }
-
-              ZeroMemory(&sei,sizeof(SHELLEXECUTEINFO));
-
-              sei.cbSize = sizeof(SHELLEXECUTEINFO);
-              sei.fMask = /*SEE_MASK_NOZONECHECKS*/0x00800000;
-              sei.hwnd = NULL;
-              sei.lpVerb = NULL;
-              sei.lpFile = lpszCommand;
-              sei.lpParameters = lpszArgs;
-              sei.lpDirectory = wchDirectory;
-              sei.nShow = SW_SHOWNORMAL;
-
-              ShellExecuteEx(&sei);
-
-              GlobalFree(lpszCommand);
-              GlobalFree(lpszArgs);
-            }
-          }
-        }
-      }
+      CommandWebAction(hwnd,LOWORD(wParam) == CMD_WEBACTION1);
       break;
 
 
