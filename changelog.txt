@@ -97,6 +97,15 @@ Long paths
 * src/Helpers.h: the IniGetString, IniGetInt, IniSetString, IniDeleteSection, LoadIniSection and SaveIniSection macros route through the new wrappers (ee75307)
 * src/Notepad2.c, src/Styles.c: direct GetPrivateProfileString / WritePrivateProfileString / GetPrivateProfileSection / WritePrivateProfileSection calls go through the wrappers (ee75307)
 + resources/tools/tests/ini-file.c: round trip beyond MAX_PATH plus equivalence with the profile API on the reference configuration (ee75307)
++ src/PathHelper.c: PathCreateProcessLong starts an executable beyond MAX_PATH through an extended application name; PathShellExecuteEx falls back to it for a deep .exe/.com, because the shell namespace stays MAX_PATH-limited (57f2ba5)
++ src/PathHelper.c: PathQuoteSpacesLong and PathUnquoteSpacesLong replace the SHLWAPI helpers, which silently do nothing at or beyond MAX_PATH (57f2ba5)
++ src/PathHelper.c: PathIsDirectoryLong (57f2ba5)
+* src/Notepad2.c: relaunch multi-instance passes the module path to PathCreateProcessLong and closes the handles it used to leak; launch, run, new window, browse, elevation, properties and favourites go through PathShellExecuteEx; command line, MRU and desktop-link quoting use the long-path helpers (57f2ba5)
+* src/Dialogs.c, src/Helpers.c: Run and Open With quoting, the module path and file/directory checks use the long-path wrappers (57f2ba5)
+* src/Dlapi.c: directory list selection keeps the plain name when GetShortPathName cannot shorten a deep path (57f2ba5)
++ resources/tools/tests/path-helper-process.c: launches a copy beyond MAX_PATH through PathCreateProcessLong (57f2ba5)
++ resources/tools/tests/path-helper-shell.c: PathShellExecuteEx starts a deep executable through the fallback while a short path still goes through the shell (57f2ba5)
+* resources/tools/tests/path-helper-strings.c: quoting and unquoting beyond MAX_PATH (57f2ba5)
 
 Scintilla and Lexilla
 
