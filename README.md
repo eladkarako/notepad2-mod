@@ -41,28 +41,30 @@ workflow. Everything below is additive or an internal change.
 * **Code folding** — fold margin, fold/unfold current block, toggle all folds,
   fold state preserved across lexer switches, toolbar button and
   `Ctrl+Shift+F` / `Ctrl+Shift+Alt+F`. Based on Kai Liu's folding patch
-  (`ae4769c`).
+  (ae4769c).
 * **Bookmarks** — toggle, go to next/previous, clear all, background markers
   with alpha (`Ctrl+F2`, `F2`, `Shift+F2`, `Alt+F2`). Bookmark Edition merged in
-  `f6cf3b5`; jumping to a bookmark unfolds its block.
+  f6cf3b5; jumping to a bookmark unfolds its block.
 * **Mark all occurrences** — highlights every match of the word under the caret
   with an indicator, up to 2000 matches, with match-case and whole-word options
-  (`cd5e8de`, `d445988`, `53e58e5`).
+  (cd5e8de, d445988, 53e58e5).
 * **Word auto-completion** — completes words already present in the document
-  from the View menu (`4b32fbc`). Closes the completion list when the option is
-  turned off (`0fce749`).
-* **Default encoding is UTF-8** for new documents (fork change `a3ee583`), with
+  from the View menu (4b32fbc). Closes the completion list when the option is
+  turned off (0fce749).
+* **Default encoding is UTF-8** for new documents (fork change a3ee583), with
   the encoding selector still available for ANSI, OEM and UTF-16.
 * **Hidden commands** — reload as UTF-8 / ANSI / OEM, reload without FileVars,
   reload defaults, launch web template, browse for file, enclose selection with
   braces/brackets/quotes/backticks, delete line left/right, delete word
   left/right, update timestamps, open the `.ini`, show command-line help
-  (`7992ed6`).
+  (7992ed6).
 * **NFO ANSI art support** — OEM code page and box-drawing friendly rendering
-  for ASCII art files (patch by Kai Liu).
-* **Notepad replacement** — an optional, clean registry-based association that
-  is only touched when explicitly enabled; normal use stays fully portable in
-  the local `.ini`.
+  for ASCII art files (patch by Kai Liu, 213a456).
+* **Notepad replacement** — the upstream notepad2-mod installer could register
+  an Image File Execution Options entry for `notepad.exe` (aed2301); the
+  installer was removed in 6947866, so this fork writes nothing to the registry
+  and stays portable in the local `.ini`. The `/z` switch still supports an
+  external registry-based replacement.
 
 </details>
 
@@ -76,11 +78,11 @@ workflow. Everything below is additive or an internal change.
 `Resource Script`, `Ruby`, `Shell/Bash`, `SQL`, `Tcl`, `VBScript`, `Visual
 Basic`, `XML`, `YAML`, `VHDL`.
 
-Languages added by this fork: AutoHotkey (`555cefa`), AutoIt3, Bash, LaTeX and
-Tcl (`041608d`), Inno Setup and NSIS (`a5a6f44`), Lua (`81a06cb`), Ruby
-(`a24ac44`), CMake (`3efd9b4`), Markdown (`390832d`), YAML (`0dfd129`), VHDL
-(`1dead66`), AviSynth (`b4cecff`), CoffeeScript (`508b0da`). Keyword and style
-tables are maintained in `src/Styles.c` and `lexilla/lexers/`.
+Languages added by this fork: AutoHotkey (555cefa); AutoIt3, Bash, LaTeX and
+Tcl (041608d); Inno Setup and NSIS (a5a6f44); Lua (81a06cb); Ruby (a24ac44);
+CMake (3efd9b4); Markdown (390832d); YAML (0dfd129); VHDL (1dead66); AviSynth
+(b4cecff); CoffeeScript (508b0da). Keyword and style tables are maintained in
+`src/Styles.c` and `lexilla/lexers/`.
 
 </details>
 
@@ -201,7 +203,7 @@ resources/tools/
 | `build [arch] [config] [target]` | Locates Visual Studio with `vswhere.exe` (override with `VS_INSTALL`), runs MSBuild with `/m`. Architectures: `x86`, `x64`, `arm64`, `all`. |
 | `clean`, `rebuild` | Same argument handling as `build`. |
 | `version` | Reads `version.txt` (`YY.MM.DD`) and the git short hash, writes `src/VersionRev.h`. Runs automatically as a pre-build event. |
-| `check` | Scans `src/` for ANSI Win32 APIs, `MAX_PATH`, trailing whitespace and mixed line endings, the whole repository for text-format problems, and `version.txt`/`changelog.txt` for a matching newest version heading and a commit hash on every change line; supports `// check:allow <rule>` opt-outs and `--strict`. |
+| `check` | Scans `src/` for ANSI Win32 APIs, `MAX_PATH`, trailing whitespace and mixed line endings, the whole repository for text-format problems, and `version.txt`/`changelog.txt` for a matching newest version heading and a commit hash on every change line, upstream history included; supports `// check:allow <rule>` opt-outs and `--strict`. |
 | `normalize [--dry-run]` | Rewrites every text file as UTF-8 without a BOM with CRLF line endings and one final newline; `--dry-run` only reports. |
 | `lexlink` | Comments out lexer modules that Notepad2 does not use in `lexilla/src/Lexilla.cxx`; `--check` is a dry run. |
 | `test [name]` | Compiles and runs `tests/*.c` with the product's flags; see Testing. |
@@ -330,7 +332,7 @@ split layout:
 * `lexlink` keeps the static library small by commenting out unused modules in
   `lexilla/src/Lexilla.cxx`; run it after adding or removing a lexer.
 * Unused lexers and obsolete vendor files were removed, including the
-  `CPP-no-case` lexer (`04885fe`).
+  `CPP-no-case` lexer (04885fe).
 
 </details>
 
@@ -671,8 +673,10 @@ and return exit code `77` to skip when the application has not been built.
 
 * License: [LICENSE](LICENSE). MIT, Copyright (c) 2026 Elad Karako. The bundled
   Scintilla, Lexilla and mimalloc keep their own license files in their folders.
-* Changelog: [changelog.txt](changelog.txt) — changes in this fork, followed by
-  the complete history of upstream Notepad2 4.2.25 and earlier. The manual of
+* Changelog: [changelog.txt](changelog.txt) — changes in this fork in dated
+  sections, followed by the release notes of upstream Notepad2 4.2.25 and
+  earlier, one line per change with the repository commit that introduced the
+  line (`e5eb2fe` for the 4.1.24 import and all earlier notes). The manual of
   4.2.25 (features, keyboard shortcuts, regular expression syntax and
   command-line switches) is summarised in this README.
 * Official Notepad2 site: <http://www.flos-freeware.ch/notepad2.html>

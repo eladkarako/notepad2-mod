@@ -99,11 +99,15 @@ Rules:
   When the build date changes, add a new top section and bump `version.txt` in
   the same commit. Never rewrite an older section, except to fill in a missing
   commit hash.
-* Every line ends with the plain commit hash that introduced it. Several hashes,
-  comma separated, mean later commits refined the same line. Hashes are written
-  without backticks: GitHub turns them into links automatically.
+* Every line, in the fork sections and in the upstream history, ends with the
+  plain commit hash that introduced it into this repository. Several hashes,
+  comma separated, mean later commits refined the same line. Upstream lines
+  before 4.1.24 carry `e5eb2fe`, the import commit that brought them in with the
+  4.1.24 manual. Hashes are written without backticks: GitHub turns them into
+  links automatically.
 * The changelog entry for a commit is added after the commit exists, so the hash
-  is real; the project pattern is a separate `changelog: ...` commit.
+  is real; the project pattern is a separate `changelog: ...` commit. This
+  applies to the upstream history as much as to the fork sections.
 * Update `README.md` (feature, threading and test tables) and the matching skill
   for the newest features in the same batch. Documentation is part of the
   change, not a follow-up.

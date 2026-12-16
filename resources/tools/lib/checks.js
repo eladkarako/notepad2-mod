@@ -193,7 +193,8 @@ const CHANGELOG_HASH_RE = /\(([0-9a-f]{7,40})(?:, [0-9a-f]{7,40})*\)$/;
 
 // Keeps version.txt and the newest section of changelog.txt in sync: the
 // version is the build date, the changelog heading is that same value, and
-// every change line ends with the plain commit hash that introduced it.
+// every change line, in the fork and upstream sections alike, ends with the
+// plain commit hash that introduced it.
 function checkVersioning() {
   const versionFile = path.join(paths.root, 'version.txt');
   const changelogFile = path.join(paths.root, 'changelog.txt');
@@ -230,8 +231,8 @@ function checkVersioning() {
     );
   }
 
-  for (let i = heading >= 0 ? heading + 1 : 0; i < forkLines.length; i++) {
-    const line = forkLines[i];
+  for (let i = heading >= 0 ? heading + 1 : 0; i < lines.length; i++) {
+    const line = lines[i];
     if (!/^[-+*] /.test(line)) continue;
     if (!CHANGELOG_HASH_RE.test(line)) {
       report(

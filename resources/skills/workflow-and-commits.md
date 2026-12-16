@@ -32,6 +32,9 @@
   when the change adds or alters behaviour; documentation ships with the code.
 * Do not invent a version for a feature and do not rewrite older changelog
   sections; the only allowed edit there is filling in a missing commit hash.
+  The upstream history at the end of `changelog.txt` keeps the original release
+  dates and order, with one line per change and the repository commit that
+  introduced that line in parentheses.
 
 ## Before committing
 
