@@ -6,10 +6,11 @@ This fork is based on Notepad2 4.2.25 by Florian Balmer, with patches from
 Kai Liu and others, modernised for Visual Studio 2026 and long paths.
 
 The fork section lists the work in this repository, one section per version,
-newest first; the section heading is the value in version.txt at the time of
-the build. The plain commit hash at the end of a line identifies the change
-that introduced it (several hashes mean later commits refined it); GitHub
-renders them as links. Prefixes: + added, * changed, - removed.
+newest first; the section heading is the build date held in version.txt, and
+bumping version.txt starts a new section. The plain commit hash at the end of
+a line identifies the change that introduced it (several hashes mean later
+commits refined it); GitHub renders them as links. Prefixes: `+` added,
+`*` changed, `-` removed.
 
 The upstream section lists the history of Notepad2 4.2.25 and earlier, one line
 per change, with the original release dates.
@@ -39,6 +40,34 @@ Threading
 * src/Notepad2.c: FileSaveComplete publishes a successful save for the synchronous and the background path and keeps the document modified when the encoding changed during the write (8f02a07)
 + resources/tools/tests/async-save.c: types into the real editor, saves, checks that the file received the text and the modified marker cleared and closes without a prompt; runs on a short path and beyond MAX_PATH (8f02a07)
 * resources/tools/tests/async-open.c: waits for the recent-files list to be filled and selects the entry explicitly when the key presses had no focus (8f02a07)
+
+Tooling
+
+* resources/tools/lib/checks.js: check requires the newest changelog section heading to equal version.txt and every change line in the fork section to end with a plain commit hash (cf97cb2)
+
+Robustness
+
+* src/Notepad2.c: the .LOG check reads the first four characters with room for the terminator, so a file whose first line is ".LOG" actually gets the date and the Debug runtime no longer traps the one-byte overflow; one IsLogFileDocument helper serves the load, reload and change-notify paths (8f02a07)
+
+Versioning, naming and configuration
+
+* version.txt: bumped to 26.12.16 (dc1db40)
+
+Tests
+
+* resources/tools/tests/error-chain.c: also checks that Err_GetCode returns the captured code and 0 after clearing (d808706)
++ resources/tools/tests/log-file.c: opens a ".LOG" file, checks the appended date marks it modified, saves and checks the file grew, then closes without a prompt (8f02a07)
+
+Documentation
+
+* resources/skills/performance-and-threading.md: names EditReadFile()/EditApplyFile() as the concrete file-load split and records the one-job-per-document rule (c584531)
+* resources/skills/performance-and-threading.md: the save split, the editable-document change counter and the join-before-acting rule (8f02a07)
+* README.md, resources/tools/tests/readme.md: background-save, async-save and log-file rows in the test tables (8f02a07)
+* resources/skills/build-and-release.md, resources/skills/workflow-and-commits.md, README.md, resources/tools/readme.md: the version belongs to the build, not to a commit; version.txt is bumped for a newer build in the same change that starts the new top changelog section, whose heading is the version, and each change line carries its commit hash (cf97cb2)
+* changelog.txt: the missing hashes filled in for the move to changelog.txt (f49369c), the long-path sweep range written as plain hashes and the stale version note updated (cf97cb2)
+
+
+26.12.15
 
 Configuration, license and changelog
 
@@ -97,7 +126,6 @@ Tooling
 + test: compiles tests/*.c with /MT /W4 /WX, resolves // uses: under src/, exports NP2_TEST_EXE, 77=skip (d1c1641)
 + lexlink: comments out unused modules in lexilla/src/Lexilla.cxx; --check dry run (24790ab, f087f31)
 * resources/tools/lib/checks.js: inline allowance parser with per-rule suppression (e48bc78)
-* resources/tools/lib/checks.js: check requires the newest changelog section heading to equal version.txt and every change line in the fork section to end with a plain commit hash (cf97cb2)
 
 Long paths
 
@@ -153,7 +181,6 @@ Robustness
 * src/Dialogs.c: FileMRU allocation and both events checked, missing property tolerated, InfoBox message buffer checked (468f32d)
 * src/Dlapi.c: DirList_Init property/events, every DirList entry point, LV/DC item allocations and IL_Create checked (468f32d)
 * src/Edit.c: conversion, clipboard, find-dialog and load buffers checked; EditCopyAppend owns/frees pszTextW; failed SetClipboardData frees hNew (468f32d)
-* src/Notepad2.c: the .LOG check reads the first four characters with room for the terminator, so a file whose first line is ".LOG" actually gets the date and the Debug runtime no longer traps the one-byte overflow; one IsLogFileDocument helper serves the load, reload and change-notify paths (8f02a07)
 * src/Styles.c: 32 KiB style section buffers checked (468f32d)
 
 Error handling
@@ -168,7 +195,7 @@ Error handling
 
 Versioning, naming and configuration
 
-+ version.txt: date version YY.MM.DD, 26.12.16 for the current build (6a4743f, dc1db40)
++ version.txt: date version YY.MM.DD, 26.12.15 for this build (6a4743f)
 + src/VersionRev.h (generated, git-ignored): VERSION_DATE, VERSION_HASH, numeric macros for the rc file and About (6a4743f)
 * src/Version.h, src/Notepad2.ver, src/Notepad2.rc: date-based version strings; About shows date version, compiler and 32/64-bit label (6a4743f)
 * artifacts: lowercase notepad2.exe and notepad2.ini; settings file name follows the executable base name (6a4743f)
@@ -185,8 +212,6 @@ Tests
 + resources/tools/tests/long-path-open.c: 433-character path loaded through the real executable (e9ec8a4)
 * resources/tools/tests/long-path-open.c: walks the tree with FindFirstFileW to remove it, waits for a terminated application, fails if the tree remains (449f72e)
 + resources/tools/tests/mimalloc-override.c: malloc, calloc, realloc, _msize and _aligned_malloc are mimalloc-owned (67ae0f5)
-* resources/tools/tests/error-chain.c: also checks that Err_GetCode returns the captured code and 0 after clearing (d808706)
-+ resources/tools/tests/log-file.c: opens a ".LOG" file, checks the appended date marks it modified, saves and checks the file grew, then closes without a prompt (8f02a07)
 
 Documentation
 
@@ -197,14 +222,9 @@ Documentation
 * resources/skills/testing-and-quality.md: integration tests via NP2_TEST_EXE and exit code 77 (c65848f)
 * resources/skills/windows-unicode.md: check:allow opt-outs and .cmd wrappers (71be353)
 * resources/tools/readme.md, resources/tools/tests/readme.md: command reference and test rules (24790ab, d1c1641, c65848f, 67ae0f5, e9ec8a4)
-* resources/skills/performance-and-threading.md: names EditReadFile()/EditApplyFile() as the concrete file-load split and records the one-job-per-document rule (c584531)
 + README.md: this document; merges the former root readmes and documents the allocator, robustness sweep and long-path tests (cf4e9ce)
 - Readme.md, Readme-mod.txt, Readme.txt: replaced by README.md (cf4e9ce)
 * resources/tools/tests/readme.md: embedded-config row and the long-path cleanup note (240d001, 27c0089)
-* resources/skills/performance-and-threading.md: the save split, the editable-document change counter and the join-before-acting rule (8f02a07)
-* README.md, resources/tools/tests/readme.md: background-save, async-save and log-file rows in the test tables (8f02a07)
-* resources/skills/build-and-release.md, resources/skills/workflow-and-commits.md, README.md, resources/tools/readme.md: the version belongs to the build, not to a commit; version.txt is bumped for a newer build in the same change that starts the new top changelog section, whose heading is the version, and each change line carries its commit hash (cf97cb2)
-* changelog.txt: the missing hashes filled in for the move to changelog.txt (f49369c), the long-path sweep range written as plain hashes and the stale version note updated (cf97cb2)
 
 
 Upstream history (Notepad2 4.2.25 and earlier)

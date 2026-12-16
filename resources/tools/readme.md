@@ -82,7 +82,7 @@ rest.
 ## Versioning
 
 The version is date based and lives in `version.txt` at the repository root in
-`YY.MM.DD` form (for example `26.12.16`). `version` (and every build) reads that
+`YY.MM.DD` form. `version` (and every build) reads that
 file and writes the numeric macros to `src/VersionRev.h`. Do not edit
 `VersionRev.h` by hand. If `version.txt` is missing it is created with today's
 date.

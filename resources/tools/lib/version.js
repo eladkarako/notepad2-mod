@@ -8,7 +8,7 @@ const logger = require('./logger');
 const paths = require('./paths');
 
 // The version is date based and lives in version.txt at the repository root.
-// Format: YY.MM.DD (for example 26.12.15).
+// Format: YY.MM.DD.
 const VERSION_FILE = path.join(paths.root, 'version.txt');
 const VERSION_RE = /^(\d{2})\.(\d{2})\.(\d{2})$/;
 
@@ -34,7 +34,7 @@ function readVersion() {
 
   const match = VERSION_RE.exec(text);
   if (!match) {
-    throw new Error(`version.txt must use the format YY.MM.DD, for example 26.12.15 (got "${text}")`);
+    throw new Error(`version.txt must use the format YY.MM.DD (got "${text}")`);
   }
 
   const year = parseInt(match[1], 10);

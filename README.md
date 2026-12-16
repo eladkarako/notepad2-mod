@@ -11,7 +11,7 @@
 | Platforms | Windows 10 / 11 on **x86, x64 and ARM64** (Debug and Release) |
 | Runtime | None: static CRT (`/MT`), no installer, no MSI; settings in `notepad2.ini` |
 | Settings | `notepad2.ini` next to the executable; the name follows the exe name |
-| Version | Date based from `version.txt` (`YY.MM.DD`), e.g. `26.12.16` |
+| Version | Date based from `version.txt` (`YY.MM.DD`); see [changelog.txt](changelog.txt) |
 | License | [LICENSE](LICENSE) — MIT, Copyright (c) 2026 Elad Karako |
 
 ## Quick start
@@ -440,10 +440,11 @@ if (Err_Describe(message, COUNTOF(message)))
 <details>
 <summary><b>Versioning, artifact names and configuration</b></summary>
 
-* `version.txt` at the repository root holds a date version in `YY.MM.DD` form
-  (`26.12.16`). `resources/tools` turns it into `src/VersionRev.h` with numeric
-  macros, `VERSION_DATE` and the git short hash; the file is generated and
-  git-ignored.
+* `version.txt` at the repository root holds the build date in `YY.MM.DD` form.
+  `resources/tools` turns it into `src/VersionRev.h` with numeric macros,
+  `VERSION_DATE` and the git short hash; the file is generated and git-ignored.
+  The version history lives in [changelog.txt](changelog.txt), not in this
+  document.
 * The version belongs to the build, not to a commit: `version.txt` is bumped
   when a newer build is made (normally when the date changes), and commits made
   on the same day share it. `changelog.txt` keeps one section per version,
