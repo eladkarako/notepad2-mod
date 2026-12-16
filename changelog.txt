@@ -28,6 +28,7 @@ Threading
 * src/Notepad2.c: interactive opens (menu, recent files, favorites, drag and drop) submit a job to the shared pool, keep the previous document disabled until the result arrives, cancel a replaced load and join it on WM_DESTROY; the large-file warning is asked on the UI thread before the read (ad5a72a)
 + src/Error.c, src/Error.h: Err_GetCode returns the root cause so a worker can hand a failure to the UI thread, where the thread-local chain is not available (ad5a72a)
 + resources/tools/tests/async-open.c: switches documents through the recent-files dialog and waits for the background read to apply the new title (ad5a72a)
+* resources/tools/tests/async-open.c: also opens a file in a tree longer than MAX_PATH and closes the window while the deep read may still be running (e5c0be3)
 * src/Notepad2.c: "File New" and the single-instance handover cancel a pending background load before replacing the document (1c43029)
 
 Configuration, license and changelog
@@ -184,6 +185,7 @@ Documentation
 * resources/skills/testing-and-quality.md: integration tests via NP2_TEST_EXE and exit code 77 (c65848f)
 * resources/skills/windows-unicode.md: check:allow opt-outs and .cmd wrappers (71be353)
 * resources/tools/readme.md, resources/tools/tests/readme.md: command reference and test rules (24790ab, d1c1641, c65848f, 67ae0f5, e9ec8a4)
+* resources/skills/performance-and-threading.md: names EditReadFile()/EditApplyFile() as the concrete file-load split and records the one-job-per-document rule (c584531)
 + README.md: this document; merges the former root readmes and documents the allocator, robustness sweep and long-path tests (cf4e9ce)
 - Readme.md, Readme-mod.txt, Readme.txt: replaced by README.md (cf4e9ce)
 * resources/tools/tests/readme.md: embedded-config row and the long-path cleanup note (240d001, 27c0089)
