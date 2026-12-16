@@ -31,6 +31,12 @@ Threading
 * resources/tools/tests/async-open.c: also opens a file in a tree longer than MAX_PATH and closes the window while the deep read may still be running (e5c0be3)
 * src/Notepad2.c: "File New" and the single-instance handover cancel a pending background load before replacing the document (1c43029)
 * src/Notepad2.c: revert and save as cancel a pending background load before acting on the document (1c89b7d)
+* src/Edit.c, src/Edit.h: EditSavePrepare applies the line-ending and trailing-blank fix-ups, opens the target and snapshots the text on the UI thread; EditSaveWrite converts and writes without a window; EditSaveData_Clear releases the job and EditSaveFile keeps the synchronous path on top of all three (8f02a07)
+* src/Notepad2.c: interactive Save and Save As convert and write on the shared pool, the document stays editable, and a completion only moves the save point and clears the modified marker when a text-change counter is unchanged (8f02a07)
+* src/Notepad2.c: a second save is refused while one runs; FileSave, WM_DESTROY and WM_ENDSESSION join the job, a declined lossy conversion stops the caller instead of retrying, and the lossy-conversion prompt runs on the UI thread (8f02a07)
+* src/Notepad2.c: FileSaveComplete publishes a successful save for the synchronous and the background path and keeps the document modified when the encoding changed during the write (8f02a07)
++ resources/tools/tests/async-save.c: types into the real editor, saves, checks that the file received the text and the modified marker cleared and closes without a prompt; runs on a short path and beyond MAX_PATH (8f02a07)
+* resources/tools/tests/async-open.c: waits for the recent-files list to be filled and selects the entry explicitly when the key presses had no focus (8f02a07)
 
 Configuration, license and changelog
 
@@ -144,6 +150,7 @@ Robustness
 * src/Dialogs.c: FileMRU allocation and both events checked, missing property tolerated, InfoBox message buffer checked (468f32d)
 * src/Dlapi.c: DirList_Init property/events, every DirList entry point, LV/DC item allocations and IL_Create checked (468f32d)
 * src/Edit.c: conversion, clipboard, find-dialog and load buffers checked; EditCopyAppend owns/frees pszTextW; failed SetClipboardData frees hNew (468f32d)
+* src/Notepad2.c: the .LOG check reads the first four characters with room for the terminator, so a file whose first line is ".LOG" actually gets the date and the Debug runtime no longer traps the one-byte overflow; one IsLogFileDocument helper serves the load, reload and change-notify paths (8f02a07)
 * src/Styles.c: 32 KiB style section buffers checked (468f32d)
 
 Error handling
@@ -176,6 +183,7 @@ Tests
 * resources/tools/tests/long-path-open.c: walks the tree with FindFirstFileW to remove it, waits for a terminated application, fails if the tree remains (449f72e)
 + resources/tools/tests/mimalloc-override.c: malloc, calloc, realloc, _msize and _aligned_malloc are mimalloc-owned (67ae0f5)
 * resources/tools/tests/error-chain.c: also checks that Err_GetCode returns the captured code and 0 after clearing (d808706)
++ resources/tools/tests/log-file.c: opens a ".LOG" file, checks the appended date marks it modified, saves and checks the file grew, then closes without a prompt (8f02a07)
 
 Documentation
 
@@ -190,6 +198,8 @@ Documentation
 + README.md: this document; merges the former root readmes and documents the allocator, robustness sweep and long-path tests (cf4e9ce)
 - Readme.md, Readme-mod.txt, Readme.txt: replaced by README.md (cf4e9ce)
 * resources/tools/tests/readme.md: embedded-config row and the long-path cleanup note (240d001, 27c0089)
+* resources/skills/performance-and-threading.md: the save split, the editable-document change counter and the join-before-acting rule (8f02a07)
+* README.md, resources/tools/tests/readme.md: background-save, async-save and log-file rows in the test tables (8f02a07)
 
 
 Upstream history (Notepad2 4.2.25 and earlier)
