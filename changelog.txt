@@ -24,6 +24,10 @@ Threading
 * src/Dlapi.c: directory-list icons are extracted from a snapshot of AddRef'd shell folders and cloned PIDLs on the pool and applied on the UI thread by item index; the job is reference counted and cancelled on refill or destroy, replacing the thread that read and wrote the list view (abd72ab)
 * src/Dialogs.c: the Open With and Favorites dialogs forward WM_DIRLISTICON to DirList_ApplyIcon (abd72ab)
 * src/Notepad2.vcxproj, README.md, resources/skills/performance-and-threading.md: the pool is built, documented and the supported way to run background jobs (65f85b2)
+* src/Edit.c, src/Edit.h: EditReadFile splits the file load into a worker-safe read, encoding detection and conversion, and EditApplyFile applies the result to Scintilla on the UI thread; EditLoadFile keeps the synchronous path on top of both (ad5a72a)
+* src/Notepad2.c: interactive opens (menu, recent files, favorites, drag and drop) submit a job to the shared pool, keep the previous document disabled until the result arrives, cancel a replaced load and join it on WM_DESTROY; the large-file warning is asked on the UI thread before the read (ad5a72a)
++ src/Error.c, src/Error.h: Err_GetCode returns the root cause so a worker can hand a failure to the UI thread, where the thread-local chain is not available (ad5a72a)
++ resources/tools/tests/async-open.c: switches documents through the recent-files dialog and waits for the background read to apply the new title (ad5a72a)
 
 Configuration, license and changelog
 
