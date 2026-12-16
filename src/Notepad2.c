@@ -2771,6 +2771,10 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
     case IDM_FILE_REVERT:
       {
+        // A background load still owns the document; revert replaces it.
+        if (g_pAsyncLoad != NULL)
+          AsyncFileLoad_Cancel();
+
         if (lstrlen(szCurFile)) {
 
           int iCurPos     = (int)SendMessage(hwndEdit,SCI_GETCURRENTPOS,0,0);
@@ -2809,6 +2813,9 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
 
     case IDM_FILE_SAVEAS:
+      // The pending open would replace the document this save renames.
+      if (g_pAsyncLoad != NULL)
+        AsyncFileLoad_Cancel();
       FileSave(TRUE,FALSE,TRUE,FALSE);
       break;
 
