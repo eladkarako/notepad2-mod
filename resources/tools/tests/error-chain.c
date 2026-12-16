@@ -37,6 +37,7 @@ static void TestEmptyState(void)
 
   Err_Clear();
   Check(!Err_Occurred(),L"fresh state has no error");
+  Check(Err_GetCode() == 0,L"fresh state has no error code");
   wcscpy_s(buffer,COUNT_OF(buffer),L"sentinel");
   Check(!Err_Describe(buffer,COUNT_OF(buffer)),L"Describe returns FALSE without an error");
   Check(buffer[0] == L'\0',L"Describe clears the buffer without an error");
@@ -49,6 +50,7 @@ static void TestCaptureCode(void)
   Err_Clear();
   Err_Capture(ERROR_FILE_NOT_FOUND);
   Check(Err_Occurred(),L"captured error is reported");
+  Check(Err_GetCode() == ERROR_FILE_NOT_FOUND,L"GetCode returns the captured code");
   Check(Err_Describe(buffer,COUNT_OF(buffer)),L"captured error describes");
   Check(Find(buffer,L"2") != NULL || Find(buffer,L"cannot find") != NULL,
     L"description mentions the code or system text");
@@ -180,6 +182,7 @@ static void TestClear(void)
   Err_Context(L"context");
   Err_Clear();
   Check(!Err_Occurred(),L"Clear drops the error");
+  Check(Err_GetCode() == 0,L"Clear drops the error code");
   Check(!Err_Describe(buffer,COUNT_OF(buffer)),L"Describe is empty after Clear");
 }
 

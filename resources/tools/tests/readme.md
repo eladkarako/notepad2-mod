@@ -55,7 +55,7 @@ reports `SKIP`.
 | `long-path-open` | Opens a file in a directory tree beyond `MAX_PATH` through the real application, checks that it loads and closes cleanly, and removes the tree afterwards. |
 | `mimalloc-override` | Compiles the static override and checks that `malloc`, `calloc`, `realloc`, `_msize` and `_aligned_malloc` are served by mimalloc. |
 | `dialog-lifecycle` | Opens and dismisses modal dialogs (About, Run, favorites, encoding, line tools, ...) and checks the process survives. Regression test for the stack overflow that closed the application when a dialog was dismissed. |
-| `error-chain` | Error chain helper: capture, context order, unknown Win32 codes, truncation, clearing and thread isolation. |
+| `error-chain` | Error chain helper: capture, code retrieval, context order, unknown Win32 codes, truncation, clearing and thread isolation. |
 | `error-dialog` | Launches the application with a file that cannot be created and checks the message box names the file, appends the captured cause and survives dismissal. |
 | `embedded-config` | Starts the application with a settings file that does not exist, triggers "Save Settings Now" and checks the file it creates is seeded from the embedded default configuration (BOM, `[notepad2]`, `[Settings]`, `ShellAppUserModelID`, MRU sections). |
 | `worker-pool` | `WorkerPool_Create`, `WorkerPool_Submit`, `WorkerPool_Wait` and `WorkerPool_Destroy`: two blocking jobs run on two threads, 100 queued jobs all complete, and shutdown joins the threads. |

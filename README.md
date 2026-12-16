@@ -597,7 +597,7 @@ and return exit code `77` to skip when the application has not been built.
 | `path-helper-shell` | `PathShellExecuteEx` launches a deep executable through the fallback while a short path still goes through the shell |
 | `ini-file` | Settings engine beyond `MAX_PATH`: round trip, defaults, quotes, key deletion, section replace/clear, UTF-16 LE BOM/CRLF, and equivalence with the profile API on the reference configuration |
 | `dialog-lifecycle` | 17 modal dialogs opened and dismissed against the real executable; regression test for the stack overflow |
-| `error-chain` | Error capture, context ordering, unknown codes, truncation, clearing, thread isolation |
+| `error-chain` | Error capture, code retrieval, context ordering, unknown codes, truncation, clearing, thread isolation |
 | `error-dialog` | Message box for an uncreatable file: names the file, appends the cause, process survives dismissal |
 | `worker-pool` | Two blocking jobs run on two different threads, `WorkerPool_Wait` drains the queue, 100 counting jobs complete, shutdown joins the threads |
 | `recent-files` | The recent-files dialog is opened and closed repeatedly while its icon jobs are in flight; the process stays alive |
