@@ -23,7 +23,11 @@ the look and feel come first.
   caller keeps ownership of the job context.
 * **File load/save**: parse/convert on a worker, hand the buffer to the UI
   thread for insertion. Use a dedicated struct for the transfer and free it in
-  the UI thread.
+  the UI thread. `EditReadFile()` / `EditApplyFile()` are the concrete split:
+  the read detects and converts off-thread, the apply sets the codepage and the
+  document on the UI thread. Keep one job per document: a new open cancels and
+  joins the previous one with `WorkerPool_Wait()` before its context is freed,
+  and posted results carry an id so a late message cannot apply to a newer job.
 * **Large searches / replace-all**: run the scan on a worker, post progress,
   and apply edits in batches on the UI thread.
 * **Syntax / word counts**: compute off-thread, publish immutable results.
