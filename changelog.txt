@@ -15,6 +15,14 @@ per change, with the original release dates.
 
 26.12.16
 
+Threading
+
++ src/Worker.c, src/Worker.h: bounded worker pool with a FIFO queue, WorkerPool_Submit, WorkerPool_Wait and an orderly shutdown; the shared two-thread pool starts on first use and is joined in WinMain (65f85b2)
+* src/Dialogs.c: recent-file icons are extracted on the pool and applied on the UI thread by item index while the job is current; a reference-counted job replaces the thread that read and wrote the list view directly and is cancelled without pumping messages (65f85b2)
++ resources/tools/tests/worker-pool.c: two blocking jobs on two threads, a full drain of 100 jobs and shutdown (65f85b2)
++ resources/tools/tests/recent-files.c: opens and closes the recent-files dialog while icon jobs are still in flight (65f85b2)
+* src/Notepad2.vcxproj, README.md, resources/skills/performance-and-threading.md: the pool is built, documented and the supported way to run background jobs (65f85b2)
+
 Configuration, license and changelog
 
 + resources/config/minimal/notepad2.ini, resources/config/full/notepad2.ini: embedded default and reference configuration replace the two former files (240d001)
