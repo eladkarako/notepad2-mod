@@ -39,8 +39,8 @@ Text format
 * resources/config/minimal/notepad2.ini, resources/config/full/notepad2.ini: UTF-16 LE with a BOM to UTF-8 without a BOM with CRLF (8f7c1be)
 * src/Notepad2.c: CreateIniFileEx transcodes the embedded UTF-8 configuration to UTF-16 LE and writes the byte order mark (8f7c1be)
 * resources/tools/lib/version.js: version.txt and VersionRev.h are written with CRLF (8f7c1be)
-* resources/tools/lib/text.js: only the root bin/ build output is skipped; the resources/tools/bin wrappers are text files and are normalized too (this commit)
-+ README.md, resources/tools/readme.md, resources/config/readme.md, resources/skills/code-style.md: the text format policy is documented (this commit)
+* resources/tools/lib/text.js: only the root bin/ build output is skipped; the resources/tools/bin wrappers are text files and are normalized too (8dc4cd2)
++ README.md, resources/tools/readme.md, resources/config/readme.md, resources/skills/code-style.md: the text format policy is documented (4cbf8f7)
 
 Build system and toolchain
 
@@ -87,16 +87,16 @@ Long paths
 * src/Styles.c: style import/export and INI paths long-path aware (91d828e)
 * src/Notepad2.c: command line, drag-and-drop, single-instance COPYDATA, favourites, recent files, launch/run use MAX_PATH_LONG and heap copies (d972abe, 9c751f9)
 - src: every MAX_PATH declaration removed; check reports zero (7a6f004..d972abe)
-+ src/PathHelper.c: PathSearchFileLong replaces SearchPath; relative names are looked up next to the executable, in the current directory and on PATH, without the 260-character limit (this commit)
-* src/Notepad2.c: settings-file search, command line resolution, single-instance handover and the browser helper use PathSearchFileLong; CheckIniFile uses PathFileExistsLong (this commit)
-* src/Helpers.c: GetLongPathNameEx expands 8.3 names beyond MAX_PATH through the extended form and strips the prefix again (this commit)
-+ resources/tools/tests/path-helper-search.c: lookup order and a PATH hit beyond MAX_PATH (this commit)
-+ src/IniFile.h: public interface for a long-path replacement of the profile API (this commit)
-+ src/IniFile.c: reads and writes the settings format beyond MAX_PATH, keeping sections, comments, key order, case-insensitive names, trimmed values, one pair of quotes removed on read, and UTF-16 LE with a BOM and CRLF on write (this commit)
-+ src/Helpers.c: IniGetStringEx, IniGetIntEx, IniSetStringEx, IniGetSectionEx and IniSetSectionEx keep ordinary paths on the profile API and switch to IniFile at or beyond MAX_PATH (this commit)
-* src/Helpers.h: the IniGetString, IniGetInt, IniSetString, IniDeleteSection, LoadIniSection and SaveIniSection macros route through the new wrappers (this commit)
-* src/Notepad2.c, src/Styles.c: direct GetPrivateProfileString / WritePrivateProfileString / GetPrivateProfileSection / WritePrivateProfileSection calls go through the wrappers (this commit)
-+ resources/tools/tests/ini-file.c: round trip beyond MAX_PATH plus equivalence with the profile API on the reference configuration (this commit)
++ src/PathHelper.c: PathSearchFileLong replaces SearchPath; relative names are looked up next to the executable, in the current directory and on PATH, without the 260-character limit (e6875c7)
+* src/Notepad2.c: settings-file search, command line resolution, single-instance handover and the browser helper use PathSearchFileLong; CheckIniFile uses PathFileExistsLong (e6875c7)
+* src/Helpers.c: GetLongPathNameEx expands 8.3 names beyond MAX_PATH through the extended form and strips the prefix again (e6875c7)
++ resources/tools/tests/path-helper-search.c: lookup order and a PATH hit beyond MAX_PATH (e6875c7)
++ src/IniFile.h: public interface for a long-path replacement of the profile API (ee75307)
++ src/IniFile.c: reads and writes the settings format beyond MAX_PATH, keeping sections, comments, key order, case-insensitive names, trimmed values, one pair of quotes removed on read, and UTF-16 LE with a BOM and CRLF on write (ee75307)
++ src/Helpers.c: IniGetStringEx, IniGetIntEx, IniSetStringEx, IniGetSectionEx and IniSetSectionEx keep ordinary paths on the profile API and switch to IniFile at or beyond MAX_PATH (ee75307)
+* src/Helpers.h: the IniGetString, IniGetInt, IniSetString, IniDeleteSection, LoadIniSection and SaveIniSection macros route through the new wrappers (ee75307)
+* src/Notepad2.c, src/Styles.c: direct GetPrivateProfileString / WritePrivateProfileString / GetPrivateProfileSection / WritePrivateProfileSection calls go through the wrappers (ee75307)
++ resources/tools/tests/ini-file.c: round trip beyond MAX_PATH plus equivalence with the profile API on the reference configuration (ee75307)
 
 Scintilla and Lexilla
 
