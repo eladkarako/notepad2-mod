@@ -45,9 +45,11 @@ reports `SKIP`.
 
 | Test | Covers |
 | --- | --- |
-| `path-helper-strings` | `PathAppendLong`, `PathRemoveFileSpecLong`, `PathRenameExtensionLong`, `PathToExtendedPath`/`FromExtendedPath`, `PathCanonicalizeLong`, `PathExpandEnvironmentStrings`. |
+| `path-helper-strings` | `PathAppendLong`, `PathRemoveFileSpecLong`, `PathRenameExtensionLong`, `PathToExtendedPath`/`FromExtendedPath`, `PathCanonicalizeLong`, `PathExpandEnvironmentStrings`, `PathQuoteSpacesLong`/`PathUnquoteSpacesLong` (including beyond `MAX_PATH`). |
 | `path-helper-files` | Creating and deleting a directory tree and file beyond `MAX_PATH`, plus `PathCreateFile`, `PathGetFileAttributes`, `PathFileExistsLong`, `PathFindFirstFile`, `PathSetFileAttributes`. |
 | `path-helper-search` | `PathSearchFileLong`: fully qualified names are only checked, relative names are found next to the executable, in the current directory and on `PATH` (beyond `MAX_PATH`), in that order. |
+| `path-helper-process` | `PathCreateProcessLong` and `PathIsDirectoryLong`: a copy of the test program placed beyond `MAX_PATH` is launched and its exit code checked. |
+| `path-helper-shell` | `PathShellExecuteEx`: a deep executable runs through the CreateProcess fallback while a short path still goes through `ShellExecuteEx`. |
 | `ini-file` | `IniFile_*`: round trip, defaults, quotes, case-insensitive names, key deletion, section replace/clear, UTF-16 LE BOM with CRLF, a file beyond `MAX_PATH`, and equivalence with `GetPrivateProfileString`/`GetPrivateProfileSection` on `resources/config/full/notepad2.ini`. |
 | `manifest-long-path` | Reads the embedded `RT_MANIFEST` and checks `longPathAware`, per-monitor DPI awareness, `asInvoker` and the Windows 10/11 compatibility entry. |
 | `long-path-open` | Opens a file in a directory tree beyond `MAX_PATH` through the real application, checks that it loads and closes cleanly, and removes the tree afterwards. |

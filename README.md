@@ -256,8 +256,14 @@ zero `MAX_PATH` uses in `src/`.
   transparently switch to the extended form at or beyond `MAX_PATH`.
 * **Path arithmetic** — `PathAppendLong`, `PathRemoveFileSpecLong`,
   `PathRenameExtensionLong`, `PathGetModuleFileName`,
-  `PathExpandEnvironmentStrings` and `PathCreateDirectoryTree` avoid the
+  `PathExpandEnvironmentStrings`, `PathCreateDirectoryTree`,
+  `PathQuoteSpacesLong` and `PathUnquoteSpacesLong` avoid the
   260-character ceiling of the SHLWAPI equivalents.
+* **Launching** — `PathShellExecuteEx` falls back to `PathCreateProcessLong`
+  when the shell refuses to start an `.exe` or `.com` at or beyond `MAX_PATH`
+  (ShellExecuteEx returns `SE_ERR_ACCESSDENIED` there, even for the extended
+  form). Other verbs (`runas`, `properties`) and document associations are still
+  resolved by the shell and remain subject to its `MAX_PATH` limit.
 * **Canonicalization** - `PathCanonicalizeLong` uses `GetFullPathNameW` instead
   of `PathCanonicalize`, which silently truncates at `MAX_PATH`.
 * **Lookup** - `PathSearchFileLong` replaces `SearchPath`, which is limited to
@@ -276,20 +282,27 @@ zero `MAX_PATH` uses in `src/`.
   byte order mark on write. `IniGetStringEx` / `IniSetStringEx` / ... keep
   ordinary paths on the well-tested profile API and switch to the new engine
   only at or beyond `MAX_PATH`.
-* **Coverage** — file load/save (`src/Edit.c`), open/save dialogs and the
-  directory picker (`src/Dialogs.c`), the directory list (`src/Dlapi.c`), style
+* **Coverage** — file load/save (`src/Edit.c`), the file and folder dialog
+  buffers (`src/Dialogs.c`), the directory list (`src/Dlapi.c`), style
   import/export (`src/Styles.c`), window title/MRU/`.lnk` resolution
   (`src/Helpers.c`), and command line, drag-and-drop, single-instance
   `COPYDATA`, favourites, recent files, launch and run (`src/Notepad2.c`).
+* **System dialogs** — the application's own buffers and calls use
+  `MAX_PATH_LONG`, but the common item dialogs (`GetOpenFileName`,
+  `GetSaveFileName`, `SHBrowseForFolder`) cannot navigate at or beyond
+  `MAX_PATH`; files there are opened from the command line, drag-and-drop,
+  recent files or the settings file instead.
 * **Safety** — buffers that receive data from another process (dropped files,
   `WM_COPYDATA`) are validated and copied to the heap before use.
 * **Tests** - `manifest-long-path` loads the embedded `RT_MANIFEST` and asserts
   `longPathAware`, PerMonitorV2, `asInvoker` and the Windows 10/11 entry;
   `path-helper-search` checks the lookup order and a hit on `PATH` beyond
-  `MAX_PATH`; `ini-file` round-trips a settings file beyond `MAX_PATH` and
-  compares the new engine with the profile API on the reference configuration;
-  `long-path-open` creates a 433-character path, opens it through the real
-  executable, and removes the whole tree afterwards.
+  `MAX_PATH`; `path-helper-process` launches a copy of itself beyond `MAX_PATH`;
+  `path-helper-shell` does the same through `PathShellExecuteEx` and checks that
+  a short path still goes through the shell; `ini-file` round-trips a settings
+  file beyond `MAX_PATH` and compares the new engine with the profile API on the
+  reference configuration; `long-path-open` creates a 433-character path, opens
+  it through the real executable, and removes the whole tree afterwards.
 
 Long paths also require the `longPathAware` manifest entry above and, on
 Windows 10, the machine-wide `LongPathsEnabled` policy for some APIs; the
@@ -539,8 +552,10 @@ and return exit code `77` to skip when the application has not been built.
 
 | Test | Covers |
 | --- | --- |
-| `path-helper-strings` | Append, remove file spec, rename/add extension, extended-path conversion both ways, canonicalization, environment expansion |
+| `path-helper-strings` | Append, remove file spec, rename/add extension, extended-path conversion both ways, canonicalization, environment expansion, long-path quoting |
 | `path-helper-files` | Creating, writing, finding and deleting a directory tree and file beyond `MAX_PATH` (~386 characters) |
+| `path-helper-process` | Copies the test program beyond `MAX_PATH` and launches it with `PathCreateProcessLong`, checking the child's exit code |
+| `path-helper-shell` | `PathShellExecuteEx` launches a deep executable through the fallback while a short path still goes through the shell |
 | `ini-file` | Settings engine beyond `MAX_PATH`: round trip, defaults, quotes, key deletion, section replace/clear, UTF-16 LE BOM/CRLF, and equivalence with the profile API on the reference configuration |
 | `dialog-lifecycle` | 17 modal dialogs opened and dismissed against the real executable; regression test for the stack overflow |
 | `error-chain` | Error capture, context ordering, unknown codes, truncation, clearing, thread isolation |

@@ -1204,7 +1204,7 @@ BOOL PathIsLnkToDirectory(LPCWSTR pszPath,LPWSTR pszResPath,int cchResPath)
 
     if (PathGetLnkPath(pszPath,tchResPath,COUNTOF(tchResPath))) {
 
-      if (PathIsDirectory(tchResPath)) {
+      if (PathIsDirectoryLong(tchResPath)) {
 
         lstrcpyn(pszResPath,tchResPath,cchResPath);
         return (TRUE);
@@ -1255,7 +1255,7 @@ BOOL PathCreateDeskLnk(LPCWSTR pszDocument)
   PathGetModuleFileName(NULL,tchExeFile,COUNTOF(tchExeFile));
 
   lstrcpyn(tchDocTemp,pszDocument,COUNTOF(tchDocTemp));
-  PathQuoteSpaces(tchDocTemp);
+  PathQuoteSpacesLong(tchDocTemp,COUNTOF(tchDocTemp));
 
   lstrcpy(tchArguments,L"-n ");
   StrCatBuff(tchArguments,tchDocTemp,COUNTOF(tchArguments));
@@ -1579,7 +1579,7 @@ DWORD_PTR SHGetFileInfo2(LPCWSTR pszPath,DWORD dwFileAttributes,
                          SHFILEINFO *psfi,UINT cbFileInfo,UINT uFlags)
 {
 
-  if (PathFileExists(pszPath)) {
+  if (PathFileExistsLong(pszPath)) {
 
     DWORD_PTR dw = SHGetFileInfo(pszPath,dwFileAttributes,psfi,cbFileInfo,uFlags);
     if (lstrlen(psfi->szDisplayName) < lstrlen(PathFindFileName(pszPath)))

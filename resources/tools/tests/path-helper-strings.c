@@ -21,6 +21,16 @@ static void expect(const wchar_t *what, const wchar_t *got, const wchar_t *want)
   }
 }
 
+static void check(const wchar_t *what, BOOL ok)
+{
+  if (ok) {
+    wprintf(L"ok   %ls\n", what);
+  } else {
+    wprintf(L"FAIL %ls\n", what);
+    failures++;
+  }
+}
+
 int wmain(void)
 {
   wchar_t buf[MAX_PATH_LONG];
@@ -74,6 +84,50 @@ int wmain(void)
     wcscat(want, L"\\x");
     expect(L"expand env", buf, want);
   }
+
+  // Quoting must keep working beyond MAX_PATH, where PathQuoteSpaces does not.
+  {
+    wchar_t original[MAX_PATH_LONG];
+    wchar_t want[MAX_PATH_LONG + 2];
+
+    wcscpy(buf, L"D:\\");
+    while (wcslen(buf) < 300)
+      wcscat(buf, L"abcdefghij\\");
+    wcscat(buf, L"a b.txt");
+    wcscpy(original, buf);
+
+    wcscpy(want, L"\"");
+    wcscat(want, original);
+    wcscat(want, L"\"");
+    check(L"quote long path", PathQuoteSpacesLong(buf, MAX_PATH_LONG));
+    expect(L"quoted long path", buf, want);
+    check(L"unquote long path", PathUnquoteSpacesLong(buf));
+    expect(L"unquoted long path", buf, original);
+  }
+
+  wcscpy(buf, L"C:\\a b.txt");
+  PathQuoteSpacesLong(buf, MAX_PATH_LONG);
+  expect(L"quote short path", buf, L"\"C:\\a b.txt\"");
+
+  wcscpy(buf, L"C:\\a.txt");
+  PathQuoteSpacesLong(buf, MAX_PATH_LONG);
+  expect(L"path without space unchanged", buf, L"C:\\a.txt");
+
+  wcscpy(buf, L"\"C:\\a.txt\"");
+  PathQuoteSpacesLong(buf, MAX_PATH_LONG);
+  expect(L"already quoted unchanged", buf, L"\"C:\\a.txt\"");
+
+  wcscpy(buf, L"C:\\a.txt");
+  check(L"unquote unquoted fails", !PathUnquoteSpacesLong(buf));
+  expect(L"unquote unquoted unchanged", buf, L"C:\\a.txt");
+
+  wcscpy(buf, L"\"\"");
+  check(L"unquote empty quoted", PathUnquoteSpacesLong(buf));
+  expect(L"unquoted empty", buf, L"");
+
+  wcscpy(buf, L"C:\\a b");
+  check(L"quote with no room fails", !PathQuoteSpacesLong(buf, 7));
+  expect(L"failed quote unchanged", buf, L"C:\\a b");
 
   if (failures) {
     wprintf(L"%d failure(s)\n", failures);

@@ -877,7 +877,7 @@ HWND InitInstance(HINSTANCE hInstance,LPSTR pszCmdLine,int nCmdShow)
     BOOL bOpened = FALSE;
 
     // Open from Directory
-    if (PathIsDirectory(lpFileArg)) {
+    if (PathIsDirectoryLong(lpFileArg)) {
       WCHAR tchFile[MAX_PATH_LONG];
       if (OpenFileDlg(hwndMain,tchFile,COUNTOF(tchFile),lpFileArg))
         bOpened = FileLoad(FALSE,FALSE,FALSE,FALSE,tchFile);
@@ -1047,7 +1047,7 @@ static void HandleDropFiles(HWND hwnd,HDROP hDrop)
 
   DragQueryFile(hDrop,0,szBuf,COUNTOF(szBuf));
 
-  if (PathIsDirectory(szBuf)) {
+  if (PathIsDirectoryLong(szBuf)) {
     WCHAR tchFile[MAX_PATH_LONG];
     if (OpenFileDlg(hwndMain,tchFile,COUNTOF(tchFile),szBuf))
       FileLoad(FALSE,FALSE,FALSE,FALSE,tchFile);
@@ -1094,7 +1094,7 @@ static LRESULT HandleCopyData(HWND hwnd,PCOPYDATASTRUCT pcds)
       BOOL bOpened = FALSE;
       iSrcEncoding = params->iSrcEncoding;
 
-      if (PathIsDirectory(&params->wchData)) {
+      if (PathIsDirectoryLong(&params->wchData)) {
         WCHAR tchFile[MAX_PATH_LONG];
         if (OpenFileDlg(hwndMain,tchFile,COUNTOF(tchFile),&params->wchData))
           bOpened = FileLoad(FALSE,FALSE,FALSE,FALSE,tchFile);
@@ -2378,7 +2378,7 @@ static void CommandFileBrowse(HWND hwnd)
 
   if (lstrlen(szCurFile)) {
     StrCpyN(tchTemp,szCurFile,COUNTOF(tchTemp));
-    PathQuoteSpaces(tchTemp);
+    PathQuoteSpacesLong(tchTemp,COUNTOF(tchTemp));
     StrCatBuff(tchParam,tchTemp,COUNTOF(tchParam));
   }
 
@@ -2393,7 +2393,7 @@ static void CommandFileBrowse(HWND hwnd)
   sei.lpDirectory = NULL;
   sei.nShow = SW_SHOWNORMAL;
 
-  ShellExecuteEx(&sei);
+  PathShellExecuteEx(&sei);
 
   if ((INT_PTR)sei.hInstApp < 32)
     MsgBox(MBWARN,IDS_ERR_BROWSE);
@@ -2460,7 +2460,7 @@ static void CommandFileNewWindow(HWND hwnd,BOOL bIncludeCurrentFile)
 
   if (bIncludeCurrentFile && lstrlen(szCurFile)) {
     StrCpyN(szFileName,szCurFile,COUNTOF(szFileName));
-    PathQuoteSpaces(szFileName);
+    PathQuoteSpacesLong(szFileName,COUNTOF(szFileName));
     StrCatBuff(szParameters,L" ",COUNTOF(szParameters));
     StrCatBuff(szParameters,szFileName,COUNTOF(szParameters));
   }
@@ -2476,7 +2476,7 @@ static void CommandFileNewWindow(HWND hwnd,BOOL bIncludeCurrentFile)
   sei.lpDirectory = g_wchWorkingDirectory;
   sei.nShow = SW_SHOWNORMAL;
 
-  ShellExecuteEx(&sei);
+  PathShellExecuteEx(&sei);
 }
 
 static void CommandEditInsertFilename(HWND hwnd,BOOL bUseFileName)
@@ -2533,7 +2533,7 @@ static void CommandFileLaunch(HWND hwnd)
   sei.lpDirectory = wchDirectory;
   sei.nShow = SW_SHOWNORMAL;
 
-  ShellExecuteEx(&sei);
+  PathShellExecuteEx(&sei);
 }
 
 static void CommandFileRun(HWND hwnd)
@@ -2544,7 +2544,7 @@ static void CommandFileRun(HWND hwnd)
     return;
 
   StrCpyN(tchCmdLine,szCurFile,COUNTOF(tchCmdLine));
-  PathQuoteSpaces(tchCmdLine);
+  PathQuoteSpacesLong(tchCmdLine,COUNTOF(tchCmdLine));
 
   RunDlg(hwnd,tchCmdLine);
 }
@@ -2621,7 +2621,7 @@ static void CommandWebAction(HWND hwnd,BOOL bFirstTemplate)
     sei.lpDirectory = wchDirectory;
     sei.nShow = SW_SHOWNORMAL;
 
-    ShellExecuteEx(&sei);
+    PathShellExecuteEx(&sei);
 
     GlobalFree(lpszCommand);
     GlobalFree(lpszArgs);
@@ -2668,7 +2668,7 @@ static void CommandFileOpenFavorite(HWND hwnd)
     if (PathIsLnkToDirectory(pszItem,NULL,0))
       PathGetLnkPath(pszItem,pszItem,MAX_PATH_LONG);
 
-    if (PathIsDirectory(pszItem)) {
+    if (PathIsDirectoryLong(pszItem)) {
       if (OpenFileDlg(hwndMain,pszFile,MAX_PATH_LONG,pszItem))
         FileLoad(TRUE,FALSE,FALSE,FALSE,pszFile);
     }
@@ -2874,7 +2874,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
         sei.lpFile = szCurFile;
         sei.nShow = SW_SHOWNORMAL;
 
-        ShellExecuteEx(&sei);
+        PathShellExecuteEx(&sei);
       }
       break;
 
@@ -2918,7 +2918,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
         sei.nShow = SW_SHOWNORMAL;
 
         // Run favorites directory
-        ShellExecuteEx(&sei);
+        PathShellExecuteEx(&sei);
       }
       break;
 
@@ -6152,7 +6152,7 @@ void ParseCommandLine()
           else if (ExtractFirstArgument(lp2,lp1,lp2)) {
             StrCpyN(szIniFile,lp1,COUNTOF(szIniFile));
             TrimString(szIniFile);
-            PathUnquoteSpaces(szIniFile);
+            PathUnquoteSpacesLong(szIniFile);
           }
           break;
 
@@ -6378,7 +6378,8 @@ void ParseCommandLine()
     // pathname
     else
     {
-      LPWSTR lpFileBuf = LocalAlloc(LPTR,sizeof(WCHAR)*(lstrlen(lpCmdLine) + 1));
+      DWORD cchFileBuf = (DWORD)lstrlen(lpCmdLine) + 3;
+      LPWSTR lpFileBuf = LocalAlloc(LPTR,sizeof(WCHAR)*cchFileBuf);
 
       cchiFileList = lstrlen(lpCmdLine) - lstrlen(lp3);
 
@@ -6403,7 +6404,7 @@ void ParseCommandLine()
       StrTrim(lpFileArg,L" \"");
 
       while (cFileList < 32 && ExtractFirstArgument(lp3,lpFileBuf,lp3)) {
-        PathQuoteSpaces(lpFileBuf);
+        PathQuoteSpacesLong(lpFileBuf,cchFileBuf);
         lpFileList[cFileList++] = StrDup(lpFileBuf);
       }
 
@@ -6614,20 +6615,20 @@ int TestIniFile() {
     return(0);
   }
 
-  if (PathIsDirectory(szIniFile) || *CharPrev(szIniFile,StrEnd(szIniFile)) == L'\\') {
+  if (PathIsDirectoryLong(szIniFile) || *CharPrev(szIniFile,StrEnd(szIniFile)) == L'\\') {
     WCHAR wchModule[MAX_PATH_LONG];
     LPWSTR pszName;
     PathGetModuleFileName(NULL,wchModule,COUNTOF(wchModule));
     PathAppendLong(szIniFile,COUNTOF(szIniFile),PathFindFileName(wchModule));
     PathRenameExtensionLong(szIniFile,COUNTOF(szIniFile),L".ini");
-    if (!PathFileExists(szIniFile)) {
+    if (!PathFileExistsLong(szIniFile)) {
       pszName = PathFindFileName(szIniFile);
       lstrcpyn(pszName,PathFindFileName(wchModule),COUNTOF(szIniFile) - (int)(pszName - szIniFile));
       PathRenameExtensionLong(szIniFile,COUNTOF(szIniFile),L".ini");
     }
   }
 
-  if (!PathFileExists(szIniFile) || PathIsDirectory(szIniFile)) {
+  if (!PathFileExistsLong(szIniFile) || PathIsDirectoryLong(szIniFile)) {
     lstrcpy(szIniFile2,szIniFile);
     lstrcpy(szIniFile,L"");
     return(0);
@@ -7705,13 +7706,17 @@ BOOL RelaunchMultiInst() {
   if (flagMultiFileArg == 2 && cFileList > 1) {
 
     WCHAR *pwch;
+    WCHAR wchModule[MAX_PATH_LONG];
     int i = 0;
     STARTUPINFO si;
     PROCESS_INFORMATION pi;
 
     LPWSTR lpCmdLineNew = StrDup(GetCommandLine());
-    LPWSTR lp1 = LocalAlloc(LPTR,sizeof(WCHAR)*(lstrlen(lpCmdLineNew) + 1));
-    LPWSTR lp2 = LocalAlloc(LPTR,sizeof(WCHAR)*(lstrlen(lpCmdLineNew) + 1));
+
+    // The executable may live beyond MAX_PATH; pass it separately so
+    // CreateProcess does not have to parse it out of the command line.
+    if (PathGetModuleFileName(NULL,wchModule,COUNTOF(wchModule)) == 0)
+      wchModule[0] = L'\0';
 
     StrTab2Space(lpCmdLineNew);
     lstrcpy(lpCmdLineNew + cchiFileList,L"");
@@ -7726,6 +7731,8 @@ BOOL RelaunchMultiInst() {
 
     for (i = 0; i < cFileList; i++) {
 
+      BOOL bLaunched;
+
       lstrcpy(lpCmdLineNew + cchiFileList,L" /n - ");
       lstrcat(lpCmdLineNew,lpFileList[i]);
       LocalFree(lpFileList[i]);
@@ -7734,11 +7741,19 @@ BOOL RelaunchMultiInst() {
       si.cb = sizeof(STARTUPINFO);
       ZeroMemory(&pi,sizeof(PROCESS_INFORMATION));
 
-      CreateProcess(NULL,lpCmdLineNew,NULL,NULL,FALSE,0,NULL,g_wchWorkingDirectory,&si,&pi);
+      if (wchModule[0] != L'\0')
+        bLaunched = PathCreateProcessLong(wchModule,lpCmdLineNew,
+                                          g_wchWorkingDirectory,&si,&pi);
+      else
+        bLaunched = CreateProcess(NULL,lpCmdLineNew,NULL,NULL,FALSE,0,NULL,
+                                  g_wchWorkingDirectory,&si,&pi);
+
+      if (bLaunched) {
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+      }
     }
     LocalFree(lpCmdLineNew);
-    LocalFree(lp1);
-    LocalFree(lp2);
     GlobalFree(lpFileArg);
 
     return TRUE;
@@ -7790,7 +7805,7 @@ BOOL RelaunchElevated() {
       sei.lpDirectory = g_wchWorkingDirectory;
       sei.nShow = si.wShowWindow;
 
-      ShellExecuteEx(&sei);
+      PathShellExecuteEx(&sei);
     }
 
     LocalFree(lpArg1);

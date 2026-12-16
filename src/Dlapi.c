@@ -943,6 +943,7 @@ BOOL DirList_SelectItem(HWND hwnd,LPCWSTR lpszDisplayName,LPCWSTR lpszFullPath)
   #define LVIS_FLAGS LVIS_SELECTED|LVIS_FOCUSED
 
   WCHAR szShortPath[MAX_PATH_LONG];
+  WCHAR szShortItem[MAX_PATH_LONG];
   SHFILEINFO  shfi;
 
   LV_FINDINFO lvfi;
@@ -952,8 +953,8 @@ BOOL DirList_SelectItem(HWND hwnd,LPCWSTR lpszDisplayName,LPCWSTR lpszFullPath)
 
   if (!lpszFullPath || !lstrlen(lpszFullPath))
     return(FALSE);
-  else
-    GetShortPathName(lpszFullPath,szShortPath,MAX_PATH_LONG);
+  else if (GetShortPathName(lpszFullPath,szShortPath,MAX_PATH_LONG) == 0)
+    lstrcpyn(szShortPath,lpszFullPath,MAX_PATH_LONG);
 
   if (!lpszDisplayName || !lstrlen(lpszDisplayName))
     SHGetFileInfo(lpszFullPath,0,&shfi,sizeof(SHFILEINFO),SHGFI_DISPLAYNAME);
@@ -970,7 +971,8 @@ BOOL DirList_SelectItem(HWND hwnd,LPCWSTR lpszDisplayName,LPCWSTR lpszFullPath)
   {
 
     DirList_GetItem(hwnd,i,&dli);
-    GetShortPathName(dli.szFileName,dli.szFileName,MAX_PATH_LONG);
+    if (GetShortPathName(dli.szFileName,szShortItem,MAX_PATH_LONG) > 0)
+      lstrcpyn(dli.szFileName,szShortItem,MAX_PATH_LONG);
 
     if (!lstrcmpi(dli.szFileName,szShortPath))
     {

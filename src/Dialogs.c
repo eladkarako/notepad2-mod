@@ -352,7 +352,7 @@ INT_PTR CALLBACK RunDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
                       | OFN_PATHMUSTEXIST | OFN_SHAREAWARE | OFN_NODEREFERENCELINKS;
 
             if (GetOpenFileName(&ofn)) {
-              PathQuoteSpaces(szFile);
+              PathQuoteSpacesLong(szFile,COUNTOF(szFile));
               if (lstrlen(szArg2))
               {
                 lstrcat(szFile,L" ");
@@ -397,7 +397,7 @@ INT_PTR CALLBACK RunDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 
               if (lstrcmpi(arg1,L"notepad2") == 0 ||
                   lstrcmpi(arg1,L"notepad2.exe") == 0) {
-                GetModuleFileName(NULL,arg1,COUNTOF(arg1));
+                PathGetModuleFileName(NULL,arg1,COUNTOF(arg1));
                 bQuickExit = TRUE;
               }
 
@@ -420,12 +420,12 @@ INT_PTR CALLBACK RunDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
               if (bQuickExit) {
                 sei.fMask |= /*SEE_MASK_NOZONECHECKS*/0x00800000;
                 EndDialog(hwnd,IDOK);
-                ShellExecuteEx(&sei);
+                PathShellExecuteEx(&sei);
               }
 
               else {
 
-                if (ShellExecuteEx(&sei))
+                if (PathShellExecuteEx(&sei))
                   EndDialog(hwnd,IDOK);
 
                 else
@@ -655,9 +655,9 @@ BOOL OpenWithDlg(HWND hwnd,LPCWSTR lpstrFile)
     if (!(PathIsLnkFile(lpstrFile) && PathGetLnkPath(lpstrFile,szParam,COUNTOF(szParam))))
       lstrcpy(szParam,lpstrFile);
     //GetShortPathName(szParam,szParam,sizeof(WCHAR)*COUNTOF(szParam));
-    PathQuoteSpaces(szParam);
+    PathQuoteSpacesLong(szParam,COUNTOF(szParam));
 
-    ShellExecuteEx(&sei);
+    PathShellExecuteEx(&sei);
 
     return(TRUE);
   }
@@ -1319,7 +1319,7 @@ INT_PTR CALLBACK FileMRUDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 
               ListView_GetItem(GetDlgItem(hwnd,IDC_FILEMRU),&lvi);
 
-              PathUnquoteSpaces(tch);
+              PathUnquoteSpacesLong(tch);
 
               if (!PathFileExistsLong(tch)) {
 

@@ -13,6 +13,10 @@
 #include <string.h>
 #include "PathHelper.h"
 
+// ShellExecuteExW: the shell fallback in PathShellExecuteEx. Stated here so
+// tests that compile this file link the same import library as the app.
+#pragma comment(lib, "shell32.lib")
+
 
 // Copy a string into a fixed-size buffer, truncating safely when the source
 // does not fit. Returns TRUE when the whole string fit.
@@ -505,6 +509,68 @@ BOOL PathRenameExtensionLong(LPWSTR lpPath, DWORD cchPath, LPCWSTR lpExtension)
 }
 
 
+//=============================================================================
+//
+//  PathQuoteSpacesLong()
+//
+//  PathQuoteSpaces silently does nothing for a path at or beyond MAX_PATH, so
+//  a long file name with spaces ends up unquoted on a command line. Quote in
+//  place with the caller's capacity instead.
+//
+BOOL PathQuoteSpacesLong(LPWSTR lpPath, DWORD cchPath)
+{
+  LPCWSTR pszWalk;
+  BOOL bHasSpace = FALSE;
+  int cch;
+
+  if (lpPath == NULL || cchPath == 0)
+    return FALSE;
+
+  if (lpPath[0] == L'"')
+    return TRUE;
+
+  for (pszWalk = lpPath; *pszWalk; pszWalk++) {
+    if (*pszWalk == L' ') {
+      bHasSpace = TRUE;
+      break;
+    }
+  }
+  if (!bHasSpace)
+    return TRUE;
+
+  cch = lstrlenW(lpPath);
+  if ((DWORD)cch + 3 > cchPath)
+    return FALSE;
+
+  memmove(lpPath + 1, lpPath, ((size_t)cch + 1) * sizeof(WCHAR));
+  lpPath[0] = L'"';
+  lpPath[cch + 1] = L'"';
+  lpPath[cch + 2] = L'\0';
+  return TRUE;
+}
+
+
+//=============================================================================
+//
+//  PathUnquoteSpacesLong()
+//
+BOOL PathUnquoteSpacesLong(LPWSTR lpPath)
+{
+  int cch;
+
+  if (lpPath == NULL)
+    return FALSE;
+
+  cch = lstrlenW(lpPath);
+  if (cch < 2 || lpPath[0] != L'"' || lpPath[cch - 1] != L'"')
+    return FALSE;
+
+  memmove(lpPath, lpPath + 1, ((size_t)cch - 2) * sizeof(WCHAR));
+  lpPath[cch - 2] = L'\0';
+  return TRUE;
+}
+
+
 // Return a path suitable for passing to a Win32 file API. Short paths are
 // returned unchanged; long paths are converted to extended-length form in
 // lpBuffer. Returns lpPath when the conversion is not possible.
@@ -541,6 +607,126 @@ HANDLE PathCreateFile(LPCWSTR lpPath, DWORD dwDesiredAccess, DWORD dwShareMode,
 
 //=============================================================================
 //
+//  PathCreateProcessLong()
+//
+BOOL PathCreateProcessLong(LPCWSTR lpApplicationName, LPWSTR lpCommandLine,
+                           LPCWSTR lpCurrentDirectory,
+                           LPSTARTUPINFOW lpStartupInfo,
+                           LPPROCESS_INFORMATION lpProcessInformation)
+{
+  WCHAR tchPath[MAX_PATH_LONG];
+  LPCWSTR pszApp = PathApiPath(lpApplicationName, tchPath, MAX_PATH_LONG);
+
+  // CreateProcess only resolves the module from lpApplicationName, so an
+  // extended application path works while the command line stays long.
+  // lpCurrentDirectory is still limited to MAX_PATH by the API, so callers
+  // pass a directory the standard form can address (or NULL).
+  return CreateProcessW(pszApp, lpCommandLine, NULL, NULL, FALSE, 0, NULL,
+                        lpCurrentDirectory, lpStartupInfo, lpProcessInformation);
+}
+
+
+// True for an existing ".exe" or ".com" file, which CreateProcess can start
+// directly. A directory that merely has such a name is rejected.
+static BOOL PathIsExecutableFile(LPCWSTR lpPath)
+{
+  LPCWSTR pszExt = NULL;
+  LPCWSTR pszWalk;
+  DWORD dwAttributes;
+
+  for (pszWalk = lpPath; *pszWalk; pszWalk++) {
+    if (*pszWalk == L'\\' || *pszWalk == L'/')
+      pszExt = NULL;
+    else if (*pszWalk == L'.')
+      pszExt = pszWalk;
+  }
+
+  if (pszExt == NULL)
+    return FALSE;
+
+  if (lstrcmpiW(pszExt, L".exe") != 0 && lstrcmpiW(pszExt, L".com") != 0)
+    return FALSE;
+
+  dwAttributes = PathGetFileAttributes(lpPath);
+  return dwAttributes != INVALID_FILE_ATTRIBUTES &&
+        (dwAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0;
+}
+
+
+//=============================================================================
+//
+//  PathShellExecuteEx()
+//
+//  The shell namespace is still limited to MAX_PATH: ShellExecuteEx fails with
+//  SE_ERR_ACCESSDENIED on a deeper file, even in the extended form. A directly
+//  executable file can be started through CreateProcess instead, which accepts
+//  an extended application name and a long command line. Everything else, and
+//  every verb other than "open", is handed to the shell unchanged.
+//
+BOOL PathShellExecuteEx(LPSHELLEXECUTEINFOW lpExecInfo)
+{
+  STARTUPINFOW si;
+  PROCESS_INFORMATION pi;
+  SIZE_T cchCommand;
+  LPWSTR pszCommand;
+  LPCWSTR pszDirectory;
+  BOOL bLaunched;
+
+  if (lpExecInfo == NULL || lpExecInfo->lpFile == NULL)
+    return ShellExecuteExW(lpExecInfo);
+
+  if (lstrlenW(lpExecInfo->lpFile) < MAX_PATH ||  // check:allow max-path
+      (lpExecInfo->lpVerb != NULL && lstrcmpiW(lpExecInfo->lpVerb, L"open") != 0) ||
+      !PathIsExecutableFile(lpExecInfo->lpFile))
+    return ShellExecuteExW(lpExecInfo);
+
+  cchCommand = (SIZE_T)lstrlenW(lpExecInfo->lpFile) + 4;
+  if (lpExecInfo->lpParameters != NULL)
+    cchCommand += (SIZE_T)lstrlenW(lpExecInfo->lpParameters);
+
+  pszCommand = (LPWSTR)HeapAlloc(GetProcessHeap(), 0, cchCommand * sizeof(WCHAR));
+  if (pszCommand == NULL)
+    return FALSE;
+
+  lstrcpyW(pszCommand, L"\"");
+  lstrcatW(pszCommand, lpExecInfo->lpFile);
+  lstrcatW(pszCommand, L"\"");
+  if (lpExecInfo->lpParameters != NULL && *lpExecInfo->lpParameters != L'\0') {
+    lstrcatW(pszCommand, L" ");
+    lstrcatW(pszCommand, lpExecInfo->lpParameters);
+  }
+
+  // A working directory at or beyond MAX_PATH cannot be passed to
+  // CreateProcess, so the child inherits the caller's directory instead.
+  pszDirectory = lpExecInfo->lpDirectory;
+  if (pszDirectory != NULL && lstrlenW(pszDirectory) >= MAX_PATH)  // check:allow max-path
+    pszDirectory = NULL;
+
+  ZeroMemory(&si, sizeof(si));
+  si.cb = sizeof(si);
+  si.dwFlags = STARTF_USESHOWWINDOW;
+  si.wShowWindow = (WORD)lpExecInfo->nShow;
+  ZeroMemory(&pi, sizeof(pi));
+
+  bLaunched = PathCreateProcessLong(lpExecInfo->lpFile, pszCommand,
+                                    pszDirectory, &si, &pi);
+  HeapFree(GetProcessHeap(), 0, pszCommand);
+  if (!bLaunched)
+    return FALSE;
+
+  CloseHandle(pi.hThread);
+  if (lpExecInfo->fMask & SEE_MASK_NOCLOSEPROCESS)
+    lpExecInfo->hProcess = pi.hProcess;
+  else
+    CloseHandle(pi.hProcess);
+
+  lpExecInfo->hInstApp = (HINSTANCE)33;
+  return TRUE;
+}
+
+
+//=============================================================================
+//
 //  PathGetFileAttributes()
 //
 DWORD PathGetFileAttributes(LPCWSTR lpPath)
@@ -572,6 +758,19 @@ BOOL PathSetFileAttributes(LPCWSTR lpPath, DWORD dwAttributes)
 BOOL PathFileExistsLong(LPCWSTR lpPath)
 {
   return PathGetFileAttributes(lpPath) != INVALID_FILE_ATTRIBUTES;
+}
+
+
+//=============================================================================
+//
+//  PathIsDirectoryLong()
+//
+BOOL PathIsDirectoryLong(LPCWSTR lpPath)
+{
+  DWORD dwAttributes = PathGetFileAttributes(lpPath);
+
+  return dwAttributes != INVALID_FILE_ATTRIBUTES &&
+         (dwAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
 }
 
 

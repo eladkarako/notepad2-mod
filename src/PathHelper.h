@@ -13,6 +13,7 @@
 #define NOTEPAD2_PATHHELPER_H
 
 #include <windows.h>
+#include <shellapi.h>
 
 // Longest path the extended-length ("\\?\") Win32 APIs can address, in
 // characters including the terminating null. This replaces MAX_PATH for
@@ -67,15 +68,43 @@ BOOL PathRenameExtensionLong(LPWSTR lpPath, DWORD cchPath, LPCWSTR lpExtension);
 // Returns TRUE and copies the fully qualified path when the file exists.
 BOOL PathSearchFileLong(LPCWSTR lpFile, LPWSTR lpBuffer, DWORD cchBuffer);
 
+// In-place quoting, replacing PathQuoteSpaces, which fails beyond MAX_PATH.
+// A path that already starts with a quote, or that contains no space, is left
+// unchanged. Returns FALSE when the quotes do not fit in cchPath.
+BOOL PathQuoteSpacesLong(LPWSTR lpPath, DWORD cchPath);
+
+// Remove one pair of surrounding quotes in place, replacing PathUnquoteSpaces.
+// Returns TRUE when a pair was removed.
+BOOL PathUnquoteSpacesLong(LPWSTR lpPath);
+
 // File API wrappers that transparently switch to the extended-length form for
 // paths at or beyond MAX_PATH, so callers do not have to special-case them.
 HANDLE PathCreateFile(LPCWSTR lpPath, DWORD dwDesiredAccess, DWORD dwShareMode,
                       LPSECURITY_ATTRIBUTES lpSecurityAttributes,
                       DWORD dwCreationDisposition, DWORD dwFlagsAndAttributes,
                       HANDLE hTemplateFile);
+
+// Launch a process whose executable may be deeper than MAX_PATH. The
+// application name is converted to the extended-length form when needed and
+// passed as lpApplicationName, so the command line may also exceed MAX_PATH.
+// lpCurrentDirectory is still limited by the API; pass a standard-length
+// directory or NULL to inherit the caller's.
+BOOL PathCreateProcessLong(LPCWSTR lpApplicationName, LPWSTR lpCommandLine,
+                           LPCWSTR lpCurrentDirectory,
+                           LPSTARTUPINFOW lpStartupInfo,
+                           LPPROCESS_INFORMATION lpProcessInformation);
+
+// ShellExecuteEx with a fallback for executables beyond MAX_PATH. The shell
+// namespace is still limited to MAX_PATH and fails with SE_ERR_ACCESSDENIED on
+// deeper files, but a direct .exe or .com can be started through
+// PathCreateProcessLong instead. Every other file, and every verb but "open",
+// is passed to ShellExecuteExW unchanged.
+BOOL PathShellExecuteEx(LPSHELLEXECUTEINFOW lpExecInfo);
+
 DWORD  PathGetFileAttributes(LPCWSTR lpPath);
 BOOL   PathSetFileAttributes(LPCWSTR lpPath, DWORD dwAttributes);
 BOOL   PathFileExistsLong(LPCWSTR lpPath);
+BOOL   PathIsDirectoryLong(LPCWSTR lpPath);
 HANDLE PathFindFirstFile(LPCWSTR lpPath, LPWIN32_FIND_DATAW lpFindFileData);
 
 #endif
