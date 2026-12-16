@@ -44,7 +44,7 @@ node tools.js check --strict
 | `clean [arch] [config]` | Clean build outputs. |
 | `rebuild [arch] [config]` | Clean then build. |
 | `version` | Generate `src/VersionRev.h` from the date in `version.txt` (`YY.MM.DD`). |
-| `check` | Scan `src/` for ANSI APIs, `MAX_PATH`, trailing whitespace and mixed line endings, and the whole tree for text-format problems. `--strict` fails on findings. |
+| `check` | Scan `src/` for ANSI APIs, `MAX_PATH`, trailing whitespace and mixed line endings, the whole tree for text-format problems, and version.txt/changelog.txt for a matching version heading and a commit hash on every change line. `--strict` fails on findings. |
 | `normalize [--dry-run]` | Rewrite text files as UTF-8 without a BOM with CRLF line endings and one final newline. `--dry-run` only reports. |
 | `lexlink` | Enable only the Scintilla lexers used by Notepad2. `--check` is a dry run. |
 | `test [name]` | Compile and run the C helper tests in `tests/`. Pass a test name to run just one. |
@@ -82,7 +82,15 @@ rest.
 ## Versioning
 
 The version is date based and lives in `version.txt` at the repository root in
-`YY.MM.DD` form (for example `26.12.15`). `version` (and every build) reads that
-file and writes the numeric macros to `src/VersionRev.h`. To cut a release,
-update `version.txt`; do not edit `VersionRev.h` by hand. If `version.txt` is
-missing it is created with today's date.
+`YY.MM.DD` form (for example `26.12.16`). `version` (and every build) reads that
+file and writes the numeric macros to `src/VersionRev.h`. Do not edit
+`VersionRev.h` by hand. If `version.txt` is missing it is created with today's
+date.
+
+The version belongs to the build, not to a commit. Several commits made on the
+same day share one version; bump `version.txt` when a newer build is produced
+(normally when the date changes) and start a new top section in `changelog.txt`
+in the same change. The heading of the newest changelog section must equal
+`version.txt`, and every change line in the fork section must end with the plain
+commit hash in parentheses (several hashes, comma separated, when later commits
+refined the line); `check` enforces both.

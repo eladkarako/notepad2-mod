@@ -188,6 +188,64 @@ function scanFile(file) {
   return problems;
 }
 
+const VERSION_RE = /^\d\d\.\d\d\.\d\d$/;
+const CHANGELOG_HASH_RE = /\(([0-9a-f]{7,40})(?:, [0-9a-f]{7,40})*\)$/;
+
+// Keeps version.txt and the newest section of changelog.txt in sync: the
+// version is the build date, the changelog heading is that same value, and
+// every change line ends with the plain commit hash that introduced it.
+function checkVersioning() {
+  const versionFile = path.join(paths.root, 'version.txt');
+  const changelogFile = path.join(paths.root, 'changelog.txt');
+  const problems = [];
+  const report = (file, line, rule, message) => {
+    problems.push({ file: relativeToRoot(file, paths.root), line, rule, message });
+  };
+
+  const version = fs.existsSync(versionFile)
+    ? fs.readFileSync(versionFile, 'utf8').trim()
+    : '';
+  if (!VERSION_RE.test(version)) {
+    report(versionFile, 1, 'version-format', 'version.txt must hold a YY.MM.DD date');
+  }
+
+  if (!fs.existsSync(changelogFile)) {
+    report(changelogFile, 1, 'changelog-version', 'changelog.txt is missing');
+    return problems;
+  }
+
+  const lines = fs.readFileSync(changelogFile, 'utf8').split(/\r\n|\r|\n/);
+  const upstream = lines.findIndex((line) => line.startsWith('Upstream history'));
+  const forkLines = upstream >= 0 ? lines.slice(0, upstream) : lines;
+  const heading = forkLines.findIndex((line) => VERSION_RE.test(line.trim()));
+
+  if (heading < 0) {
+    report(changelogFile, 1, 'changelog-version', 'no version heading before Upstream history');
+  } else if (VERSION_RE.test(version) && forkLines[heading].trim() !== version) {
+    report(
+      changelogFile,
+      heading + 1,
+      'changelog-version',
+      `newest section is ${forkLines[heading].trim()} but version.txt is ${version}`,
+    );
+  }
+
+  for (let i = heading >= 0 ? heading + 1 : 0; i < forkLines.length; i++) {
+    const line = forkLines[i];
+    if (!/^[-+*] /.test(line)) continue;
+    if (!CHANGELOG_HASH_RE.test(line)) {
+      report(
+        changelogFile,
+        i + 1,
+        'changelog-hash',
+        'change lines must end with the commit hash in parentheses',
+      );
+    }
+  }
+
+  return problems;
+}
+
 function check({ strict = false, quiet = false } = {}) {
   const files = walk(paths.src, { extensions: SOURCE_EXTENSIONS });
   const code = [];
@@ -196,7 +254,8 @@ function check({ strict = false, quiet = false } = {}) {
   }
 
   const textResult = text.check();
-  const all = code.concat(textResult.problems);
+  const versionProblems = checkVersioning();
+  const all = code.concat(textResult.problems, versionProblems);
 
   const byRule = new Map();
   for (const problem of all) {
@@ -211,6 +270,7 @@ function check({ strict = false, quiet = false } = {}) {
 
   logger.info(`Scanned ${files.length} source files, found ${code.length} issue(s)`);
   logger.info(`Checked ${textResult.files} text files, found ${textResult.problems.length} issue(s)`);
+  logger.info(`Checked version.txt and changelog.txt, found ${versionProblems.length} issue(s)`);
   for (const [rule, count] of byRule) {
     logger.info(`  ${rule}: ${count}`);
   }

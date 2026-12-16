@@ -201,7 +201,7 @@ resources/tools/
 | `build [arch] [config] [target]` | Locates Visual Studio with `vswhere.exe` (override with `VS_INSTALL`), runs MSBuild with `/m`. Architectures: `x86`, `x64`, `arm64`, `all`. |
 | `clean`, `rebuild` | Same argument handling as `build`. |
 | `version` | Reads `version.txt` (`YY.MM.DD`) and the git short hash, writes `src/VersionRev.h`. Runs automatically as a pre-build event. |
-| `check` | Scans `src/` for ANSI Win32 APIs, `MAX_PATH`, trailing whitespace and mixed line endings, and the whole repository for text-format problems; supports `// check:allow <rule>` opt-outs and `--strict`. |
+| `check` | Scans `src/` for ANSI Win32 APIs, `MAX_PATH`, trailing whitespace and mixed line endings, the whole repository for text-format problems, and `version.txt`/`changelog.txt` for a matching newest version heading and a commit hash on every change line; supports `// check:allow <rule>` opt-outs and `--strict`. |
 | `normalize [--dry-run]` | Rewrites every text file as UTF-8 without a BOM with CRLF line endings and one final newline; `--dry-run` only reports. |
 | `lexlink` | Comments out lexer modules that Notepad2 does not use in `lexilla/src/Lexilla.cxx`; `--check` is a dry run. |
 | `test [name]` | Compiles and runs `tests/*.c` with the product's flags; see Testing. |
@@ -444,6 +444,13 @@ if (Err_Describe(message, COUNTOF(message)))
   (`26.12.16`). `resources/tools` turns it into `src/VersionRev.h` with numeric
   macros, `VERSION_DATE` and the git short hash; the file is generated and
   git-ignored.
+* The version belongs to the build, not to a commit: `version.txt` is bumped
+  when a newer build is made (normally when the date changes), and commits made
+  on the same day share it. `changelog.txt` keeps one section per version,
+  newest first, and its heading is exactly the value in `version.txt`.
+* Each changelog line ends with the plain commit hash that introduced it; a
+  comma-separated list means later commits refined it. GitHub renders the hashes
+  as links. Older sections are only edited to fill in a missing hash.
 * The About dialog shows the date version, a 32/64-bit label and the compiler
   (`MSVC 2026`); the commit hash is available in the generated header for
   diagnostics.

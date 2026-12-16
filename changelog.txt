@@ -5,9 +5,11 @@ All notable changes, newest first, one line per change.
 This fork is based on Notepad2 4.2.25 by Florian Balmer, with patches from
 Kai Liu and others, modernised for Visual Studio 2026 and long paths.
 
-The fork section lists the work in this repository. The commit hash at the end
-of a line identifies the change that introduced it; "this commit" marks the
-change that added this file. Prefixes: + added, * changed, - removed.
+The fork section lists the work in this repository, one section per version,
+newest first; the section heading is the value in version.txt at the time of
+the build. The plain commit hash at the end of a line identifies the change
+that introduced it (several hashes mean later commits refined it); GitHub
+renders them as links. Prefixes: + added, * changed, - removed.
 
 The upstream section lists the history of Notepad2 4.2.25 and earlier, one line
 per change, with the original release dates.
@@ -47,10 +49,10 @@ Configuration, license and changelog
 + resources/config/readme.md: every section, key, default, style value and all 38 lexer schemes (68d0479)
 + LICENSE: MIT, Copyright (c) 2026 Elad Karako (5dfb651)
 - License.txt: replaced by LICENSE (5dfb651)
-+ changelog.txt: this file, replaces Notepad2.txt and the README technical changelog (this commit)
-- Notepad2.txt: historical manual and version history moved into changelog.txt (this commit)
++ changelog.txt: this file, replaces Notepad2.txt and the README technical changelog (f49369c)
+- Notepad2.txt: historical manual and version history moved into changelog.txt (f49369c)
 * README.md: configuration section, layout table and license references follow the new files (240d001, 5dfb651)
-- README.md: technical changelog section moved here (this commit)
+- README.md: technical changelog section moved here (f49369c)
 
 Text format
 
@@ -109,7 +111,7 @@ Long paths
 * src/Edit.c: file load/save use PathCreateFile and MAX_PATH_LONG text buffers (6394c68)
 * src/Styles.c: style import/export and INI paths long-path aware (91d828e)
 * src/Notepad2.c: command line, drag-and-drop, single-instance COPYDATA, favourites, recent files, launch/run use MAX_PATH_LONG and heap copies (d972abe, 9c751f9)
-- src: every MAX_PATH declaration removed; check reports zero (7a6f004..d972abe)
+- src: every MAX_PATH declaration removed; check reports zero (7a6f004, 6394c68, 8cd330c, 91d828e, be3accd, d972abe)
 + src/PathHelper.c: PathSearchFileLong replaces SearchPath; relative names are looked up next to the executable, in the current directory and on PATH, without the 260-character limit (e6875c7)
 * src/Notepad2.c: settings-file search, command line resolution, single-instance handover and the browser helper use PathSearchFileLong; CheckIniFile uses PathFileExistsLong (e6875c7)
 * src/Helpers.c: GetLongPathNameEx expands 8.3 names beyond MAX_PATH through the extended form and strips the prefix again (e6875c7)
@@ -165,7 +167,7 @@ Error handling
 
 Versioning, naming and configuration
 
-+ version.txt: date version YY.MM.DD, currently 26.12.15 (6a4743f)
++ version.txt: date version YY.MM.DD, 26.12.16 for the current build (6a4743f, dc1db40)
 + src/VersionRev.h (generated, git-ignored): VERSION_DATE, VERSION_HASH, numeric macros for the rc file and About (6a4743f)
 * src/Version.h, src/Notepad2.ver, src/Notepad2.rc: date-based version strings; About shows date version, compiler and 32/64-bit label (6a4743f)
 * artifacts: lowercase notepad2.exe and notepad2.ini; settings file name follows the executable base name (6a4743f)

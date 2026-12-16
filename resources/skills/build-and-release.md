@@ -83,11 +83,30 @@ the C entry points really return mimalloc memory.
 
 ## Versioning
 
-The version is date based. `version.txt` at the repository root holds the
-release date in `YY.MM.DD` form (for example `26.12.15`). The `version` task (run
-by the build) writes the numeric macros to `src/VersionRev.h`, which is
-git-ignored. Update `version.txt` to bump the version; `Version.h` falls back to
-`0.0.0` if the generated header is absent.
+The version is date based and belongs to the build, not to a commit. The
+`version` task (run by the build) reads `version.txt` and the git short hash and
+writes `src/VersionRev.h` (git-ignored); `Version.h` falls back to `0.0.0` when
+the generated header is absent.
+
+Rules:
+
+* `version.txt` holds `YY.MM.DD`, the date of the current build. Bump it when a
+  newer build is produced, normally when the calendar date advances, and in the
+  same change that starts the new changelog section. Do not bump it per feature
+  commit; several commits made on the same day share the version.
+* `changelog.txt` keeps one section per version, newest first. The heading is
+  exactly the value in `version.txt`; new work is appended to the top section.
+  When the build date changes, add a new top section and bump `version.txt` in
+  the same commit. Never rewrite an older section, except to fill in a missing
+  commit hash.
+* Every line ends with the plain commit hash that introduced it. Several hashes,
+  comma separated, mean later commits refined the same line. Hashes are written
+  without backticks: GitHub turns them into links automatically.
+* The changelog entry for a commit is added after the commit exists, so the hash
+  is real; the project pattern is a separate `changelog: ...` commit.
+* Update `README.md` (feature, threading and test tables) and the matching skill
+  for the newest features in the same batch. Documentation is part of the
+  change, not a follow-up.
 
 ## What we do not ship
 
