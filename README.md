@@ -373,10 +373,10 @@ This sweep does not change normal behaviour; it turns silent NULL or
 `INVALID_HANDLE_VALUE` dereferences into a captured error and an orderly
 failure.
 
-* `src/Dialogs.c`: the `FileMRU` dialog checks its `ICONTHREADINFO` allocation
-  and both events before publishing the window property; `WM_DESTROY` and the
-  refresh path tolerate a missing property. `InfoBox` checks its 1 KiB message
-  buffer.
+* `src/Dialogs.c`: the `FileMRU` dialog snapshots its items before starting an
+  icon job, submits the job to the shared worker pool and tolerates a failed
+  submission; `WM_DESTROY` and the refresh path cancel and release the current
+  job without waiting. `InfoBox` checks its 1 KiB message buffer.
 * `src/Dlapi.c`: `DirList_Init` allocates the property only after both events
   exist, every `DirList_*` entry point handles a missing property, and the
   per-item `LV_ITEMDATA` / `DC_ITEMDATA` allocations and `IL_Create` free the
@@ -483,6 +483,31 @@ mechanically.
 
 </details>
 
+<details>
+<summary><b>Threading: a bounded worker pool for background work</b></summary>
+
+`src/Worker.c` / `src/Worker.h` provide the supported way to run work off the UI
+thread:
+
+* `WorkerPool_Create(n)` starts `n` threads with a FIFO job queue. A job is a
+  plain function that receives a caller-owned context; the pool never touches
+  the context, so the caller decides its lifetime.
+* `WorkerPool_GetShared()` lazily starts the shared two-thread pool and
+  `WorkerPool_ShutdownShared()` joins it before COM and the CRT shut down.
+* Jobs never touch windows, GDI objects or Scintilla. They compute a result and
+  `PostMessage` it to the owning window; the UI thread applies it and frees it.
+* `WorkerPool_Wait` exists for tests and shutdown paths;
+  `WorkerPool_Destroy` discards queued jobs and joins the threads.
+* The recent-files dialog is the first user: it snapshots item paths on the UI
+  thread, extracts icons on the pool, and applies each result by index only
+  while its job is still the current one. Cancelled or replaced jobs release
+  their reference, and late results are ignored.
+* `resources/tools/tests/worker-pool.c` proves parallel execution, a full drain
+  and orderly shutdown; `recent-files.c` opens and closes the dialog while icon
+  jobs are still in flight.
+
+</details>
+
 ---
 
 ## Repository layout
@@ -560,6 +585,8 @@ and return exit code `77` to skip when the application has not been built.
 | `dialog-lifecycle` | 17 modal dialogs opened and dismissed against the real executable; regression test for the stack overflow |
 | `error-chain` | Error capture, context ordering, unknown codes, truncation, clearing, thread isolation |
 | `error-dialog` | Message box for an uncreatable file: names the file, appends the cause, process survives dismissal |
+| `worker-pool` | Two blocking jobs run on two different threads, `WorkerPool_Wait` drains the queue, 100 counting jobs complete, shutdown joins the threads |
+| `recent-files` | The recent-files dialog is opened and closed repeatedly while its icon jobs are in flight; the process stays alive |
 
 ## Configuration and portability
 

@@ -40,6 +40,7 @@
 #include "error.h"
 #include "SciCall.h"
 #include "resource.h"
+#include "Worker.h"
 
 
 
@@ -701,6 +702,8 @@ int WINAPI WinMain(HINSTANCE hInstance,HINSTANCE hPrevInst,LPSTR lpCmdLine,int n
 
   if (hModUxTheme)
     FreeLibrary(hModUxTheme);
+
+  WorkerPool_ShutdownShared();
 
   OleUninitialize();
 

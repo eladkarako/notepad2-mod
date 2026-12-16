@@ -58,3 +58,5 @@ reports `SKIP`.
 | `error-chain` | Error chain helper: capture, context order, unknown Win32 codes, truncation, clearing and thread isolation. |
 | `error-dialog` | Launches the application with a file that cannot be created and checks the message box names the file, appends the captured cause and survives dismissal. |
 | `embedded-config` | Starts the application with a settings file that does not exist, triggers "Save Settings Now" and checks the file it creates is seeded from the embedded default configuration (BOM, `[notepad2]`, `[Settings]`, `ShellAppUserModelID`, MRU sections). |
+| `worker-pool` | `WorkerPool_Create`, `WorkerPool_Submit`, `WorkerPool_Wait` and `WorkerPool_Destroy`: two blocking jobs run on two threads, 100 queued jobs all complete, and shutdown joins the threads. |
+| `recent-files` | Opens and dismisses the recent-files dialog eight times against the real executable while the icon jobs may still be running; half the runs close immediately, half wait for the icons. |

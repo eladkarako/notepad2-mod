@@ -172,6 +172,7 @@
     <ClCompile Include="Print.cpp" />
     <ClCompile Include="ScintillaBridge.cpp" />
     <ClCompile Include="Styles.c" />
+    <ClCompile Include="Worker.c" />
     <ClCompile Include="..\mimalloc\NP2Mimalloc.c" Condition="'$(Configuration)'=='Release'">
       <CompileAs>CompileAsCpp</CompileAs>
     </ClCompile>
@@ -189,6 +190,7 @@
     <ClInclude Include="Styles.h" />
     <ClInclude Include="resource.h" />
     <ClInclude Include="Version.h" />
+    <ClInclude Include="Worker.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="..\resources\icons\Copy.cur" />

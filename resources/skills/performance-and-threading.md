@@ -17,6 +17,10 @@ the look and feel come first.
 
 ## Patterns
 
+* **Background jobs**: submit work to the shared pool in `src/Worker.c`; a job
+  must not touch windows, GDI objects or Scintilla. Post the result to the UI
+  thread and apply it there. Queued jobs are discarded at shutdown, so the
+  caller keeps ownership of the job context.
 * **File load/save**: parse/convert on a worker, hand the buffer to the UI
   thread for insertion. Use a dedicated struct for the transfer and free it in
   the UI thread.

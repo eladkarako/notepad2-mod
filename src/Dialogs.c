@@ -36,6 +36,7 @@
 #include "error.h"
 #include "resource.h"
 #include "version.h"
+#include "Worker.h"
 
 
 extern HWND  hwndMain;
@@ -951,97 +952,198 @@ extern int  cxFileMRUDlg;
 extern int  cyFileMRUDlg;
 extern int  flagNoFadeHidden;
 
-typedef struct tagIconThreadInfo
+// Recent-file icons are extracted on the shared worker pool and applied to
+// the list view on the UI thread; the previous implementation updated the
+// control from the worker thread itself. A job holds one reference for the
+// dialog and one for the worker, so the dialog can cancel and replace a job
+// without racing the worker.
+
+#define WM_FILEMRUICON (WM_APP + 0x4D52)
+
+typedef struct tagFileMRUIconJob
 {
-  HWND hwnd;                 // HWND of ListView Control
-  HANDLE hExitThread;        // Flag is set when Icon Thread should terminate
-  HANDLE hTerminatedThread;  // Flag is set when Icon Thread has terminated
+  LONG cRefs;
+  LONG volatile bCancel;
+  HWND hwndDlg;
+  UINT uId;
+  int  bNoFadeHidden;
+  int  cItems;
+  WCHAR *pszPaths;          // cItems strings of MAX_PATH_LONG characters
+} FILEMRUIICONJOB, *LPFILEMRUIICONJOB;
 
-} ICONTHREADINFO, *LPICONTHREADINFO;
+typedef struct tagFileMRUIconResult
+{
+  UINT uId;
+  int  iItem;
+  int  iImage;
+  UINT stateMask;
+  UINT state;
+} FILEMRUIICONRESULT, *LPFILEMRUIICONRESULT;
 
-DWORD WINAPI FileMRUIconThread(LPVOID lpParam) {
+static LONG g_uFileMRUIconJobId = 0;
+static const WCHAR *pFileMRUIconJobProp = L"FileMRUIconJob";
 
-  HWND hwnd;
-  LPICONTHREADINFO lpit;
-  LV_ITEM lvi;
-  WCHAR tch[MAX_PATH_LONG];
-  SHFILEINFO shfi;
-  DWORD dwFlags = SHGFI_SMALLICON | SHGFI_SYSICONINDEX | SHGFI_ATTRIBUTES | SHGFI_ATTR_SPECIFIED;
-  DWORD dwAttr  = 0;
-  int iItem = 0;
-  int iMaxItem;
+static void FileMRUIconJob_Release(LPFILEMRUIICONJOB pJob)
+{
+  if (InterlockedDecrement(&pJob->cRefs) == 0) {
+    HeapFree(GetProcessHeap(),0,pJob->pszPaths);
+    HeapFree(GetProcessHeap(),0,pJob);
+  }
+}
 
-  lpit = (LPICONTHREADINFO)lpParam;
-  ResetEvent(lpit->hTerminatedThread);
+static void FileMRUIconThread(void *pvContext)
+{
+  LPFILEMRUIICONJOB pJob = (LPFILEMRUIICONJOB)pvContext;
+  int iItem;
 
-  hwnd = lpit->hwnd;
-  iMaxItem = ListView_GetItemCount(hwnd);
+  CoInitializeEx(NULL,COINIT_APARTMENTTHREADED);
 
-  CoInitialize(NULL);
+  for (iItem = 0; iItem < pJob->cItems; iItem++) {
+    LPCWSTR pszPath = pJob->pszPaths + (size_t)iItem * MAX_PATH_LONG;
+    LPFILEMRUIICONRESULT pResult;
+    SHFILEINFO shfi;
+    DWORD dwFlags = SHGFI_SMALLICON | SHGFI_SYSICONINDEX | SHGFI_ATTRIBUTES | SHGFI_ATTR_SPECIFIED;
+    DWORD dwAttr = 0;
 
-  ZeroMemory(&lvi,sizeof(LV_ITEM));
+    if (InterlockedCompareExchange(&pJob->bCancel,0,0) != 0)
+      break;
 
-  while (iItem < iMaxItem && WaitForSingleObject(lpit->hExitThread,0) != WAIT_OBJECT_0) {
+    if (PathIsUNC(pszPath) || !PathFileExistsLong(pszPath)) {
+      dwFlags |= SHGFI_USEFILEATTRIBUTES;
+      dwAttr = FILE_ATTRIBUTE_NORMAL;
+      shfi.dwAttributes = 0;
+      SHGetFileInfo(PathFindFileName(pszPath),dwAttr,&shfi,sizeof(SHFILEINFO),dwFlags);
+    }
+    else {
+      shfi.dwAttributes = SFGAO_LINK | SFGAO_SHARE;
+      SHGetFileInfo(pszPath,dwAttr,&shfi,sizeof(SHFILEINFO),dwFlags);
+    }
 
-    lvi.mask = LVIF_TEXT;
-    lvi.pszText = tch;
-    lvi.cchTextMax = COUNTOF(tch);
-    lvi.iItem = iItem;
-    if (ListView_GetItem(hwnd,&lvi)) {
+    pResult = (LPFILEMRUIICONRESULT)HeapAlloc(GetProcessHeap(),HEAP_ZERO_MEMORY,
+        sizeof(FILEMRUIICONRESULT));
+    if (pResult == NULL)
+      continue;
 
-      if (PathIsUNC(tch) || !PathFileExistsLong(tch)) {
-        dwFlags |= SHGFI_USEFILEATTRIBUTES;
-        dwAttr = FILE_ATTRIBUTE_NORMAL;
-        shfi.dwAttributes = 0;
-        SHGetFileInfo(PathFindFileName(tch),dwAttr,&shfi,sizeof(SHFILEINFO),dwFlags);
-      }
+    pResult->uId = pJob->uId;
+    pResult->iItem = iItem;
+    pResult->iImage = shfi.iIcon;
 
-      else {
-        shfi.dwAttributes = SFGAO_LINK | SFGAO_SHARE;
-        SHGetFileInfo(tch,dwAttr,&shfi,sizeof(SHFILEINFO),dwFlags);
-      }
+    if (shfi.dwAttributes & SFGAO_LINK) {
+      pResult->stateMask |= LVIS_OVERLAYMASK;
+      pResult->state |= INDEXTOOVERLAYMASK(2);
+    }
 
-      lvi.mask = LVIF_IMAGE;
-      lvi.iImage = shfi.iIcon;
-      lvi.stateMask = 0;
-      lvi.state = 0;
+    if (shfi.dwAttributes & SFGAO_SHARE) {
+      pResult->stateMask |= LVIS_OVERLAYMASK;
+      pResult->state |= INDEXTOOVERLAYMASK(1);
+    }
 
-      if (shfi.dwAttributes & SFGAO_LINK) {
-        lvi.mask |= LVIF_STATE;
-        lvi.stateMask |= LVIS_OVERLAYMASK;
-        lvi.state |= INDEXTOOVERLAYMASK(2);
-      }
-
-      if (shfi.dwAttributes & SFGAO_SHARE) {
-        lvi.mask |= LVIF_STATE;
-        lvi.stateMask |= LVIS_OVERLAYMASK;
-        lvi.state |= INDEXTOOVERLAYMASK(1);
-      }
-
-      if (PathIsUNC(tch))
+    if (!pJob->bNoFadeHidden) {
+      if (PathIsUNC(pszPath))
         dwAttr = FILE_ATTRIBUTE_NORMAL;
       else
-        dwAttr = PathGetFileAttributes(tch);
+        dwAttr = PathGetFileAttributes(pszPath);
 
-      if (!flagNoFadeHidden &&
-          dwAttr != INVALID_FILE_ATTRIBUTES &&
+      if (dwAttr != INVALID_FILE_ATTRIBUTES &&
           dwAttr & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)) {
-        lvi.mask |= LVIF_STATE;
-        lvi.stateMask |= LVIS_CUT;
-        lvi.state |= LVIS_CUT;
+        pResult->stateMask |= LVIS_CUT;
+        pResult->state |= LVIS_CUT;
       }
-
-      lvi.iSubItem = 0;
-      ListView_SetItem(hwnd,&lvi);
     }
-    iItem++;
+
+    if (!PostMessage(pJob->hwndDlg,WM_FILEMRUICON,0,(LPARAM)pResult))
+      HeapFree(GetProcessHeap(),0,pResult);
   }
 
   CoUninitialize();
+  FileMRUIconJob_Release(pJob);
+}
 
-  SetEvent(lpit->hTerminatedThread);
-  ExitThread(0);
-  return(0);
+// Cancels the running job, if any, without waiting for the worker.
+static void FileMRUIcon_Cancel(HWND hwndDlg)
+{
+  LPFILEMRUIICONJOB pJob = (LPFILEMRUIICONJOB)GetProp(hwndDlg,pFileMRUIconJobProp);
+  if (pJob != NULL) {
+    RemoveProp(hwndDlg,pFileMRUIconJobProp);
+    InterlockedExchange(&pJob->bCancel,1);
+    FileMRUIconJob_Release(pJob);
+  }
+}
+
+static void FileMRUIcon_Start(HWND hwndDlg)
+{
+  HWND hwndList = GetDlgItem(hwndDlg,IDC_FILEMRU);
+  LPFILEMRUIICONJOB pJob;
+  LV_ITEM lvi;
+  int cItems = ListView_GetItemCount(hwndList);
+  int iItem;
+
+  FileMRUIcon_Cancel(hwndDlg);
+  if (cItems <= 0)
+    return;
+
+  pJob = (LPFILEMRUIICONJOB)HeapAlloc(GetProcessHeap(),HEAP_ZERO_MEMORY,
+      sizeof(FILEMRUIICONJOB));
+  if (pJob == NULL)
+    return;
+
+  pJob->pszPaths = (LPWSTR)HeapAlloc(GetProcessHeap(),HEAP_ZERO_MEMORY,
+      (SIZE_T)cItems * MAX_PATH_LONG * sizeof(WCHAR));
+  if (pJob->pszPaths == NULL) {
+    HeapFree(GetProcessHeap(),0,pJob);
+    return;
+  }
+
+  pJob->cRefs = 1;
+  pJob->hwndDlg = hwndDlg;
+  pJob->uId = (UINT)InterlockedIncrement(&g_uFileMRUIconJobId);
+  pJob->bNoFadeHidden = flagNoFadeHidden;
+  pJob->cItems = cItems;
+
+  ZeroMemory(&lvi,sizeof(LV_ITEM));
+  lvi.mask = LVIF_TEXT;
+  for (iItem = 0; iItem < cItems; iItem++) {
+    lvi.pszText = pJob->pszPaths + (size_t)iItem * MAX_PATH_LONG;
+    lvi.cchTextMax = MAX_PATH_LONG;
+    lvi.iItem = iItem;
+    ListView_GetItem(hwndList,&lvi);
+  }
+
+  InterlockedIncrement(&pJob->cRefs);
+  if (!WorkerPool_Submit(WorkerPool_GetShared(),FileMRUIconThread,pJob)) {
+    FileMRUIconJob_Release(pJob);   // worker reference
+    FileMRUIconJob_Release(pJob);   // dialog reference
+    return;
+  }
+
+  if (!SetProp(hwndDlg,pFileMRUIconJobProp,(HANDLE)pJob)) {
+    // No property to cancel through: drop the dialog reference and let the
+    // worker free the job when it finishes.
+    FileMRUIconJob_Release(pJob);
+  }
+}
+
+// Applies one icon to the list view when it still belongs to the current job.
+static void FileMRUIcon_Apply(HWND hwndDlg, LPFILEMRUIICONRESULT pResult)
+{
+  LPFILEMRUIICONJOB pJob = (LPFILEMRUIICONJOB)GetProp(hwndDlg,pFileMRUIconJobProp);
+  LV_ITEM lvi;
+
+  if (pJob == NULL || pResult->uId != pJob->uId)
+    return;
+
+  ZeroMemory(&lvi,sizeof(LV_ITEM));
+  lvi.mask = LVIF_IMAGE;
+  lvi.iItem = pResult->iItem;
+  lvi.iImage = pResult->iImage;
+
+  if (pResult->stateMask != 0) {
+    lvi.mask |= LVIF_STATE;
+    lvi.stateMask = pResult->stateMask;
+    lvi.state = pResult->state;
+  }
+
+  ListView_SetItem(GetDlgItem(hwndDlg,IDC_FILEMRU),&lvi);
 }
 
 INT_PTR CALLBACK FileMRUDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
@@ -1054,29 +1156,6 @@ INT_PTR CALLBACK FileMRUDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
       {
         SHFILEINFO shfi;
         LVCOLUMN lvc = { LVCF_FMT|LVCF_TEXT, LVCFMT_LEFT, 0, L"", -1, 0, 0, 0 };
-
-        LPICONTHREADINFO lpit = (LPVOID)GlobalAlloc(GPTR,sizeof(ICONTHREADINFO));
-        if (NULL == lpit) {
-          Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
-          EndDialog(hwnd,IDCANCEL);
-          return TRUE;
-        }
-
-        lpit->hwnd = GetDlgItem(hwnd,IDC_FILEMRU);
-        lpit->hExitThread = CreateEvent(NULL,TRUE,FALSE,NULL);
-        lpit->hTerminatedThread = CreateEvent(NULL,TRUE,TRUE,NULL);
-        if (NULL == lpit->hExitThread || NULL == lpit->hTerminatedThread) {
-          Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
-          if (lpit->hExitThread)
-            CloseHandle(lpit->hExitThread);
-          if (lpit->hTerminatedThread)
-            CloseHandle(lpit->hTerminatedThread);
-          GlobalFree(lpit);
-          EndDialog(hwnd,IDCANCEL);
-          return TRUE;
-        }
-
-        SetProp(hwnd,L"it",(HANDLE)lpit);
 
         SetWindowLongPtr(hwnd,DWLP_USER,(LONG_PTR)lParam);
 
@@ -1107,27 +1186,25 @@ INT_PTR CALLBACK FileMRUDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 
     case WM_DESTROY:
       {
-        LPICONTHREADINFO lpit = (LPVOID)GetProp(hwnd,L"it");
-        if (lpit) {
-          SetEvent(lpit->hExitThread);
-          while (WaitForSingleObject(lpit->hTerminatedThread,0) != WAIT_OBJECT_0) {
-            MSG msg;
-            if (PeekMessage(&msg,NULL,0,0,PM_REMOVE)) {
-              TranslateMessage(&msg);
-              DispatchMessage(&msg);
-            }
-          }
-          CloseHandle(lpit->hExitThread);
-          CloseHandle(lpit->hTerminatedThread);
-          RemoveProp(hwnd,L"it");
-          GlobalFree(lpit);
-        }
+        FileMRUIcon_Cancel(hwnd);
 
         bSaveRecentFiles = (IsDlgButtonChecked(hwnd,IDC_SAVEMRU)) ? 1 : 0;
 
         ResizeDlg_Destroy(hwnd,&cxFileMRUDlg,&cyFileMRUDlg);
       }
       return FALSE;
+
+
+    case WM_FILEMRUICON:
+      {
+        LPFILEMRUIICONRESULT pResult = (LPFILEMRUIICONRESULT)lParam;
+        if (pResult != NULL) {
+          FileMRUIcon_Apply(hwnd,pResult);
+          HeapFree(GetProcessHeap(),0,pResult);
+        }
+      }
+      return TRUE;
+
 
 
     case WM_SIZE:
@@ -1254,21 +1331,7 @@ INT_PTR CALLBACK FileMRUDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
             LV_ITEM lvi;
             SHFILEINFO shfi;
 
-            DWORD dwtid;
-            LPICONTHREADINFO lpit = (LPVOID)GetProp(hwnd,L"it");
-
-            if (lpit) {
-              SetEvent(lpit->hExitThread);
-              while (WaitForSingleObject(lpit->hTerminatedThread,0) != WAIT_OBJECT_0) {
-                MSG msg;
-                if (PeekMessage(&msg,NULL,0,0,PM_REMOVE)) {
-                  TranslateMessage(&msg);
-                  DispatchMessage(&msg);
-                }
-              }
-              ResetEvent(lpit->hExitThread);
-              SetEvent(lpit->hTerminatedThread);
-            }
+            FileMRUIcon_Cancel(hwnd);
 
             ListView_DeleteAllItems(GetDlgItem(hwnd,IDC_FILEMRU));
 
@@ -1292,7 +1355,7 @@ INT_PTR CALLBACK FileMRUDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
             ListView_SetItemState(GetDlgItem(hwnd,IDC_FILEMRU),0,LVIS_FOCUSED,LVIS_FOCUSED);
             ListView_SetColumnWidth(GetDlgItem(hwnd,IDC_FILEMRU),0,LVSCW_AUTOSIZE_USEHEADER);
 
-            CreateThread(NULL,0,FileMRUIconThread,(LPVOID)lpit,0,&dwtid);
+            FileMRUIcon_Start(hwnd);
           }
           break;
 
