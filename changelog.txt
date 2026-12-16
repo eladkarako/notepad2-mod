@@ -13,7 +13,7 @@ The upstream section lists the history of Notepad2 4.2.25 and earlier, one line
 per change, with the original release dates.
 
 
-26.12.15
+26.12.16
 
 Configuration, license and changelog
 

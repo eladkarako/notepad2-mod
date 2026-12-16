@@ -11,7 +11,7 @@
 | Platforms | Windows 10 / 11 on **x86, x64 and ARM64** (Debug and Release) |
 | Runtime | None: static CRT (`/MT`), no installer, no MSI; settings in `notepad2.ini` |
 | Settings | `notepad2.ini` next to the executable; the name follows the exe name |
-| Version | Date based from `version.txt` (`YY.MM.DD`), e.g. `26.12.15` |
+| Version | Date based from `version.txt` (`YY.MM.DD`), e.g. `26.12.16` |
 | License | [LICENSE](LICENSE) — MIT, Copyright (c) 2026 Elad Karako |
 
 ## Quick start
@@ -440,7 +440,7 @@ if (Err_Describe(message, COUNTOF(message)))
 <summary><b>Versioning, artifact names and configuration</b></summary>
 
 * `version.txt` at the repository root holds a date version in `YY.MM.DD` form
-  (`26.12.15`). `resources/tools` turns it into `src/VersionRev.h` with numeric
+  (`26.12.16`). `resources/tools` turns it into `src/VersionRev.h` with numeric
   macros, `VERSION_DATE` and the git short hash; the file is generated and
   git-ignored.
 * The About dialog shows the date version, a 32/64-bit label and the compiler
