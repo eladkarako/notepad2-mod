@@ -91,6 +91,12 @@ Long paths
 * src/Notepad2.c: settings-file search, command line resolution, single-instance handover and the browser helper use PathSearchFileLong; CheckIniFile uses PathFileExistsLong (this commit)
 * src/Helpers.c: GetLongPathNameEx expands 8.3 names beyond MAX_PATH through the extended form and strips the prefix again (this commit)
 + resources/tools/tests/path-helper-search.c: lookup order and a PATH hit beyond MAX_PATH (this commit)
++ src/IniFile.h: public interface for a long-path replacement of the profile API (this commit)
++ src/IniFile.c: reads and writes the settings format beyond MAX_PATH, keeping sections, comments, key order, case-insensitive names, trimmed values, one pair of quotes removed on read, and UTF-16 LE with a BOM and CRLF on write (this commit)
++ src/Helpers.c: IniGetStringEx, IniGetIntEx, IniSetStringEx, IniGetSectionEx and IniSetSectionEx keep ordinary paths on the profile API and switch to IniFile at or beyond MAX_PATH (this commit)
+* src/Helpers.h: the IniGetString, IniGetInt, IniSetString, IniDeleteSection, LoadIniSection and SaveIniSection macros route through the new wrappers (this commit)
+* src/Notepad2.c, src/Styles.c: direct GetPrivateProfileString / WritePrivateProfileString / GetPrivateProfileSection / WritePrivateProfileSection calls go through the wrappers (this commit)
++ resources/tools/tests/ini-file.c: round trip beyond MAX_PATH plus equivalence with the profile API on the reference configuration (this commit)
 
 Scintilla and Lexilla
 

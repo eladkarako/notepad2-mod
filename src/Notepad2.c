@@ -4499,7 +4499,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
         if (!bCreateFailure) {
 
-          if (WritePrivateProfileString(L"Settings",L"WriteTest",L"ok",szIniFile)) {
+          if (IniSetString(L"Settings",L"WriteTest",L"ok")) {
 
             BeginWaitCursor();
             StatusSetTextID(hwndStatus,STATUS_HELP,IDS_SAVINGSETTINGS);
@@ -6537,7 +6537,7 @@ int CheckIniFile(LPWSTR lpszFile,LPCWSTR lpszModule)
 int CheckIniFileRedirect(LPWSTR lpszFile,LPCWSTR lpszModule)
 {
   WCHAR tch[MAX_PATH_LONG];
-  if (GetPrivateProfileString(L"Notepad2",L"notepad2.ini",L"",tch,COUNTOF(tch),lpszFile)) {
+  if (IniGetStringEx(lpszFile,L"Notepad2",L"notepad2.ini",L"",tch,COUNTOF(tch))) {
     if (CheckIniFile(tch,lpszModule)) {
       lstrcpynW(lpszFile,tch,MAX_PATH_LONG);
       return(1);

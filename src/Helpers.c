@@ -31,7 +31,72 @@
 #include <string.h>
 #include "scintilla.h"
 #include "helpers.h"
+#include "IniFile.h"
 #include "resource.h"
+
+
+//=============================================================================
+//
+//  Settings file access
+//
+// The profile API stops working at MAX_PATH; hand longer paths to the IniFile
+// engine, which reads and writes the same format through the long-path helpers.
+static BOOL IniNeedsLongPath(LPCWSTR lpFile)
+{
+  return lpFile != NULL && lstrlenW(lpFile) >= MAX_PATH;  // check:allow max-path
+}
+
+UINT IniGetStringEx(LPCWSTR lpFile,LPCWSTR lpSection,LPCWSTR lpName,
+                    LPCWSTR lpDefault,LPWSTR lpValue,DWORD cchValue)
+{
+  if (IniNeedsLongPath(lpFile))
+    return IniFile_GetString(lpFile,lpSection,lpName,lpDefault,lpValue,cchValue);
+  return GetPrivateProfileStringW(lpSection,lpName,lpDefault,lpValue,cchValue,lpFile);
+}
+
+UINT IniGetIntEx(LPCWSTR lpFile,LPCWSTR lpSection,LPCWSTR lpName,int iDefault)
+{
+  if (IniNeedsLongPath(lpFile))
+    return IniFile_GetInt(lpFile,lpSection,lpName,iDefault);
+  return GetPrivateProfileIntW(lpSection,lpName,iDefault,lpFile);
+}
+
+BOOL IniSetStringEx(LPCWSTR lpFile,LPCWSTR lpSection,LPCWSTR lpName,LPCWSTR lpValue)
+{
+  BOOL bResult;
+
+  if (!IniNeedsLongPath(lpFile))
+    return WritePrivateProfileStringW(lpSection,lpName,lpValue,lpFile);
+
+  SetLastError(ERROR_SUCCESS);
+  bResult = IniFile_SetString(lpFile,lpSection,lpName,lpValue);
+  // The engine reports allocation failures by returning FALSE without a Win32
+  // code; give callers a meaningful error instead of a stale zero.
+  if (!bResult && GetLastError() == ERROR_SUCCESS)
+    SetLastError(ERROR_WRITE_FAULT);
+  return bResult;
+}
+
+DWORD IniGetSectionEx(LPCWSTR lpFile,LPCWSTR lpSection,LPWSTR lpBuffer,DWORD cchBuffer)
+{
+  if (IniNeedsLongPath(lpFile))
+    return IniFile_GetSection(lpFile,lpSection,lpBuffer,cchBuffer);
+  return GetPrivateProfileSectionW(lpSection,lpBuffer,cchBuffer,lpFile);
+}
+
+BOOL IniSetSectionEx(LPCWSTR lpFile,LPCWSTR lpSection,LPCWSTR lpEntries)
+{
+  BOOL bResult;
+
+  if (!IniNeedsLongPath(lpFile))
+    return WritePrivateProfileSectionW(lpSection,lpEntries,lpFile);
+
+  SetLastError(ERROR_SUCCESS);
+  bResult = IniFile_SetSection(lpFile,lpSection,lpEntries);
+  if (!bResult && GetLastError() == ERROR_SUCCESS)
+    SetLastError(ERROR_WRITE_FAULT);
+  return bResult;
+}
 
 
 //=============================================================================

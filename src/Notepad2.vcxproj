@@ -166,6 +166,7 @@
     <ClCompile Include="Edit.c" />
     <ClCompile Include="Error.c" />
     <ClCompile Include="Helpers.c" />
+    <ClCompile Include="IniFile.c" />
     <ClCompile Include="Notepad2.c" />
     <ClCompile Include="PathHelper.c" />
     <ClCompile Include="Print.cpp" />
@@ -181,6 +182,7 @@
     <ClInclude Include="Edit.h" />
     <ClInclude Include="Error.h" />
     <ClInclude Include="Helpers.h" />
+    <ClInclude Include="IniFile.h" />
     <ClInclude Include="Notepad2.h" />
     <ClInclude Include="PathHelper.h" />
     <ClInclude Include="SciCall.h" />

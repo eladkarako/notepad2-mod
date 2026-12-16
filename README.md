@@ -267,6 +267,15 @@ zero `MAX_PATH` uses in `src/`.
   resolution, single-instance handover and the external browser helper use it.
 * **Long names** - `GetLongPathNameEx` expands 8.3 names beyond `MAX_PATH` too,
   by querying through the extended form and stripping the prefix again.
+* **Settings file** - the Windows profile API (`GetPrivateProfileString` and
+  friends) fails with `ERROR_PATH_NOT_FOUND` on a path at or beyond `MAX_PATH`,
+  even when the file exists. `src/IniFile.c` reads and writes the same format
+  through `PathHelper` instead: `[section]` and `name=value` lines, `;`
+  comments, case-insensitive names, trimmed values, one pair of quotes removed
+  on read, in-place updates that keep comments and order, and UTF-16 LE with a
+  byte order mark on write. `IniGetStringEx` / `IniSetStringEx` / ... keep
+  ordinary paths on the well-tested profile API and switch to the new engine
+  only at or beyond `MAX_PATH`.
 * **Coverage** — file load/save (`src/Edit.c`), open/save dialogs and the
   directory picker (`src/Dialogs.c`), the directory list (`src/Dlapi.c`), style
   import/export (`src/Styles.c`), window title/MRU/`.lnk` resolution
@@ -277,8 +286,10 @@ zero `MAX_PATH` uses in `src/`.
 * **Tests** - `manifest-long-path` loads the embedded `RT_MANIFEST` and asserts
   `longPathAware`, PerMonitorV2, `asInvoker` and the Windows 10/11 entry;
   `path-helper-search` checks the lookup order and a hit on `PATH` beyond
-  `MAX_PATH`; `long-path-open` creates a 433-character path, opens it through
-  the real executable, and removes the whole tree afterwards.
+  `MAX_PATH`; `ini-file` round-trips a settings file beyond `MAX_PATH` and
+  compares the new engine with the profile API on the reference configuration;
+  `long-path-open` creates a 433-character path, opens it through the real
+  executable, and removes the whole tree afterwards.
 
 Long paths also require the `longPathAware` manifest entry above and, on
 Windows 10, the machine-wide `LongPathsEnabled` policy for some APIs; the
@@ -530,6 +541,7 @@ and return exit code `77` to skip when the application has not been built.
 | --- | --- |
 | `path-helper-strings` | Append, remove file spec, rename/add extension, extended-path conversion both ways, canonicalization, environment expansion |
 | `path-helper-files` | Creating, writing, finding and deleting a directory tree and file beyond `MAX_PATH` (~386 characters) |
+| `ini-file` | Settings engine beyond `MAX_PATH`: round trip, defaults, quotes, key deletion, section replace/clear, UTF-16 LE BOM/CRLF, and equivalence with the profile API on the reference configuration |
 | `dialog-lifecycle` | 17 modal dialogs opened and dismissed against the real executable; regression test for the stack overflow |
 | `error-chain` | Error capture, context ordering, unknown codes, truncation, clearing, thread isolation |
 | `error-dialog` | Message box for an uncreatable file: names the file, appends the cause, process survives dismissal |

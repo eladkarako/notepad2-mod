@@ -30,6 +30,9 @@
     <ClCompile Include="Helpers.c">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="IniFile.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Notepad2.c">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -57,6 +60,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Helpers.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="IniFile.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Notepad2.h">

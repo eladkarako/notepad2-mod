@@ -31,21 +31,34 @@ extern UINT16 g_uWinVer;
 
 
 extern WCHAR szIniFile[MAX_PATH_LONG];
+
+// The Windows profile API cannot address a file at or beyond MAX_PATH: it
+// fails with ERROR_PATH_NOT_FOUND even when the file exists. These wrappers
+// keep using the well-tested profile API for ordinary paths and switch to the
+// IniFile engine for longer ones, so a settings file next to a deeply
+// installed executable still works.
+UINT IniGetStringEx(LPCWSTR lpFile,LPCWSTR lpSection,LPCWSTR lpName,
+                    LPCWSTR lpDefault,LPWSTR lpValue,DWORD cchValue);
+UINT IniGetIntEx(LPCWSTR lpFile,LPCWSTR lpSection,LPCWSTR lpName,int iDefault);
+BOOL IniSetStringEx(LPCWSTR lpFile,LPCWSTR lpSection,LPCWSTR lpName,LPCWSTR lpValue);
+DWORD IniGetSectionEx(LPCWSTR lpFile,LPCWSTR lpSection,LPWSTR lpBuffer,DWORD cchBuffer);
+BOOL IniSetSectionEx(LPCWSTR lpFile,LPCWSTR lpSection,LPCWSTR lpEntries);
+
 #define IniGetString(lpSection,lpName,lpDefault,lpReturnedStr,nSize) \
-  GetPrivateProfileString(lpSection,lpName,lpDefault,lpReturnedStr,nSize,szIniFile)
+  IniGetStringEx(szIniFile,lpSection,lpName,lpDefault,lpReturnedStr,nSize)
 #define IniGetInt(lpSection,lpName,nDefault) \
-  GetPrivateProfileInt(lpSection,lpName,nDefault,szIniFile)
+  IniGetIntEx(szIniFile,lpSection,lpName,nDefault)
 #define IniSetString(lpSection,lpName,lpString) \
-  WritePrivateProfileString(lpSection,lpName,lpString,szIniFile)
+  IniSetStringEx(szIniFile,lpSection,lpName,lpString)
 #define IniDeleteSection(lpSection) \
-  WritePrivateProfileSection(lpSection,NULL,szIniFile)
+  IniSetSectionEx(szIniFile,lpSection,NULL)
 __inline BOOL IniSetInt(LPCWSTR lpSection,LPCWSTR lpName,int i) {
   WCHAR tch[32]; wsprintf(tch,L"%i",i); return IniSetString(lpSection,lpName,tch);
 }
 #define LoadIniSection(lpSection,lpBuf,cchBuf) \
-  GetPrivateProfileSection(lpSection,lpBuf,cchBuf,szIniFile);
+  IniGetSectionEx(szIniFile,lpSection,lpBuf,cchBuf)
 #define SaveIniSection(lpSection,lpBuf) \
-  WritePrivateProfileSection(lpSection,lpBuf,szIniFile)
+  IniSetSectionEx(szIniFile,lpSection,lpBuf)
 int IniSectionGetString(LPCWSTR,LPCWSTR,LPCWSTR,LPWSTR,int);
 int IniSectionGetInt(LPCWSTR,LPCWSTR,int);
 BOOL IniSectionSetString(LPWSTR,LPCWSTR,LPCWSTR);

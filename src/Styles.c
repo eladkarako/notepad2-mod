@@ -2761,7 +2761,7 @@ BOOL Style_Import(HWND hwnd)
     int   cchIniSection = (int)LocalSize(pIniSection)/sizeof(WCHAR);
 
     for (iLexer = 0; iLexer < NUMLEXERS; iLexer++) {
-      if (GetPrivateProfileSection(pLexArray[iLexer]->pszName,pIniSection,cchIniSection,szFile)) {
+      if (IniGetSectionEx(szFile,pLexArray[iLexer]->pszName,pIniSection,cchIniSection)) {
         if (!IniSectionGetString(pIniSection,L"FileNameExtensions",pLexArray[iLexer]->pszDefExt,
               pLexArray[iLexer]->szExtensions,COUNTOF(pLexArray[iLexer]->szExtensions)))
           lstrcpyn(pLexArray[iLexer]->szExtensions,pLexArray[iLexer]->pszDefExt,
@@ -2829,7 +2829,7 @@ BOOL Style_Export(HWND hwnd)
         IniSectionSetString(pIniSection,pLexArray[iLexer]->Styles[i].pszName,pLexArray[iLexer]->Styles[i].szValue);
         i++;
       }
-      if (!WritePrivateProfileSection(pLexArray[iLexer]->pszName,pIniSection,szFile))
+      if (!IniSetSectionEx(szFile,pLexArray[iLexer]->pszName,pIniSection))
         dwError = GetLastError();
       ZeroMemory(pIniSection,cchIniSection);
     }
