@@ -172,6 +172,7 @@ Tests
 + resources/tools/tests/long-path-open.c: 433-character path loaded through the real executable (e9ec8a4)
 * resources/tools/tests/long-path-open.c: walks the tree with FindFirstFileW to remove it, waits for a terminated application, fails if the tree remains (449f72e)
 + resources/tools/tests/mimalloc-override.c: malloc, calloc, realloc, _msize and _aligned_malloc are mimalloc-owned (67ae0f5)
+* resources/tools/tests/error-chain.c: also checks that Err_GetCode returns the captured code and 0 after clearing (d808706)
 
 Documentation
 
