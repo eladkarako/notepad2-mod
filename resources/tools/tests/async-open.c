@@ -1,3 +1,5 @@
+// uses: PathHelper.c
+//
 // Asynchronous open integration test.
 //
 // Interactive opens read the file on the shared worker pool and apply it when
@@ -5,10 +7,11 @@
 // dialog, which is the only interactive open that can be automated:
 //
 //   1. run the application on first.txt so the file is stored in the MRU,
-//   2. run it again on second.txt,
-//   3. open the recent-files dialog, move the selection to first.txt and press
-//      OK, and
-//   4. wait for the window title to name first.txt.
+//   2. run it again on a file in a tree longer than MAX_PATH,
+//   3. run it on second.txt, then switch to the deep file and to first.txt
+//      through the recent-files dialog and wait for the titles to change,
+//   4. request the deep file again and close the window immediately, so the
+//      close races the background read.
 //
 // The application under test is taken from NP2_TEST_EXE, or from
 // bin/x64/Release/notepad2.exe relative to the repository root. The test exits
@@ -20,6 +23,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <wchar.h>
+#include "PathHelper.h"
 
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "comctl32.lib")
@@ -130,8 +135,9 @@ static BOOL WaitForClose(HWND hwnd)
 static BOOL FindApplicationPath(WCHAR *buffer,size_t count)
 {
   DWORD length = GetEnvironmentVariableW(L"NP2_TEST_EXE",buffer,(DWORD)count);
-  if (length > 0 && length < count)
-    return GetFileAttributesW(buffer) != INVALID_FILE_ATTRIBUTES;
+  if (length > 0 && length < count &&
+      GetFileAttributesW(buffer) != INVALID_FILE_ATTRIBUTES)
+    return TRUE;
 
   wcscpy_s(buffer,count,L"bin\\x64\\Release\\notepad2.exe");
   if (GetFileAttributesW(buffer) != INVALID_FILE_ATTRIBUTES)
@@ -153,13 +159,11 @@ static BOOL CreateTestFolder(WCHAR *folder,size_t count)
   return CreateDirectoryW(folder,NULL) != 0;
 }
 
-static BOOL WriteTestFile(const WCHAR *folder,const WCHAR *name,const char *text)
+static BOOL WriteFileAt(const WCHAR *path,const char *text)
 {
-  WCHAR path[MAX_PATH];
   HANDLE handle;
   DWORD written = 0;
 
-  swprintf_s(path,_countof(path),L"%ls\\%ls",folder,name);
   handle = CreateFileW(path,GENERIC_WRITE,0,NULL,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,NULL);
   if (handle == INVALID_HANDLE_VALUE)
     return FALSE;
@@ -169,26 +173,88 @@ static BOOL WriteTestFile(const WCHAR *folder,const WCHAR *name,const char *text
   return TRUE;
 }
 
-static void RemoveTestFolder(const WCHAR *folder)
+static BOOL WriteTestFile(const WCHAR *folder,const WCHAR *name,const char *text)
 {
-  WCHAR path[MAX_PATH * 2];
+  WCHAR path[MAX_PATH_LONG];
 
-  swprintf_s(path,_countof(path),L"%ls\\first.txt",folder);
-  DeleteFileW(path);
-  swprintf_s(path,_countof(path),L"%ls\\second.txt",folder);
-  DeleteFileW(path);
-  swprintf_s(path,_countof(path),L"%ls\\notepad2.ini",folder);
-  DeleteFileW(path);
-  swprintf_s(path,_countof(path),L"%ls\\notepad2.exe",folder);
-  DeleteFileW(path);
-  RemoveDirectory(folder);
+  swprintf_s(path,_countof(path),L"%ls\\%ls",folder,name);
+  return WriteFileAt(path,text);
+}
+
+// Builds a path longer than MAX_PATH below the test folder. Ten segments of 32
+// characters keep every component well below the 255-character limit.
+static void BuildDeepPath(const WCHAR *folder,WCHAR *deep,size_t count)
+{
+  int i;
+
+  wcscpy_s(deep,count,folder);
+  for (i = 0; i < 10; i++)
+    wcscat_s(deep,count,L"\\abcdefghijklmnopqrstuvwxyz012345");
+}
+
+static BOOL RemoveTreeRecursive(const WCHAR *directory)
+{
+  WCHAR *pattern;
+  WCHAR *child;
+  WIN32_FIND_DATAW data;
+  HANDLE find;
+  size_t length = wcslen(directory);
+  BOOL ok = TRUE;
+
+  // The deep tree makes fixed-size buffers on the stack expensive at every
+  // recursion level, so the two paths live on the heap.
+  pattern = (WCHAR *)malloc((length + 3) * sizeof(WCHAR));
+  child = (WCHAR *)malloc((length + MAX_PATH + 2) * sizeof(WCHAR));
+  if (pattern == NULL || child == NULL) {
+    free(pattern);
+    free(child);
+    return FALSE;
+  }
+
+  swprintf_s(pattern,length + 3,L"%ls\\*",directory);
+  find = FindFirstFileW(pattern,&data);
+  if (find != INVALID_HANDLE_VALUE) {
+    do {
+      if (lstrcmpW(data.cFileName,L".") == 0 ||
+          lstrcmpW(data.cFileName,L"..") == 0)
+        continue;
+      swprintf_s(child,length + MAX_PATH + 2,L"%ls\\%ls",directory,data.cFileName);
+      if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+        if (!RemoveTreeRecursive(child))
+          ok = FALSE;
+      } else {
+        SetFileAttributesW(child,FILE_ATTRIBUTE_NORMAL);
+        if (!DeleteFileW(child))
+          ok = FALSE;
+      }
+    } while (FindNextFileW(find,&data));
+    FindClose(find);
+  }
+
+  if (!RemoveDirectoryW(directory))
+    ok = FALSE;
+
+  free(pattern);
+  free(child);
+  return ok;
+}
+
+static BOOL RemoveTree(const WCHAR *root)
+{
+  WCHAR path[MAX_PATH_LONG];
+
+  if (!PathToExtendedPath(root,path,_countof(path)))
+    return FALSE;
+
+  RemoveTreeRecursive(path);
+  return GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES;
 }
 
 static BOOL StartApplication(const WCHAR *folder,const WCHAR *executable,
                              const WCHAR *file,PROCESS_INFORMATION *process,
                              HWND *main)
 {
-  WCHAR commandLine[MAX_PATH * 3];
+  WCHAR commandLine[MAX_PATH_LONG];
   STARTUPINFOW startup;
 
   swprintf_s(commandLine,_countof(commandLine),L"\"%ls\" -n \"%ls\"",executable,file);
@@ -215,16 +281,69 @@ static BOOL StopApplication(PROCESS_INFORMATION *process,HWND main)
   return exitCode == 0;
 }
 
+// Opens the recent-files dialog, moves the selection down iDown times and
+// confirms it. The dialog closes before the background load is submitted, so
+// the caller can watch the title.
+static BOOL OpenThroughRecent(HWND main,DWORD pid,int iDown)
+{
+  HWND dialog = NULL;
+  HWND list;
+  int i;
+
+  if (!PostMessageW(main,WM_COMMAND,IDM_FILE_RECENT,0) ||
+      !WaitForWindow(pid,TRUE,&dialog))
+    return FALSE;
+
+  list = FindWindowExW(dialog,NULL,L"SysListView32",NULL);
+  if (list == NULL) {
+    PostMessageW(dialog,WM_COMMAND,IDCANCEL,0);
+    return FALSE;
+  }
+
+  for (i = 0; i < iDown; i++) {
+    SendMessageW(list,WM_KEYDOWN,VK_DOWN,0);
+    SendMessageW(list,WM_KEYUP,VK_DOWN,0);
+  }
+
+  SendMessageW(dialog,WM_COMMAND,IDOK,0);
+  return WaitForClose(dialog);
+}
+
+static BOOL RunOnce(const WCHAR *folder,const WCHAR *executable,
+                    const WCHAR *file,const WCHAR *title)
+{
+  PROCESS_INFORMATION process;
+  HWND main = NULL;
+  BOOL ok = FALSE;
+
+  if (StartApplication(folder,executable,file,&process,&main))
+    ok = WaitForTitleContaining(main,title) && StopApplication(&process,main);
+
+  if (process.hProcess != NULL) {
+    if (WaitForSingleObject(process.hProcess,0) != WAIT_OBJECT_0)
+      TerminateProcess(process.hProcess,1);
+    WaitForSingleObject(process.hProcess,5000);
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+  }
+
+  return ok;
+}
+
 int wmain(void)
 {
   WCHAR application[MAX_PATH];
-  WCHAR folder[MAX_PATH];
-  WCHAR executable[MAX_PATH];
-  WCHAR first[MAX_PATH];
-  WCHAR second[MAX_PATH];
+  WCHAR folder[MAX_PATH_LONG];
+  WCHAR executable[MAX_PATH_LONG];
+  WCHAR first[MAX_PATH_LONG];
+  WCHAR second[MAX_PATH_LONG];
+  WCHAR deep[MAX_PATH_LONG];
+  WCHAR deepFile[MAX_PATH_LONG];
+  WCHAR deepName[MAX_PATH_LONG];
+  WCHAR *fileName;
   HWND main = NULL;
-  HWND dialog = NULL;
   PROCESS_INFORMATION process;
+  DWORD exitCode = 0;
   BOOL ok = TRUE;
 
   if (!FindApplicationPath(application,_countof(application))) {
@@ -241,41 +360,63 @@ int wmain(void)
   swprintf_s(first,_countof(first),L"%ls\\first.txt",folder);
   swprintf_s(second,_countof(second),L"%ls\\second.txt",folder);
 
+  BuildDeepPath(folder,deep,_countof(deep));
+  swprintf_s(deepFile,_countof(deepFile),L"%ls\\deep-target.txt",deep);
+  fileName = wcsrchr(deepFile,L'\\');
+  wcscpy_s(deepName,_countof(deepName),(fileName != NULL) ? fileName + 1 : deepFile);
+
+  if (wcslen(deepFile) <= MAX_PATH) {
+    wprintf(L"FAIL: the test path is not longer than MAX_PATH\n");
+    RemoveTree(folder);
+    return 1;
+  }
+
   if (!CopyFileW(application,executable,FALSE) ||
       !WriteTestFile(folder,L"first.txt","first file\r\n") ||
-      !WriteTestFile(folder,L"second.txt","second file\r\n")) {
+      !WriteTestFile(folder,L"second.txt","second file\r\n") ||
+      !PathCreateDirectoryTree(deep)) {
     wprintf(L"FAIL: could not prepare the test folder\n");
-    RemoveTestFolder(folder);
+    RemoveTree(folder);
     return 1;
   }
 
-  // First run: put first.txt into the recent list and save the settings.
-  wprintf(L"Storing first.txt in the recent list ... ");
+  {
+    HANDLE handle = PathCreateFile(deepFile,GENERIC_WRITE,FILE_SHARE_READ,NULL,
+                                   CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,NULL);
+    DWORD written = 0;
+
+    if (handle == INVALID_HANDLE_VALUE) {
+      wprintf(L"FAIL: could not create the deep file (error %lu)\n",GetLastError());
+      RemoveTree(folder);
+      return 1;
+    }
+    WriteFile(handle,"deep file payload\r\n",18,&written,NULL);
+    CloseHandle(handle);
+  }
+
+  // Two runs store first.txt and then the deep file in the recent list.
+  wprintf(L"Storing first.txt and the deep file in the recent list ... ");
   fflush(stdout);
-  if (!StartApplication(folder,executable,first,&process,&main) ||
-      !WaitForTitleContaining(main,L"first.txt")) {
-    wprintf(L"FAIL: first run did not open the file\n");
-    RemoveTestFolder(folder);
+  if (!RunOnce(folder,executable,first,L"first.txt") ||
+      !RunOnce(folder,executable,deepFile,deepName)) {
+    wprintf(L"FAIL: the recent list could not be seeded\n");
+    RemoveTree(folder);
     return 1;
   }
-  if (!StopApplication(&process,main)) {
-    wprintf(L"FAIL: first run did not close cleanly\n");
-    TerminateProcess(process.hProcess,1);
-    CloseHandle(process.hThread);
-    CloseHandle(process.hProcess);
-    RemoveTestFolder(folder);
-    return 1;
-  }
-  CloseHandle(process.hThread);
-  CloseHandle(process.hProcess);
   wprintf(L"ok\n");
 
-  // Second run: open second.txt, then switch to first.txt through the dialog.
+  // Third run: second.txt is current; the list is [second, deep, first].
   wprintf(L"Launching with second.txt ... ");
   fflush(stdout);
   if (!StartApplication(folder,executable,second,&process,&main)) {
     wprintf(L"FAIL: the application did not start\n");
-    RemoveTestFolder(folder);
+    if (process.hProcess != NULL) {
+      TerminateProcess(process.hProcess,1);
+      WaitForSingleObject(process.hProcess,5000);
+      CloseHandle(process.hThread);
+      CloseHandle(process.hProcess);
+    }
+    RemoveTree(folder);
     return 1;
   }
   if (!WaitForTitleContaining(main,L"second.txt")) {
@@ -285,46 +426,18 @@ int wmain(void)
   }
   wprintf(L"ok\n");
 
-  wprintf(L"Opening first.txt through the recent list ... ");
+  wprintf(L"Opening the deep file through the recent list ... ");
   fflush(stdout);
-  if (!PostMessageW(main,WM_COMMAND,IDM_FILE_RECENT,0) ||
-      !WaitForWindow(process.dwProcessId,TRUE,&dialog)) {
-    wprintf(L"FAIL: the recent-files dialog did not appear\n");
+  if (!OpenThroughRecent(main,process.dwProcessId,1)) {
+    wprintf(L"FAIL: the recent-files dialog did not confirm\n");
     ok = FALSE;
     goto cleanup;
   }
-
-  {
-    HWND list = FindWindowExW(dialog,NULL,L"SysListView32",NULL);
-    if (list == NULL) {
-      wprintf(L"FAIL: the list view was not found\n");
-      ok = FALSE;
-      goto cleanup;
-    }
-
-    // Item 0 is second.txt (just loaded); one step down selects first.txt.
-    PostMessageW(list,WM_KEYDOWN,VK_DOWN,0);
-    PostMessageW(list,WM_KEYUP,VK_DOWN,0);
-    Sleep(100);
-    if (!PostMessageW(dialog,WM_COMMAND,IDOK,0)) {
-      wprintf(L"FAIL: could not confirm the dialog\n");
-      ok = FALSE;
-      goto cleanup;
-    }
-  }
-
-  if (!WaitForClose(dialog)) {
-    wprintf(L"FAIL: the dialog did not close (nothing selected?)\n");
+  if (!WaitForTitleContaining(main,deepName)) {
+    wprintf(L"FAIL: the deep file was not opened in the background\n");
     ok = FALSE;
     goto cleanup;
   }
-
-  if (!WaitForTitleContaining(main,L"first.txt")) {
-    wprintf(L"FAIL: first.txt was not opened in the background\n");
-    ok = FALSE;
-    goto cleanup;
-  }
-
   if (WaitForSingleObject(process.hProcess,0) == WAIT_OBJECT_0) {
     wprintf(L"FAIL: the application exited while loading\n");
     ok = FALSE;
@@ -332,23 +445,57 @@ int wmain(void)
   }
   wprintf(L"ok\n");
 
-  wprintf(L"Closing the application ... ");
+  // The list is now [deep, second, first].
+  wprintf(L"Opening first.txt through the recent list ... ");
   fflush(stdout);
-  if (!StopApplication(&process,main)) {
-    wprintf(L"FAIL: the application did not close cleanly\n");
+  if (!OpenThroughRecent(main,process.dwProcessId,2)) {
+    wprintf(L"FAIL: the recent-files dialog did not confirm\n");
     ok = FALSE;
+    goto cleanup;
   }
-  else
-    wprintf(L"ok\n");
+  if (!WaitForTitleContaining(main,L"first.txt")) {
+    wprintf(L"FAIL: first.txt was not opened in the background\n");
+    ok = FALSE;
+    goto cleanup;
+  }
+  wprintf(L"ok\n");
+
+  // The list is now [first, deep, second]; close while the read may still be
+  // running. The window must join the job and exit cleanly either way.
+  wprintf(L"Closing while the deep file is loading ... ");
+  fflush(stdout);
+  if (!OpenThroughRecent(main,process.dwProcessId,1)) {
+    wprintf(L"FAIL: the recent-files dialog did not confirm\n");
+    ok = FALSE;
+    goto cleanup;
+  }
+  PostMessageW(main,WM_CLOSE,0,0);
+  if (WaitForSingleObject(process.hProcess,TIMEOUT_MS) != WAIT_OBJECT_0) {
+    wprintf(L"FAIL: the application did not close during a load\n");
+    ok = FALSE;
+    goto cleanup;
+  }
+  GetExitCodeProcess(process.hProcess,&exitCode);
+  if (exitCode != 0) {
+    wprintf(L"FAIL: the application exited with code %lu\n",exitCode);
+    ok = FALSE;
+    goto cleanup;
+  }
+  wprintf(L"ok\n");
 
 cleanup:
-  if (!ok) {
-    if (WaitForSingleObject(process.hProcess,0) != WAIT_OBJECT_0)
-      TerminateProcess(process.hProcess,1);
+  if (WaitForSingleObject(process.hProcess,0) != WAIT_OBJECT_0) {
+    TerminateProcess(process.hProcess,1);
+    WaitForSingleObject(process.hProcess,5000);
   }
 
   CloseHandle(process.hThread);
   CloseHandle(process.hProcess);
-  RemoveTestFolder(folder);
+
+  if (!RemoveTree(folder)) {
+    wprintf(L"FAIL: could not remove %ls\n",folder);
+    ok = FALSE;
+  }
+
   return ok ? 0 : 1;
 }

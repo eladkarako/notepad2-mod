@@ -518,7 +518,8 @@ thread:
 * `resources/tools/tests/worker-pool.c` proves parallel execution, a full drain
   and orderly shutdown; `recent-files.c` opens and closes the dialog while icon
   jobs are still in flight, and `async-open.c` switches documents through the
-  recent list and waits for the background load to apply.
+  recent list (including a file in a tree longer than `MAX_PATH`) and closes the
+  window while a read may still be running.
 
 </details>
 
@@ -601,7 +602,7 @@ and return exit code `77` to skip when the application has not been built.
 | `error-dialog` | Message box for an uncreatable file: names the file, appends the cause, process survives dismissal |
 | `worker-pool` | Two blocking jobs run on two different threads, `WorkerPool_Wait` drains the queue, 100 counting jobs complete, shutdown joins the threads |
 | `recent-files` | The recent-files dialog is opened and closed repeatedly while its icon jobs are in flight; the process stays alive |
-| `async-open` | Switches documents through the recent-files dialog and waits for the background read to apply the new title; the MRU is seeded by a first run and the settings file is exercised |
+| `async-open` | Switches documents through the recent-files dialog, including one in a tree longer than `MAX_PATH`, and closes the window while a read may still be running; the MRU is seeded by earlier runs and the settings file is exercised |
 
 ## Configuration and portability
 
