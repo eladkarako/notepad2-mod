@@ -56,6 +56,26 @@ static BOOL    FileLoadAsync(BOOL,BOOL,BOOL,BOOL,LPCWSTR);
 static LRESULT HandleFileLoaded(HWND,WPARAM);
 static void    AsyncFileLoad_Cancel(void);
 
+typedef struct tagAsyncFileLoad
+{
+  HWND  hwnd;                 // main window the result is posted to
+  UINT  uId;                  // matches the posted message
+  WCHAR szFile[MAX_PATH_LONG];
+  BOOL  bNoEncDetect;
+  BOOL  bAllowLargeFile;
+  DWORD dwFileSizeLimit;
+  int   iForceEncoding;       // snapshot of iSrcEncoding
+  int   iWeakEncoding;        // snapshot of iWeakSrcEncoding
+  BOOL  bSuccess;
+  DWORD dwError;              // root cause of a failed read
+  LONG volatile bCancel;
+  EDITFILEDATA data;
+
+} ASYNCFILELOAD, *LPASYNCFILELOAD;
+
+static ASYNCFILELOAD *g_pAsyncLoad = NULL;
+static LONG g_lAsyncLoadId = 0;
+
 HWND      hwndStatus;
 HWND      hwndToolbar;
 HWND      hwndReBar;
@@ -1103,6 +1123,11 @@ static LRESULT HandleCopyData(HWND hwnd,PCOPYDATASTRUCT pcds)
 
       BOOL bOpened = FALSE;
       iSrcEncoding = params->iSrcEncoding;
+
+      // A background load still running would own the document; this handover
+      // acts on the loaded text and has to replace it.
+      if (g_pAsyncLoad != NULL)
+        AsyncFileLoad_Cancel();
 
       if (PathIsDirectoryLong(&params->wchData)) {
         WCHAR tchFile[MAX_PATH_LONG];
@@ -2732,6 +2757,9 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
   {
 
     case IDM_FILE_NEW:
+      // A background load owns the document; "New" replaces it.
+      if (g_pAsyncLoad != NULL)
+        AsyncFileLoad_Cancel();
       FileLoad(FALSE,TRUE,FALSE,FALSE,L"");
       break;
 
@@ -7090,26 +7118,6 @@ static void FileLoadComplete(LPCWSTR pszFileName,BOOL bReload,BOOL bUnicodeErr)
 //  arrives. Reloads, startup and the single-instance handover stay synchronous
 //  because their callers act on the loaded text immediately.
 //
-typedef struct tagAsyncFileLoad
-{
-  HWND  hwnd;                 // main window the result is posted to
-  UINT  uId;                  // matches the posted message
-  WCHAR szFile[MAX_PATH_LONG];
-  BOOL  bNoEncDetect;
-  BOOL  bAllowLargeFile;
-  DWORD dwFileSizeLimit;
-  int   iForceEncoding;       // snapshot of iSrcEncoding
-  int   iWeakEncoding;        // snapshot of iWeakSrcEncoding
-  BOOL  bSuccess;
-  DWORD dwError;              // root cause of a failed read
-  LONG volatile bCancel;
-  EDITFILEDATA data;
-
-} ASYNCFILELOAD, *LPASYNCFILELOAD;
-
-static ASYNCFILELOAD *g_pAsyncLoad = NULL;
-static LONG g_lAsyncLoadId = 0;
-
 static void AsyncFileLoad_Run(void *pvContext)
 {
   LPASYNCFILELOAD pLoad = (LPASYNCFILELOAD)pvContext;
