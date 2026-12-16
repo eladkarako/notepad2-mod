@@ -25,9 +25,19 @@ the look and feel come first.
   thread for insertion. Use a dedicated struct for the transfer and free it in
   the UI thread. `EditReadFile()` / `EditApplyFile()` are the concrete split:
   the read detects and converts off-thread, the apply sets the codepage and the
-  document on the UI thread. Keep one job per document: a new open cancels and
-  joins the previous one with `WorkerPool_Wait()` before its context is freed,
-  and posted results carry an id so a late message cannot apply to a newer job.
+  document on the UI thread. `EditSavePrepare()` / `EditSaveWrite()` split a
+  save the other way: the prepare applies the line-ending and trailing-blank
+  fix-ups, opens the target and snapshots the text on the UI thread, the write
+  converts and writes the snapshot without touching a window. Keep one job per
+  document: a new open cancels and joins the previous one with
+  `WorkerPool_Wait()` before its context is freed, and posted results carry an
+  id so a late message cannot apply to a newer job. A save cannot be cancelled
+  once the write started, so callers that need the result join it first.
+* **Editable document during a background save**: because the document stays
+  editable, record a change counter (`SCN_MODIFIED` with `SC_MOD_INSERTTEXT` /
+  `SC_MOD_DELETETEXT`) at the snapshot and only move the save point and clear
+  the modified marker when it is unchanged at completion; otherwise the text
+  changed while it was written and must stay marked unsaved.
 * **Large searches / replace-all**: run the scan on a worker, post progress,
   and apply edits in batches on the UI thread.
 * **Syntax / word counts**: compute off-thread, publish immutable results.

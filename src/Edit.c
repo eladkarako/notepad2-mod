@@ -1641,24 +1641,44 @@ BOOL EditLoadFile(
 
 //=============================================================================
 //
-//  EditSaveFile()
+//  EditSaveData_Clear()
 //
-BOOL EditSaveFile(
-       HWND hwnd,
-       LPCWSTR pszFile,
-       int iEncoding,
-       BOOL *pbCancelDataLoss,
-       BOOL bSaveCopy)
+//  Releases a prepared save: closes the file handle when the write never
+//  happened and frees the text snapshot.
+//
+void EditSaveData_Clear(LPEDITSAVEDATA pData)
+{
+
+  if (pData->hFile != NULL)
+    CloseHandle(pData->hFile);
+
+  if (pData->pszText != NULL)
+    GlobalFree(pData->pszText);
+
+  ZeroMemory(pData,sizeof(EDITSAVEDATA));
+
+}
+
+
+//=============================================================================
+//
+//  EditSavePrepare()
+//
+//  Runs on the UI thread: applies the line-ending and trailing-blank fix-ups,
+//  opens the target file and takes a snapshot of the document. EditSaveWrite()
+//  then converts and writes the snapshot without touching a window, so it can
+//  run on a worker thread.
+//
+BOOL EditSavePrepare(HWND hwnd,LPCWSTR pszFile,int iEncoding,LPEDITSAVEDATA pData)
 {
 
   HANDLE hFile;
-  BOOL   bWriteSuccess;
+  char*  lpData;
+  DWORD  cbData;
 
-  char* lpData;
-  DWORD cbData;
-  DWORD dwBytesWritten;
+  ZeroMemory(pData,sizeof(EDITSAVEDATA));
 
-  *pbCancelDataLoss = FALSE;
+  pData->iEncoding = iEncoding;
 
   Err_Clear();
 
@@ -1692,6 +1712,8 @@ BOOL EditSaveFile(
   if (hFile == INVALID_HANDLE_VALUE)
     return FALSE;
 
+  pData->hFile = hFile;
+
   // ensure consistent line endings
   if (bFixLineEndings) {
     SendMessage(hwnd,SCI_CONVERTEOLS,SendMessage(hwnd,SCI_GETEOLMODE,0,0),0);
@@ -1707,10 +1729,43 @@ BOOL EditSaveFile(
   lpData = GlobalAlloc(GPTR,cbData + 1);
   if (NULL == lpData) {
     Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
-    CloseHandle(hFile);
+    EditSaveData_Clear(pData);
     return FALSE;
   }
   SendMessage(hwnd,SCI_GETTEXT,GlobalSize(lpData),(LPARAM)lpData);
+
+  pData->pszText = lpData;
+  pData->cbText = cbData;
+
+  return TRUE;
+
+}
+
+
+//=============================================================================
+//
+//  EditSaveWrite()
+//
+//  Converts the snapshot to the requested encoding and writes it to the file
+//  opened by EditSavePrepare(). No window is touched, so this runs on a worker
+//  thread. A lossy conversion (characters the codepage cannot represent) is
+//  only reported: the caller asks the user and calls again with
+//  bAllowDataLoss set, which then writes the substituted text.
+//
+BOOL EditSaveWrite(LPEDITSAVEDATA pData,BOOL bAllowDataLoss)
+{
+
+  HANDLE hFile = pData->hFile;
+  BOOL   bWriteSuccess = FALSE;
+  BOOL   bFailed = FALSE;
+  char*  lpData = pData->pszText;
+  DWORD  cbData = pData->cbText;
+  DWORD  dwBytesWritten;
+
+  Err_Clear();
+
+  pData->bSuccess = FALSE;
+  pData->bDataLoss = FALSE;
 
   if (cbData == 0) {
     bWriteSuccess = SetEndOfFile(hFile);
@@ -1743,7 +1798,7 @@ BOOL EditSaveFile(
       }
     }*/
 
-    if (mEncoding[iEncoding].uFlags & NCP_UNICODE)
+    if (mEncoding[pData->iEncoding].uFlags & NCP_UNICODE)
     {
       LPWSTR lpDataWide;
       int    cbDataWide;
@@ -1753,116 +1808,161 @@ BOOL EditSaveFile(
       lpDataWide = GlobalAlloc(GPTR,cbData * 2 + 16);
       if (NULL == lpDataWide) {
         Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
-        GlobalFree(lpData);
-        CloseHandle(hFile);
-        return FALSE;
+        bFailed = TRUE;
       }
-      cbDataWide = MultiByteToWideChar(CP_UTF8,0,lpData,cbData,lpDataWide,(int)GlobalSize(lpDataWide)/sizeof(WCHAR));
+      else {
+        cbDataWide = MultiByteToWideChar(CP_UTF8,0,lpData,cbData,lpDataWide,(int)GlobalSize(lpDataWide)/sizeof(WCHAR));
 
-      if (mEncoding[iEncoding].uFlags & NCP_UNICODE_BOM) {
-        if (mEncoding[iEncoding].uFlags & NCP_UNICODE_REVERSE)
-          WriteFile(hFile,(LPCVOID)"\xFE\xFF",2,&dwBytesWritten,NULL);
-        else
-          WriteFile(hFile,(LPCVOID)"\xFF\xFE",2,&dwBytesWritten,NULL);
+        if (mEncoding[pData->iEncoding].uFlags & NCP_UNICODE_BOM) {
+          if (mEncoding[pData->iEncoding].uFlags & NCP_UNICODE_REVERSE)
+            WriteFile(hFile,(LPCVOID)"\xFE\xFF",2,&dwBytesWritten,NULL);
+          else
+            WriteFile(hFile,(LPCVOID)"\xFF\xFE",2,&dwBytesWritten,NULL);
+        }
+
+        if (mEncoding[pData->iEncoding].uFlags & NCP_UNICODE_REVERSE)
+          _swab((char*)lpDataWide,(char*)lpDataWide,cbDataWide * sizeof(WCHAR));
+
+        bWriteSuccess = WriteFile(hFile,lpDataWide,cbDataWide * sizeof(WCHAR),&dwBytesWritten,NULL);
+        Err_CaptureLastError();
+
+        GlobalFree(lpDataWide);
       }
-
-      if (mEncoding[iEncoding].uFlags & NCP_UNICODE_REVERSE)
-        _swab((char*)lpDataWide,(char*)lpDataWide,cbDataWide * sizeof(WCHAR));
-
-      bWriteSuccess = WriteFile(hFile,lpDataWide,cbDataWide * sizeof(WCHAR),&dwBytesWritten,NULL);
-      Err_CaptureLastError();
-
-      GlobalFree(lpDataWide);
-      GlobalFree(lpData);
     }
 
-    else if (mEncoding[iEncoding].uFlags & NCP_UTF8)
+    else if (mEncoding[pData->iEncoding].uFlags & NCP_UTF8)
     {
       SetEndOfFile(hFile);
 
-      if (mEncoding[iEncoding].uFlags & NCP_UTF8_SIGN)
+      if (mEncoding[pData->iEncoding].uFlags & NCP_UTF8_SIGN)
         WriteFile(hFile,(LPCVOID)"\xEF\xBB\xBF",3,&dwBytesWritten,NULL);
 
       bWriteSuccess = WriteFile(hFile,lpData,cbData,&dwBytesWritten,NULL);
       Err_CaptureLastError();
-
-      GlobalFree(lpData);
     }
 
-    else if (mEncoding[iEncoding].uFlags & NCP_8BIT) {
+    else if (mEncoding[pData->iEncoding].uFlags & NCP_8BIT) {
 
       BOOL bCancelDataLoss = FALSE;
-      UINT uCodePage = mEncoding[iEncoding].uCodePage;
+      UINT uCodePage = mEncoding[pData->iEncoding].uCodePage;
 
       LPWSTR lpDataWide = GlobalAlloc(GPTR,cbData * 2 + 16);
+      char*  lpConverted = NULL;
+      DWORD  cbConverted = 0;
       int    cbDataWide;
 
       if (NULL == lpDataWide) {
         Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
-        GlobalFree(lpData);
-        CloseHandle(hFile);
-        return FALSE;
+        bFailed = TRUE;
       }
-      cbDataWide = MultiByteToWideChar(CP_UTF8,0,lpData,cbData,lpDataWide,(int)GlobalSize(lpDataWide)/sizeof(WCHAR));
+      else {
+        cbDataWide = MultiByteToWideChar(CP_UTF8,0,lpData,cbData,lpDataWide,(int)GlobalSize(lpDataWide)/sizeof(WCHAR));
 
-      // Special cases: 42, 50220, 50221, 50222, 50225, 50227, 50229, 54936, 57002-11, 65000, 65001
-      if (uCodePage == CP_UTF7 || uCodePage == 54936) {
-        GlobalFree(lpData);
-        lpData = GlobalAlloc(GPTR,GlobalSize(lpDataWide)*2);
-        if (NULL == lpData) {
+        // Special cases: 42, 50220, 50221, 50222, 50225, 50227, 50229, 54936, 57002-11, 65000, 65001
+        if (uCodePage == CP_UTF7 || uCodePage == 54936)
+          lpConverted = GlobalAlloc(GPTR,GlobalSize(lpDataWide)*2);
+        else
+          lpConverted = GlobalAlloc(GPTR,cbDataWide * 2 + 16);
+
+        if (NULL == lpConverted) {
           Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
-          GlobalFree(lpDataWide);
-          CloseHandle(hFile);
-          return FALSE;
+          bFailed = TRUE;
+        }
+        else if (uCodePage == CP_UTF7 || uCodePage == 54936)
+          cbConverted = WideCharToMultiByte(uCodePage,0,lpDataWide,cbDataWide,lpConverted,(int)GlobalSize(lpConverted),NULL,NULL);
+        else {
+          cbConverted = WideCharToMultiByte(uCodePage,WC_NO_BEST_FIT_CHARS,lpDataWide,cbDataWide,lpConverted,(int)GlobalSize(lpConverted),NULL,&bCancelDataLoss);
+          if (!bCancelDataLoss)
+            cbConverted = WideCharToMultiByte(uCodePage,0,lpDataWide,cbDataWide,lpConverted,(int)GlobalSize(lpConverted),NULL,NULL);
+        }
+
+        GlobalFree(lpDataWide);
+      }
+
+      // Keep the snapshot intact: the caller may ask the user and call again,
+      // so the conversion still starts from the original text.
+      if (!bFailed) {
+        if (bCancelDataLoss && !bAllowDataLoss)
+          pData->bDataLoss = TRUE;
+        else {
+          SetEndOfFile(hFile);
+          bWriteSuccess = WriteFile(hFile,lpConverted,cbConverted,&dwBytesWritten,NULL);
+          Err_CaptureLastError();
         }
       }
-      else
-        ZeroMemory(lpData,GlobalSize(lpData));
 
-      if (uCodePage == CP_UTF7 || uCodePage == 54936)
-        cbData = WideCharToMultiByte(uCodePage,0,lpDataWide,cbDataWide,lpData,(int)GlobalSize(lpData),NULL,NULL);
-      else {
-        cbData = WideCharToMultiByte(uCodePage,WC_NO_BEST_FIT_CHARS,lpDataWide,cbDataWide,lpData,(int)GlobalSize(lpData),NULL,&bCancelDataLoss);
-        if (!bCancelDataLoss) {
-          cbData = WideCharToMultiByte(uCodePage,0,lpDataWide,cbDataWide,lpData,(int)GlobalSize(lpData),NULL,NULL);
-          bCancelDataLoss = FALSE;
-        }
-      }
-      GlobalFree(lpDataWide);
-
-      if (!bCancelDataLoss || InfoBox(MBOKCANCEL,L"MsgConv3",IDS_ERR_UNICODE2) == IDOK) {
-        SetEndOfFile(hFile);
-        bWriteSuccess = WriteFile(hFile,lpData,cbData,&dwBytesWritten,NULL);
-        Err_CaptureLastError();
-      }
-      else {
-        bWriteSuccess = FALSE;
-        *pbCancelDataLoss = TRUE;
-      }
-
-      GlobalFree(lpData);
+      if (lpConverted != NULL)
+        GlobalFree(lpConverted);
     }
 
     else {
       SetEndOfFile(hFile);
       bWriteSuccess = WriteFile(hFile,lpData,cbData,&dwBytesWritten,NULL);
       Err_CaptureLastError();
-      GlobalFree(lpData);
     }
   }
 
-  CloseHandle(hFile);
-
-  if (bWriteSuccess)
-  {
-    if (!bSaveCopy)
-      SendMessage(hwnd,SCI_SETSAVEPOINT,0,0);
-
-    return TRUE;
+  // A pending data loss keeps the handle open so the caller can ask the user
+  // and write the substituted text without opening the file again.
+  if (!pData->bDataLoss) {
+    CloseHandle(hFile);
+    pData->hFile = NULL;
   }
 
-  else
+  pData->bSuccess = bWriteSuccess;
+  if (!bWriteSuccess)
+    pData->dwError = Err_GetCode();
+
+  return bWriteSuccess;
+
+}
+
+
+//=============================================================================
+//
+//  EditSaveFile()
+//
+//  Synchronous save for the callers that act on the result immediately: the
+//  close prompt, autosave and the single-instance handover. The interactive
+//  Save and Save As commands use EditSavePrepare() and EditSaveWrite() on the
+//  worker pool instead.
+//
+BOOL EditSaveFile(
+       HWND hwnd,
+       LPCWSTR pszFile,
+       int iEncoding,
+       BOOL *pbCancelDataLoss,
+       BOOL bSaveCopy)
+{
+
+  EDITSAVEDATA data;
+  BOOL bSuccess;
+
+  *pbCancelDataLoss = FALSE;
+
+  if (!EditSavePrepare(hwnd,pszFile,iEncoding,&data))
     return FALSE;
+
+  EditSaveWrite(&data,FALSE);
+
+  if (data.bDataLoss) {
+    if (InfoBox(MBOKCANCEL,L"MsgConv3",IDS_ERR_UNICODE2) == IDOK)
+      EditSaveWrite(&data,TRUE);
+    else {
+      *pbCancelDataLoss = TRUE;
+      EditSaveData_Clear(&data);
+      return FALSE;
+    }
+  }
+
+  bSuccess = data.bSuccess;
+
+  EditSaveData_Clear(&data);
+
+  if (bSuccess && !bSaveCopy)
+    SendMessage(hwnd,SCI_SETSAVEPOINT,0,0);
+
+  return bSuccess;
 
 }
 

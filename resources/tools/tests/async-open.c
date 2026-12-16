@@ -103,6 +103,21 @@ static BOOL WaitForWindow(DWORD pid,BOOL dialog,HWND *out)
   }
 }
 
+// The dialog window appears before its list is filled, so wait for the items
+// the caller is going to select.
+static BOOL WaitForListItems(HWND list,int minimum)
+{
+  DWORD waited = 0;
+  for (;;) {
+    if ((int)SendMessageW(list,LVM_GETITEMCOUNT,0,0) >= minimum)
+      return TRUE;
+    if (waited >= TIMEOUT_MS)
+      return FALSE;
+    Sleep(50);
+    waited += 50;
+  }
+}
+
 static BOOL WaitForTitleContaining(HWND hwnd,const WCHAR *text)
 {
   DWORD waited = 0;
@@ -300,9 +315,26 @@ static BOOL OpenThroughRecent(HWND main,DWORD pid,int iDown)
     return FALSE;
   }
 
+  if (!WaitForListItems(list,iDown + 1)) {
+    PostMessageW(dialog,WM_COMMAND,IDCANCEL,0);
+    return FALSE;
+  }
+
   for (i = 0; i < iDown; i++) {
     SendMessageW(list,WM_KEYDOWN,VK_DOWN,0);
     SendMessageW(list,WM_KEYUP,VK_DOWN,0);
+  }
+
+  // The key presses move the selection only when the list has the focus, which
+  // depends on the dialog's initialization timing; select the entry explicitly
+  // when they did not.
+  if (SendMessageW(list,LVM_GETSELECTEDCOUNT,(WPARAM)-1,0) == 0) {
+    LVITEMW item;
+    ZeroMemory(&item,sizeof(item));
+    item.mask = LVIF_STATE;
+    item.state = LVIS_SELECTED | LVIS_FOCUSED;
+    item.stateMask = LVIS_SELECTED | LVIS_FOCUSED;
+    SendMessageW(list,LVM_SETITEMSTATE,(WPARAM)iDown,(LPARAM)&item);
   }
 
   SendMessageW(dialog,WM_COMMAND,IDOK,0);

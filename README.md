@@ -515,11 +515,23 @@ thread:
   away. Startup, reloads, change-notify and the single-instance handover stay
   synchronous because their callers act on the loaded text immediately.
   `FileLoadComplete` publishes the result for both paths.
+* Interactive Save and Save As take the document snapshot on the UI thread
+  (`EditSavePrepare`, after the line-ending and trailing-blank fix-ups) and
+  convert and write it on the pool (`EditSaveWrite`). The document stays
+  editable: every text change bumps a counter, and the completion only moves
+  the save point and clears the modified marker when the counter is unchanged,
+  so typing during the save is never marked as saved. A save cannot be
+  cancelled, so the close prompt, autosave and the single-instance handover join
+  a running save before they act; `WM_DESTROY` and `WM_ENDSESSION` join it as a
+  last resort. `FileSaveComplete` publishes a successful save for both paths.
 * `resources/tools/tests/worker-pool.c` proves parallel execution, a full drain
   and orderly shutdown; `recent-files.c` opens and closes the dialog while icon
-  jobs are still in flight, and `async-open.c` switches documents through the
+  jobs are still in flight, `async-open.c` switches documents through the
   recent list (including a file in a tree longer than `MAX_PATH`) and closes the
-  window while a read may still be running.
+  window while a read may still be running, and `async-save.c` types into the
+  real editor, saves, waits for the file to receive the text and for the
+  modified marker to clear, then closes without a save prompt, once on a short
+  path and once on a file in a tree longer than `MAX_PATH`.
 
 </details>
 
@@ -603,6 +615,8 @@ and return exit code `77` to skip when the application has not been built.
 | `worker-pool` | Two blocking jobs run on two different threads, `WorkerPool_Wait` drains the queue, 100 counting jobs complete, shutdown joins the threads |
 | `recent-files` | The recent-files dialog is opened and closed repeatedly while its icon jobs are in flight; the process stays alive |
 | `async-open` | Switches documents through the recent-files dialog, including one in a tree longer than `MAX_PATH`, and closes the window while a read may still be running; the MRU is seeded by earlier runs and the settings file is exercised |
+| `async-save` | Types into the real editor, saves on the pool, checks that the file received the text and the modified marker cleared, and closes without a prompt; runs once on a short path and once beyond `MAX_PATH` |
+| `log-file` | Opens a file whose first line is `.LOG`, checks that the appended date marks it modified, saves and checks the file grew, and closes cleanly |
 
 ## Configuration and portability
 

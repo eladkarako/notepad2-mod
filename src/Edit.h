@@ -244,6 +244,26 @@ BOOL EditReadFile(LPCWSTR,BOOL,DWORD,BOOL,int,int,LPEDITFILEDATA);
 void EditApplyFile(HWND,LPEDITFILEDATA);
 void EditFileData_Clear(LPEDITFILEDATA);
 
+// A document snapshot taken on the UI thread and written by EditSaveWrite().
+// The file handle is opened by the prepare step; the write closes it unless a
+// lossy conversion has to be confirmed with the user first.
+typedef struct _editsavedata {
+
+  HANDLE hFile;
+  char  *pszText;     // UTF-8 snapshot, owned by the caller
+  DWORD  cbText;
+  int    iEncoding;
+
+  BOOL   bSuccess;
+  BOOL   bDataLoss;
+  DWORD  dwError;
+
+} EDITSAVEDATA, *LPEDITSAVEDATA;
+
+BOOL EditSavePrepare(HWND,LPCWSTR,int,LPEDITSAVEDATA);
+BOOL EditSaveWrite(LPEDITSAVEDATA,BOOL);
+void EditSaveData_Clear(LPEDITSAVEDATA);
+
 
 
 ///   End of Edit.h   \\\

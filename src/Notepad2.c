@@ -76,6 +76,17 @@ typedef struct tagAsyncFileLoad
 static ASYNCFILELOAD *g_pAsyncLoad = NULL;
 static LONG g_lAsyncLoadId = 0;
 
+// Interactive saves convert and write the document on the pool; see
+// AsyncFileSave_* below FileSave(). Text changes are counted so the completion
+// knows whether the document is still the text that was written.
+#define WM_FILESAVED (WM_APP + 0x4C45)
+static BOOL    FileSaveAsync(BOOL,BOOL,BOOL,BOOL);
+static BOOL    FileSaveEx(BOOL,BOOL,BOOL,BOOL,BOOL);
+static LRESULT HandleFileSaved(HWND,WPARAM);
+static BOOL    AsyncFileSave_Join(BOOL);
+static BOOL    IsLogFileDocument(void);
+static ULONGLONG g_ullDocChangeSeq = 0;
+
 HWND      hwndStatus;
 HWND      hwndToolbar;
 HWND      hwndReBar;
@@ -1245,7 +1256,9 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 
     case WM_DESTROY:
     case WM_ENDSESSION:
-      // A background load must not outlive the window its result is posted to.
+      // A background save must finish (the data is on its way to disk) and a
+      // background load must not outlive the window its result is posted to.
+      AsyncFileSave_Join(FALSE);
       AsyncFileLoad_Cancel();
 
       if (!bShutdownOK) {
@@ -1331,6 +1344,11 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
     // A file that was read on the worker pool is ready.
     case WM_FILELOADED:
       return HandleFileLoaded(hwnd,wParam);
+
+
+    // A document that was written on the worker pool is on disk.
+    case WM_FILESAVED:
+      return HandleFileSaved(hwnd,wParam);
 
 
     // Reinitialize theme-dependent values and resize windows
@@ -1504,17 +1522,14 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
                   EditEnsureSelectionVisible(hwndEdit);
                 }
 
-                else if (SendMessage(hwndEdit,SCI_GETLENGTH,0,0) >= 4) {
-                  char tch[5] = "";
-                  SendMessage(hwndEdit,SCI_GETTEXT,5,(LPARAM)tch);
-                  if (lstrcmpiA(tch,".LOG") != 0) {
-                    int iNewTopLine;
-                    SendMessage(hwndEdit,SCI_SETSEL,iAnchorPos,iCurPos);
-                    SendMessage(hwndEdit,SCI_ENSUREVISIBLE,(WPARAM)iDocTopLine,0);
-                    iNewTopLine = (int)SendMessage(hwndEdit,SCI_GETFIRSTVISIBLELINE,0,0);
-                    SendMessage(hwndEdit,SCI_LINESCROLL,0,(LPARAM)iVisTopLine - iNewTopLine);
-                    SendMessage(hwndEdit,SCI_SETXOFFSET,(WPARAM)iXOffset,0);
-                  }
+                else if (SendMessage(hwndEdit,SCI_GETLENGTH,0,0) >= 4 &&
+                         !IsLogFileDocument()) {
+                  int iNewTopLine;
+                  SendMessage(hwndEdit,SCI_SETSEL,iAnchorPos,iCurPos);
+                  SendMessage(hwndEdit,SCI_ENSUREVISIBLE,(WPARAM)iDocTopLine,0);
+                  iNewTopLine = (int)SendMessage(hwndEdit,SCI_GETFIRSTVISIBLELINE,0,0);
+                  SendMessage(hwndEdit,SCI_LINESCROLL,0,(LPARAM)iVisTopLine - iNewTopLine);
+                  SendMessage(hwndEdit,SCI_SETXOFFSET,(WPARAM)iXOffset,0);
                 }
               }
             }
@@ -2789,17 +2804,14 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
           iWeakSrcEncoding = iEncoding;
           if (FileLoadCurrentPath(TRUE,FALSE,TRUE,FALSE))
           {
-            if (SendMessage(hwndEdit,SCI_GETLENGTH,0,0) >= 4) {
-              char tch[5] = "";
-              SendMessage(hwndEdit,SCI_GETTEXT,5,(LPARAM)tch);
-              if (lstrcmpiA(tch,".LOG") != 0) {
-                int iNewTopLine;
-                SendMessage(hwndEdit,SCI_SETSEL,iAnchorPos,iCurPos);
-                SendMessage(hwndEdit,SCI_ENSUREVISIBLE,(WPARAM)iDocTopLine,0);
-                iNewTopLine = (int)SendMessage(hwndEdit,SCI_GETFIRSTVISIBLELINE,0,0);
-                SendMessage(hwndEdit,SCI_LINESCROLL,0,(LPARAM)iVisTopLine - iNewTopLine);
-                SendMessage(hwndEdit,SCI_SETXOFFSET,(WPARAM)iXOffset,0);
-              }
+            if (SendMessage(hwndEdit,SCI_GETLENGTH,0,0) >= 4 &&
+                !IsLogFileDocument()) {
+              int iNewTopLine;
+              SendMessage(hwndEdit,SCI_SETSEL,iAnchorPos,iCurPos);
+              SendMessage(hwndEdit,SCI_ENSUREVISIBLE,(WPARAM)iDocTopLine,0);
+              iNewTopLine = (int)SendMessage(hwndEdit,SCI_GETFIRSTVISIBLELINE,0,0);
+              SendMessage(hwndEdit,SCI_LINESCROLL,0,(LPARAM)iVisTopLine - iNewTopLine);
+              SendMessage(hwndEdit,SCI_SETXOFFSET,(WPARAM)iXOffset,0);
             }
           }
         }
@@ -2808,7 +2820,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
 
     case IDM_FILE_SAVE:
-      FileSave(TRUE,FALSE,FALSE,FALSE);
+      FileSaveAsync(TRUE,FALSE,FALSE,FALSE);
       break;
 
 
@@ -2816,7 +2828,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
       // The pending open would replace the document this save renames.
       if (g_pAsyncLoad != NULL)
         AsyncFileLoad_Cancel();
-      FileSave(TRUE,FALSE,TRUE,FALSE);
+      FileSaveAsync(TRUE,FALSE,TRUE,FALSE);
       break;
 
 
@@ -5456,6 +5468,11 @@ LRESULT MsgNotify(HWND hwnd,WPARAM wParam,LPARAM lParam)
           break;
 
         case SCN_MODIFIED:
+          if (scn->modificationType & (SC_MOD_INSERTTEXT | SC_MOD_DELETETEXT))
+            g_ullDocChangeSeq++;
+          UpdateLineNumberWidth();
+          break;
+
         case SCN_ZOOM:
           UpdateLineNumberWidth();
           break;
@@ -7056,6 +7073,28 @@ BOOL FileIO(BOOL fLoad,LPCWSTR psz,BOOL bNoEncDetect,int *ienc,int *ieol,
 
 //=============================================================================
 //
+//  IsLogFileDocument()
+//
+//  The .LOG feature: a document whose first line starts with ".LOG" gets the
+//  current date appended when it is opened. Only the first four characters are
+//  compared; the text is copied into a buffer with room for the terminator
+//  that SCI_GETTEXT appends.
+//
+static BOOL IsLogFileDocument(void)
+{
+  char tch[5] = "";
+
+  if ((int)SendMessage(hwndEdit,SCI_GETLENGTH,0,0) < 4)
+    return FALSE;
+
+  SendMessage(hwndEdit,SCI_GETTEXT,4,(LPARAM)tch);
+
+  return lstrcmpiA(tch,".LOG") == 0;
+}
+
+
+//=============================================================================
+//
 //  FileLoadComplete()
 //
 //  Publishes a successfully loaded file: path, title, lexer, MRU entry, file
@@ -7093,20 +7132,16 @@ static void FileLoadComplete(LPCWSTR pszFileName,BOOL bReload,BOOL bUnicodeErr)
   InstallFileWatching(szCurFile);
 
   // the .LOG feature ...
-  if (SendMessage(hwndEdit,SCI_GETLENGTH,0,0) >= 4) {
-    char tchLog[5] = "";
-    SendMessage(hwndEdit,SCI_GETTEXT,5,(LPARAM)tchLog);
-    if (lstrcmpiA(tchLog,".LOG") == 0) {
-      EditJumpTo(hwndEdit,-1,0);
-      SendMessage(hwndEdit,SCI_BEGINUNDOACTION,0,0);
-      SendMessage(hwndEdit,SCI_NEWLINE,0,0);
-      SendMessage(hwndMain,WM_COMMAND,MAKELONG(IDM_EDIT_INSERT_SHORTDATE,1),0);
-      EditJumpTo(hwndEdit,-1,0);
-      SendMessage(hwndEdit,SCI_NEWLINE,0,0);
-      SendMessage(hwndEdit,SCI_ENDUNDOACTION,0,0);
-      EditJumpTo(hwndEdit,-1,0);
-      EditEnsureSelectionVisible(hwndEdit);
-    }
+  if (IsLogFileDocument()) {
+    EditJumpTo(hwndEdit,-1,0);
+    SendMessage(hwndEdit,SCI_BEGINUNDOACTION,0,0);
+    SendMessage(hwndEdit,SCI_NEWLINE,0,0);
+    SendMessage(hwndMain,WM_COMMAND,MAKELONG(IDM_EDIT_INSERT_SHORTDATE,1),0);
+    EditJumpTo(hwndEdit,-1,0);
+    SendMessage(hwndEdit,SCI_NEWLINE,0,0);
+    SendMessage(hwndEdit,SCI_ENDUNDOACTION,0,0);
+    EditJumpTo(hwndEdit,-1,0);
+    EditEnsureSelectionVisible(hwndEdit);
   }
 
   // Show warning: Unicode file loaded as ANSI
@@ -7446,14 +7481,282 @@ static BOOL FileLoadAsync(BOOL bDontSave,BOOL bNew,BOOL bReload,BOOL bNoEncDetec
 
 //=============================================================================
 //
-//  FileSave()
+//  FileSaveComplete()
 //
+//  Publishes a successful save: read-only state, the new name for Save As, the
+//  title, the MRU entry and file watching. Runs on the UI thread for the
+//  synchronous and the background save. bUnchanged is FALSE when text changed
+//  while the background write ran; the document then stays marked modified.
+//  iSavedEncoding is the encoding the write actually used, which can differ
+//  from the current one if the user switched encoding during the save.
 //
-BOOL FileSave(BOOL bSaveAlways,BOOL bAsk,BOOL bSaveAs,BOOL bSaveCopy)
+static void FileSaveComplete(LPCWSTR pszFile,BOOL bNewTarget,BOOL bSaveCopy,
+                             BOOL bUnchanged,int iSavedEncoding)
+{
+  DWORD dwFileAttributes = PathGetFileAttributes(pszFile);
+
+  bReadOnly = (dwFileAttributes != INVALID_FILE_ATTRIBUTES && dwFileAttributes & FILE_ATTRIBUTE_READONLY);
+
+  if (bNewTarget) {
+
+    if (!bSaveCopy) {
+      lstrcpy(szCurFile,pszFile);
+      SetDlgItemText(hwndMain,IDC_FILENAME,szCurFile);
+      SetDlgItemInt(hwndMain,IDC_REUSELOCK,GetTickCount(),FALSE);
+      if (!fKeepTitleExcerpt)
+        lstrcpy(szTitleExcerpt,L"");
+      Style_SetLexerFromFile(hwndEdit,szCurFile);
+      UpdateStatusbar();
+      UpdateLineNumberWidth();
+    }
+    else {
+      lstrcpy(tchLastSaveCopyDir,pszFile);
+      PathRemoveFileSpecLong(tchLastSaveCopyDir,COUNTOF(tchLastSaveCopyDir));
+    }
+  }
+
+  if (!bSaveCopy) {
+
+    if (bUnchanged && iSavedEncoding == iEncoding) {
+      bModified = FALSE;
+      iOriginalEncoding = iSavedEncoding;
+    }
+    else
+      bModified = TRUE;
+
+    MRU_AddFile(pFileMRU,szCurFile,flagRelativeFileMRU,flagPortableMyDocs);
+    if (flagUseSystemMRU == 2)
+      SHAddToRecentDocs(SHARD_PATHW,szCurFile);
+    SetWindowTitle(hwndMain,uidsAppTitle,fIsElevated,IDS_UNTITLED,szCurFile,
+      iPathNameFormat,bModified || iEncoding != iOriginalEncoding,
+      IDS_READONLY,bReadOnly,szTitleExcerpt);
+
+    // Install watching of the current file
+    if (bNewTarget && bResetFileWatching)
+      iFileWatchingMode = 0;
+    InstallFileWatching(szCurFile);
+  }
+}
+
+
+//=============================================================================
+//
+//  Background save
+//
+//  Interactive saves snapshot the document on the UI thread and convert and
+//  write it on the shared pool. The document stays editable; the completion
+//  only moves the save point when no text changed meanwhile, so typing during
+//  the save cannot be marked as saved. A save cannot be cancelled once the
+//  write started, so callers that act on the result join the job first.
+//
+typedef struct tagAsyncFileSave
+{
+  HWND  hwnd;                 // main window the result is posted to
+  UINT  uId;                  // matches the posted message
+  WCHAR szFile[MAX_PATH_LONG];
+  BOOL  bNewTarget;
+  BOOL  bSaveCopy;
+  BOOL  bAllowDataLoss;
+  ULONGLONG ullChangeSeq;     // g_ullDocChangeSeq at the snapshot
+  EDITSAVEDATA data;
+
+} ASYNCFILESAVE, *LPASYNCFILESAVE;
+
+static ASYNCFILESAVE *g_pAsyncSave = NULL;
+static LONG g_lAsyncSaveId = 0;
+
+static void AsyncFileSave_Run(void *pvContext)
+{
+  LPASYNCFILESAVE pSave = (LPASYNCFILESAVE)pvContext;
+
+  EditSaveWrite(&pSave->data,pSave->bAllowDataLoss);
+  if (!pSave->data.bSuccess)
+    pSave->data.dwError = Err_GetCode();
+
+  PostMessage(pSave->hwnd,WM_FILESAVED,(WPARAM)pSave->uId,0);
+}
+
+static void AsyncFileSave_EndWait(void)
+{
+  // The shutdown join runs from WM_DESTROY, when the status bar child may
+  // already be gone.
+  if (IsWindow(hwndStatus))
+    StatusSetSimple(hwndStatus,FALSE);
+  EndWaitCursor();
+}
+
+static void AsyncFileSave_ShowStatus(LPCWSTR pszFile)
+{
+  WCHAR tch[128];
+
+  FormatString(tch,COUNTOF(tch),IDS_SAVEFILE,PathFindFileName(pszFile));
+
+  StatusSetText(hwndStatus,STATUS_HELP,tch);
+  StatusSetSimple(hwndStatus,TRUE);
+
+  InvalidateRect(hwndStatus,NULL,TRUE);
+  UpdateWindow(hwndStatus);
+}
+
+static BOOL AsyncFileSave_Start(LPCWSTR pszFile,BOOL bNewTarget,BOOL bSaveCopy)
+{
+  LPASYNCFILESAVE pSave;
+
+  pSave = (LPASYNCFILESAVE)HeapAlloc(GetProcessHeap(),HEAP_ZERO_MEMORY,
+      sizeof(ASYNCFILESAVE));
+  if (NULL == pSave) {
+    Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+    return FALSE;
+  }
+
+  pSave->hwnd = hwndMain;
+  pSave->uId = (UINT)InterlockedIncrement(&g_lAsyncSaveId);
+  lstrcpy(pSave->szFile,pszFile);
+  pSave->bNewTarget = bNewTarget;
+  pSave->bSaveCopy = bSaveCopy;
+
+  if (!EditSavePrepare(hwndEdit,pszFile,iEncoding,&pSave->data)) {
+    EditSaveData_Clear(&pSave->data);
+    HeapFree(GetProcessHeap(),0,pSave);
+    return FALSE;
+  }
+
+  // Taken after the fix-ups: they edit the document themselves and would
+  // otherwise look like typing during the write.
+  pSave->ullChangeSeq = g_ullDocChangeSeq;
+
+  if (!WorkerPool_Submit(WorkerPool_GetShared(),AsyncFileSave_Run,pSave)) {
+    if (!Err_Occurred())
+      Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+    EditSaveData_Clear(&pSave->data);
+    HeapFree(GetProcessHeap(),0,pSave);
+    return FALSE;
+  }
+
+  g_pAsyncSave = pSave;
+
+  BeginWaitCursor();
+  AsyncFileSave_ShowStatus(pSave->szFile);
+
+  return TRUE;
+}
+
+static void AsyncFileSave_Apply(LPASYNCFILESAVE pSave)
+{
+  if (pSave->data.bSuccess) {
+    BOOL bUnchanged = (pSave->ullChangeSeq == g_ullDocChangeSeq);
+
+    if (bUnchanged && !pSave->bSaveCopy)
+      SendMessage(hwndEdit,SCI_SETSAVEPOINT,0,0);
+
+    FileSaveComplete(pSave->szFile,pSave->bNewTarget,pSave->bSaveCopy,bUnchanged,
+      pSave->data.iEncoding);
+  }
+
+  else if (!pSave->data.bDataLoss) {
+    Err_Clear();
+    if (pSave->data.dwError != 0)
+      Err_Capture(pSave->data.dwError);
+
+    SetWindowTitle(hwndMain,uidsAppTitle,fIsElevated,IDS_UNTITLED,szCurFile,
+      iPathNameFormat,bModified || iEncoding != iOriginalEncoding,
+      IDS_READONLY,bReadOnly,szTitleExcerpt);
+
+    MsgBox(MBWARN,IDS_ERR_SAVEFILE,pSave->szFile);
+  }
+}
+
+// Waits for a running save and releases its job. bApply publishes the result;
+// shutdown passes FALSE because the window is going away and a modal prompt
+// cannot be shown there, so a lossy conversion is written as it stands.
+// Returns FALSE only when the user declines the lossy conversion, so the
+// caller can stop instead of asking again.
+static BOOL AsyncFileSave_Join(BOOL bApply)
+{
+  LPASYNCFILESAVE pSave = g_pAsyncSave;
+  BOOL bDeclined = FALSE;
+
+  if (NULL == pSave)
+    return TRUE;
+
+  WorkerPool_Wait(WorkerPool_GetShared());
+
+  g_pAsyncSave = NULL;
+  AsyncFileSave_EndWait();
+
+  if (pSave->data.bDataLoss && !pSave->bAllowDataLoss) {
+    if (!bApply || InfoBox(MBOKCANCEL,L"MsgConv3",IDS_ERR_UNICODE2) == IDOK) {
+      pSave->bAllowDataLoss = TRUE;
+      EditSaveWrite(&pSave->data,TRUE);
+      if (!pSave->data.bSuccess)
+        pSave->data.dwError = Err_GetCode();
+    }
+    else
+      bDeclined = TRUE;
+  }
+
+  if (bApply)
+    AsyncFileSave_Apply(pSave);
+
+  EditSaveData_Clear(&pSave->data);
+  HeapFree(GetProcessHeap(),0,pSave);
+
+  return !bDeclined;
+}
+
+static LRESULT HandleFileSaved(HWND hwnd,WPARAM wParam)
+{
+  LPASYNCFILESAVE pSave = g_pAsyncSave;
+
+  if (NULL == pSave || (UINT)wParam != pSave->uId)
+    return 0;
+
+  // The worker stopped before writing because characters would be lost; ask
+  // here and let it finish when the user agrees.
+  if (pSave->data.bDataLoss && !pSave->bAllowDataLoss) {
+    if (InfoBox(MBOKCANCEL,L"MsgConv3",IDS_ERR_UNICODE2) == IDOK) {
+      pSave->bAllowDataLoss = TRUE;
+      if (WorkerPool_Submit(WorkerPool_GetShared(),AsyncFileSave_Run,pSave))
+        return 0; // still saving
+      pSave->data.bDataLoss = FALSE;
+      pSave->data.dwError = ERROR_NOT_ENOUGH_MEMORY;
+      Err_Clear();
+      Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+    }
+    else {
+      // Declined: the file is left untouched, like cancelling the prompt in
+      // the synchronous save.
+      g_pAsyncSave = NULL;
+      AsyncFileSave_EndWait();
+      EditSaveData_Clear(&pSave->data);
+      HeapFree(GetProcessHeap(),0,pSave);
+      return 0;
+    }
+  }
+
+  g_pAsyncSave = NULL;
+  AsyncFileSave_EndWait();
+  AsyncFileSave_Apply(pSave);
+  EditSaveData_Clear(&pSave->data);
+  HeapFree(GetProcessHeap(),0,pSave);
+
+  return 0;
+}
+
+
+//=============================================================================
+//
+//  FileSaveEx()
+//
+//  Shared implementation of the synchronous and the background save.
+//
+static BOOL FileSaveEx(BOOL bSaveAlways,BOOL bAsk,BOOL bSaveAs,BOOL bSaveCopy,BOOL bAsync)
 {
   WCHAR tchFile[MAX_PATH_LONG];
+  LPCWSTR pszTarget;
   BOOL fSuccess = FALSE;
   BOOL bCancelDataLoss = FALSE;
+  BOOL bNewTarget;
 
   Err_Clear();
 
@@ -7509,7 +7812,9 @@ BOOL FileSave(BOOL bSaveAlways,BOOL bAsk,BOOL bSaveAs,BOOL bSaveCopy)
   }
 
   // Save As...
-  if (bSaveAs || bSaveCopy || lstrlen(szCurFile) == 0)
+  bNewTarget = (bSaveAs || bSaveCopy || lstrlen(szCurFile) == 0);
+
+  if (bNewTarget)
   {
     WCHAR tchInitialDir[MAX_PATH_LONG] = L"";
     if (bSaveCopy && lstrlen(tchLastSaveCopyDir)) {
@@ -7521,57 +7826,41 @@ BOOL FileSave(BOOL bSaveAlways,BOOL bAsk,BOOL bSaveAs,BOOL bSaveCopy)
       lstrcpy(tchFile,szCurFile);
 
     if (SaveFileDlg(hwndMain,tchFile,COUNTOF(tchFile),tchInitialDir))
-    {
-      if (fSuccess = FileIO(FALSE,tchFile,FALSE,&iEncoding,&iEOLMode,NULL,NULL,&bCancelDataLoss,bSaveCopy))
-      {
-        if (!bSaveCopy)
-        {
-          lstrcpy(szCurFile,tchFile);
-          SetDlgItemText(hwndMain,IDC_FILENAME,szCurFile);
-          SetDlgItemInt(hwndMain,IDC_REUSELOCK,GetTickCount(),FALSE);
-          if (!fKeepTitleExcerpt)
-            lstrcpy(szTitleExcerpt,L"");
-          Style_SetLexerFromFile(hwndEdit,szCurFile);
-          UpdateStatusbar();
-          UpdateLineNumberWidth();
-        }
-        else {
-          lstrcpy(tchLastSaveCopyDir,tchFile);
-          PathRemoveFileSpecLong(tchLastSaveCopyDir,COUNTOF(tchLastSaveCopyDir));
-        }
-      }
-    }
+      pszTarget = tchFile;
     else
       return FALSE;
   }
 
   else
-    fSuccess = FileIO(FALSE,szCurFile,FALSE,&iEncoding,&iEOLMode,NULL,NULL,&bCancelDataLoss,FALSE);
+    pszTarget = szCurFile;
 
-  if (fSuccess)
-  {
-    if (!bSaveCopy)
-    {
-      bModified = FALSE;
-      iOriginalEncoding = iEncoding;
-      MRU_AddFile(pFileMRU,szCurFile,flagRelativeFileMRU,flagPortableMyDocs);
-      if (flagUseSystemMRU == 2)
-        SHAddToRecentDocs(SHARD_PATHW,szCurFile);
-      SetWindowTitle(hwndMain,uidsAppTitle,fIsElevated,IDS_UNTITLED,szCurFile,
-        iPathNameFormat,bModified || iEncoding != iOriginalEncoding,
-        IDS_READONLY,bReadOnly,szTitleExcerpt);
+  if (bAsync) {
 
-      // Install watching of the current file
-      if (bSaveAs && bResetFileWatching)
-        iFileWatchingMode = 0;
-      InstallFileWatching(szCurFile);
+    // A background load is about to replace the document; the outgoing text is
+    // not worth a second writer.
+    if (g_pAsyncLoad != NULL) {
+      MessageBeep(0);
+      return TRUE;
+    }
+
+    if (AsyncFileSave_Start(pszTarget,bNewTarget,bSaveCopy))
+      return TRUE;
+  }
+
+  else {
+    fSuccess = FileIO(FALSE,pszTarget,FALSE,&iEncoding,&iEOLMode,NULL,NULL,&bCancelDataLoss,bSaveCopy);
+    if (fSuccess) {
+      FileSaveComplete(pszTarget,bNewTarget,bSaveCopy,TRUE,iEncoding);
+      return TRUE;
     }
   }
 
-  else if (!bCancelDataLoss)
+  if (!fSuccess && !bCancelDataLoss)
   {
     if (lstrlen(szCurFile) != 0)
       lstrcpy(tchFile,szCurFile);
+    else
+      lstrcpy(tchFile,pszTarget);
 
     SetWindowTitle(hwndMain,uidsAppTitle,fIsElevated,IDS_UNTITLED,szCurFile,
       iPathNameFormat,bModified || iEncoding != iOriginalEncoding,
@@ -7581,6 +7870,46 @@ BOOL FileSave(BOOL bSaveAlways,BOOL bAsk,BOOL bSaveAs,BOOL bSaveCopy)
   }
 
   return(fSuccess);
+}
+
+
+//=============================================================================
+//
+//  FileSave()
+//
+//  Synchronous save for the callers that act on the result immediately: the
+//  close prompt, autosave, before opening another file and the single-instance
+//  handover. A running background save is joined first so two writers never
+//  overlap.
+//
+BOOL FileSave(BOOL bSaveAlways,BOOL bAsk,BOOL bSaveAs,BOOL bSaveCopy)
+{
+  // A pending background save publishes its result here; decline means the
+  // user cancelled the lossy conversion, so the save must not be retried.
+  if (g_pAsyncSave != NULL && !AsyncFileSave_Join(TRUE))
+    return FALSE;
+
+  return FileSaveEx(bSaveAlways,bAsk,bSaveAs,bSaveCopy,FALSE);
+}
+
+
+//=============================================================================
+//
+//  FileSaveAsync()
+//
+//  Interactive Save and Save As: converts and writes on the worker pool and
+//  publishes the result when it arrives. Returns TRUE when the command was
+//  accepted.
+//
+static BOOL FileSaveAsync(BOOL bSaveAlways,BOOL bAsk,BOOL bSaveAs,BOOL bSaveCopy)
+{
+  if (g_pAsyncSave != NULL) {
+    // One writer at a time; the running save publishes the document state.
+    MessageBeep(0);
+    return TRUE;
+  }
+
+  return FileSaveEx(bSaveAlways,bAsk,bSaveAs,bSaveCopy,TRUE);
 }
 
 
