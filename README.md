@@ -377,10 +377,11 @@ failure.
   icon job, submits the job to the shared worker pool and tolerates a failed
   submission; `WM_DESTROY` and the refresh path cancel and release the current
   job without waiting. `InfoBox` checks its 1 KiB message buffer.
-* `src/Dlapi.c`: `DirList_Init` allocates the property only after both events
-  exist, every `DirList_*` entry point handles a missing property, and the
+* `src/Dlapi.c`: `DirList_*` entry points handle a missing property, the
   per-item `LV_ITEMDATA` / `DC_ITEMDATA` allocations and `IL_Create` free the
-  PIDL and skip the item instead of writing through NULL.
+  PIDL and skip the item instead of writing through NULL, and the background
+  icon job snapshots an `AddRef`'d shell folder plus cloned PIDLs so a list
+  refresh cannot free data under the worker.
 * `src/Edit.c`: text conversion, clipboard read/append, file-load conversion
   buffers, and the find-dialog clipboard/selection buffers are checked.
   `EditCopyAppend` always owns and frees `pszTextW`; a failed
@@ -498,10 +499,13 @@ thread:
   `PostMessage` it to the owning window; the UI thread applies it and frees it.
 * `WorkerPool_Wait` exists for tests and shutdown paths;
   `WorkerPool_Destroy` discards queued jobs and joins the threads.
-* The recent-files dialog is the first user: it snapshots item paths on the UI
-  thread, extracts icons on the pool, and applies each result by index only
-  while its job is still the current one. Cancelled or replaced jobs release
-  their reference, and late results are ignored.
+* The recent-files dialog and the directory lists in Open With and Favorites
+  are the first users: they snapshot their items on the UI thread, extract
+  icons on the pool, and apply each result by index only while its job is still
+  the current one. Cancelled or replaced jobs release their reference, and late
+  results are ignored. The directory lists keep an `AddRef`'d shell folder and
+  clones of the item PIDLs, so refilling or closing the list cannot free data
+  while the worker reads it.
 * `resources/tools/tests/worker-pool.c` proves parallel execution, a full drain
   and orderly shutdown; `recent-files.c` opens and closes the dialog while icon
   jobs are still in flight.

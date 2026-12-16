@@ -513,6 +513,11 @@ INT_PTR CALLBACK OpenWithDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam
       return FALSE;
 
 
+    case WM_DIRLISTICON:
+      DirList_ApplyIcon(lParam);
+      return TRUE;
+
+
     case WM_SIZE:
       {
         int dx;
@@ -715,6 +720,11 @@ INT_PTR CALLBACK FavoritesDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPara
 
       ResizeDlg_Destroy(hwnd,&cxFavoritesDlg,&cyFavoritesDlg);
       return FALSE;
+
+
+    case WM_DIRLISTICON:
+      DirList_ApplyIcon(lParam);
+      return TRUE;
 
 
     case WM_SIZE:

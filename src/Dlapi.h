@@ -72,7 +72,9 @@ int DirList_Fill(HWND,LPCWSTR,DWORD,LPCWSTR,BOOL,BOOL,int,BOOL);
 
 //==== DlIconThread() =========================================================
 
-DWORD WINAPI DirList_IconThread(LPVOID);
+#define WM_DIRLISTICON (WM_APP + 0x444C)
+
+BOOL DirList_ApplyIcon(LPARAM);
 
 
 //==== DlGetDispInfo() ========================================================

@@ -27,6 +27,7 @@
 #include <string.h>
 #include "dlapi.h"
 #include "error.h"
+#include "Worker.h"
 
 
 
@@ -45,14 +46,162 @@ typedef struct tagDLDATA // dl
   int iDefIconFolder;        // Default Folder Icon
   int iDefIconFile;          // Default File Icon
   BOOL bNoFadeHidden;        // Flag passed from GetDispInfo()
-  HANDLE hExitThread;        // Flag is set when Icon Thread should terminate
-  HANDLE hTerminatedThread;  // Flag is set when Icon Thread has terminated
+  struct tagDirListIconJob *pIconJob; // Current background icon job
 
 } DLDATA, *LPDLDATA;
 
 
 //==== Property Name ==========================================================
 static const WCHAR *pDirListProp = L"DirListData";
+
+
+//==== Background icon job ====================================================
+//
+// The item data lives in the list view and can be replaced or destroyed while
+// an icon job runs, so the job snapshots what it needs on the UI thread: an
+// AddRef'd IShellFolder and clones of the child and full pidls. Results are
+// posted to the dialog and applied by item index on the UI thread.
+
+typedef struct tagDirListIconItem
+{
+  LPSHELLFOLDER lpsf;        // AddRef'd parent folder
+  LPITEMIDLIST  pidl;        // Cloned child pidl, relative to lpsf
+  LPITEMIDLIST  pidlFull;    // Cloned full pidl, for the SHGetFileInfo fallback
+
+} DIRLISTICONITEM, *LPDIRLISTICONITEM;
+
+typedef struct tagDirListIconJob
+{
+  LONG cRefs;
+  LONG volatile bCancel;
+  HWND hwndList;
+  HWND hwndNotify;
+  UINT uId;
+  int  bNoFadeHidden;
+  int  cItems;
+  LPDIRLISTICONITEM pItems;
+
+} DIRLISTICONJOB, *LPDIRLISTICONJOB;
+
+typedef struct tagDirListIconResult
+{
+  UINT uId;
+  HWND hwndList;
+  int  iItem;
+  int  iImage;
+  UINT stateMask;
+  UINT state;
+
+} DIRLISTICONRESULT, *LPDIRLISTICONRESULT;
+
+static LONG g_uDirListIconJobId = 0;
+
+static void DirListIconJob_Release(LPDIRLISTICONJOB pJob)
+{
+  int i;
+
+  if (InterlockedDecrement(&pJob->cRefs) != 0)
+    return;
+
+  for (i = 0; i < pJob->cItems; i++) {
+    if (pJob->pItems[i].lpsf != NULL)
+      pJob->pItems[i].lpsf->lpVtbl->Release(pJob->pItems[i].lpsf);
+    if (pJob->pItems[i].pidl != NULL)
+      CoTaskMemFree(pJob->pItems[i].pidl);
+    if (pJob->pItems[i].pidlFull != NULL)
+      CoTaskMemFree(pJob->pItems[i].pidlFull);
+  }
+
+  HeapFree(GetProcessHeap(),0,pJob->pItems);
+  HeapFree(GetProcessHeap(),0,pJob);
+}
+
+static void DirListIconThread(void *pvContext)
+{
+  LPDIRLISTICONJOB pJob = (LPDIRLISTICONJOB)pvContext;
+  IShellIcon *lpshi = NULL;
+  int i;
+
+  CoInitializeEx(NULL,COINIT_APARTMENTTHREADED);
+
+  // All items come from the same folder, so one interface serves them all.
+  for (i = 0; i < pJob->cItems; i++) {
+    if (pJob->pItems[i].lpsf != NULL) {
+      pJob->pItems[i].lpsf->lpVtbl->QueryInterface(pJob->pItems[i].lpsf,
+          &IID_IShellIcon,(void **)&lpshi);
+      break;
+    }
+  }
+
+  for (i = 0; i < pJob->cItems; i++) {
+    LPDIRLISTICONITEM pItem = &pJob->pItems[i];
+    LPDIRLISTICONRESULT pResult;
+    DWORD dwAttributes = SFGAO_LINK | SFGAO_SHARE;
+    int iImage = 0;
+
+    if (pItem->lpsf == NULL || pItem->pidl == NULL)
+      continue;
+
+    if (InterlockedCompareExchange(&pJob->bCancel,0,0) != 0)
+      break;
+
+    if (lpshi == NULL ||
+        NOERROR != lpshi->lpVtbl->GetIconOf(lpshi,pItem->pidl,GIL_FORSHELL,&iImage)) {
+      SHFILEINFO shfi;
+      if (pItem->pidlFull != NULL) {
+        SHGetFileInfo((LPCWSTR)pItem->pidlFull,0,&shfi,sizeof(SHFILEINFO),
+            SHGFI_PIDL | SHGFI_SYSICONINDEX | SHGFI_SMALLICON);
+        iImage = shfi.iIcon;
+      }
+      else
+        iImage = 0;
+    }
+
+    pResult = (LPDIRLISTICONRESULT)HeapAlloc(GetProcessHeap(),HEAP_ZERO_MEMORY,
+        sizeof(DIRLISTICONRESULT));
+    if (pResult == NULL)
+      continue;
+
+    pResult->uId = pJob->uId;
+    pResult->hwndList = pJob->hwndList;
+    pResult->iItem = i;
+    pResult->iImage = iImage;
+
+    pItem->lpsf->lpVtbl->GetAttributesOf(pItem->lpsf,1,&pItem->pidl,&dwAttributes);
+
+    if (dwAttributes & SFGAO_LINK) {
+      pResult->stateMask |= LVIS_OVERLAYMASK;
+      pResult->state |= INDEXTOOVERLAYMASK(2);
+    }
+
+    if (dwAttributes & SFGAO_SHARE) {
+      pResult->stateMask |= LVIS_OVERLAYMASK;
+      pResult->state |= INDEXTOOVERLAYMASK(1);
+    }
+
+    if (!pJob->bNoFadeHidden) {
+      WIN32_FIND_DATA fd;
+      if (NOERROR == SHGetDataFromIDList(pItem->lpsf,pItem->pidl,
+              SHGDFIL_FINDDATA,&fd,sizeof(WIN32_FIND_DATA))) {
+        if ((fd.dwFileAttributes & FILE_ATTRIBUTE_HIDDEN) ||
+            (fd.dwFileAttributes & FILE_ATTRIBUTE_SYSTEM)) {
+          pResult->stateMask |= LVIS_CUT;
+          pResult->state |= LVIS_CUT;
+        }
+      }
+    }
+
+    if (!PostMessage(pJob->hwndNotify,WM_DIRLISTICON,0,(LPARAM)pResult))
+      HeapFree(GetProcessHeap(),0,pResult);
+  }
+
+  if (lpshi != NULL)
+    lpshi->lpVtbl->Release(lpshi);
+
+  CoUninitialize();
+  DirListIconJob_Release(pJob);
+}
+
 
 
 
@@ -105,20 +254,7 @@ BOOL DirList_Init(HWND hwnd,LPCWSTR pszHeader)
 
   lpdl->iDefIconFolder = 0;
   lpdl->iDefIconFile = 0;
-
-  // Icon thread control
-  lpdl->hExitThread = CreateEvent(NULL,TRUE,FALSE,NULL);
-  lpdl->hTerminatedThread = CreateEvent(NULL,TRUE,TRUE,NULL);
-
-  if (NULL == lpdl->hExitThread || NULL == lpdl->hTerminatedThread) {
-    Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
-    if (lpdl->hExitThread)
-      CloseHandle(lpdl->hExitThread);
-    if (lpdl->hTerminatedThread)
-      CloseHandle(lpdl->hTerminatedThread);
-    GlobalFree(lpdl);
-    return FALSE;
-  }
+  lpdl->pIconJob = NULL;
 
   SetProp(hwnd,pDirListProp,(HANDLE)lpdl);
 
@@ -143,10 +279,8 @@ BOOL DirList_Destroy(HWND hwnd)
   if (NULL == lpdl)
     return FALSE;
 
-  // Release multithreading objects
+  // Release the background icon job
   DirList_TerminateIconThread(hwnd);
-  CloseHandle(lpdl->hExitThread);
-  CloseHandle(lpdl->hTerminatedThread);
 
   if (lpdl->pidl)
     CoTaskMemFree(lpdl->pidl);
@@ -172,18 +306,90 @@ BOOL DirList_Destroy(HWND hwnd)
 BOOL DirList_StartIconThread(HWND hwnd)
 {
 
-  DWORD dwtid;
   LPDLDATA lpdl = (LPVOID)GetProp(hwnd,pDirListProp);
+  LPDIRLISTICONJOB pJob;
+  LV_ITEM lvi;
+  int cItems;
+  int i;
+
   if (NULL == lpdl)
     return FALSE;
 
   DirList_TerminateIconThread(hwnd);
 
-  ResetEvent(lpdl->hExitThread);
-  //ResetEvent(lpdl->hTerminatedThread);
+  if (NULL == lpdl->lpsf || NULL == lpdl->pidl)
+    return FALSE;
 
-  CreateThread(NULL,0,DirList_IconThread,(LPVOID)lpdl,0,&dwtid);
+  cItems = ListView_GetItemCount(hwnd);
+  if (cItems <= 0)
+    return TRUE;
 
+  pJob = (LPDIRLISTICONJOB)HeapAlloc(GetProcessHeap(),HEAP_ZERO_MEMORY,
+      sizeof(DIRLISTICONJOB));
+  if (NULL == pJob) {
+    Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+    return FALSE;
+  }
+
+  pJob->pItems = (LPDIRLISTICONITEM)HeapAlloc(GetProcessHeap(),HEAP_ZERO_MEMORY,
+      (SIZE_T)cItems * sizeof(DIRLISTICONITEM));
+  if (NULL == pJob->pItems) {
+    Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+    HeapFree(GetProcessHeap(),0,pJob);
+    return FALSE;
+  }
+
+  pJob->cRefs = 1;
+  pJob->hwndList = hwnd;
+  pJob->hwndNotify = GetParent(hwnd);
+  pJob->uId = (UINT)InterlockedIncrement(&g_uDirListIconJobId);
+  pJob->bNoFadeHidden = lpdl->bNoFadeHidden;
+  pJob->cItems = cItems;
+
+  ZeroMemory(&lvi,sizeof(LV_ITEM));
+  lvi.mask = LVIF_PARAM;
+
+  for (i = 0; i < cItems; i++) {
+    LPLV_ITEMDATA lplvid;
+
+    lvi.iItem = i;
+    if (!ListView_GetItem(hwnd,&lvi))
+      continue;
+
+    lplvid = (LPLV_ITEMDATA)lvi.lParam;
+    if (NULL == lplvid || NULL == lplvid->pidl || NULL == lplvid->lpsf)
+      continue;
+
+    pJob->pItems[i].pidl = ILClone(lplvid->pidl);
+    pJob->pItems[i].pidlFull = IL_Create(lpdl->pidl,lpdl->cbidl,lplvid->pidl,0);
+
+    if (NULL == pJob->pItems[i].pidl || NULL == pJob->pItems[i].pidlFull) {
+      Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+      if (pJob->pItems[i].pidl)
+        CoTaskMemFree(pJob->pItems[i].pidl);
+      if (pJob->pItems[i].pidlFull)
+        CoTaskMemFree(pJob->pItems[i].pidlFull);
+      ZeroMemory(&pJob->pItems[i],sizeof(DIRLISTICONITEM));
+      continue;
+    }
+
+    lplvid->lpsf->lpVtbl->AddRef(lplvid->lpsf);
+    pJob->pItems[i].lpsf = lplvid->lpsf;
+  }
+
+  if (NULL == pJob->hwndNotify) {
+    DirListIconJob_Release(pJob);
+    return FALSE;
+  }
+
+  InterlockedIncrement(&pJob->cRefs);
+  if (!WorkerPool_Submit(WorkerPool_GetShared(),DirListIconThread,pJob)) {
+    DirListIconJob_Release(pJob);   // worker reference
+    DirListIconJob_Release(pJob);   // list reference
+    return FALSE;
+  }
+
+  lpdl->pIconJob = pJob;
   return TRUE;
 
 }
@@ -193,30 +399,64 @@ BOOL DirList_StartIconThread(HWND hwnd)
 //
 //  DirList_TerminateIconThread()
 //
-//  Terminate Icon Thread and reset multithreading control structures
+//  Cancels the current icon job without waiting for the worker
 //
 BOOL DirList_TerminateIconThread(HWND hwnd)
 {
 
   LPDLDATA lpdl = (LPVOID)GetProp(hwnd,pDirListProp);
+  LPDIRLISTICONJOB pJob;
+
   if (NULL == lpdl)
     return FALSE;
 
-  SetEvent(lpdl->hExitThread);
-
-  //WaitForSingleObject(lpdl->hTerminatedThread,INFINITE);
-  while (WaitForSingleObject(lpdl->hTerminatedThread,0) != WAIT_OBJECT_0)
-  {
-    MSG msg;
-    if (PeekMessage(&msg,NULL,0,0,PM_REMOVE)) {
-      TranslateMessage(&msg);
-      DispatchMessage(&msg);
-    }
+  pJob = lpdl->pIconJob;
+  if (pJob != NULL) {
+    lpdl->pIconJob = NULL;
+    InterlockedExchange(&pJob->bCancel,1);
+    DirListIconJob_Release(pJob);
   }
 
-  ResetEvent(lpdl->hExitThread);
-  SetEvent(lpdl->hTerminatedThread);
+  return TRUE;
 
+}
+
+
+//=============================================================================
+//
+//  DirList_ApplyIcon()
+//
+//  Applies a posted icon result on the UI thread and frees it
+//
+BOOL DirList_ApplyIcon(LPARAM lParam)
+{
+
+  LPDIRLISTICONRESULT pResult = (LPDIRLISTICONRESULT)lParam;
+  LPDLDATA lpdl;
+  LV_ITEM lvi;
+
+  if (NULL == pResult)
+    return FALSE;
+
+  lpdl = (LPDLDATA)GetProp(pResult->hwndList,pDirListProp);
+  if (lpdl != NULL && lpdl->pIconJob != NULL &&
+      lpdl->pIconJob->uId == pResult->uId &&
+      lpdl->pIconJob->hwndList == pResult->hwndList) {
+    ZeroMemory(&lvi,sizeof(LV_ITEM));
+    lvi.mask = LVIF_IMAGE;
+    lvi.iItem = pResult->iItem;
+    lvi.iImage = pResult->iImage;
+
+    if (pResult->stateMask != 0) {
+      lvi.mask |= LVIF_STATE;
+      lvi.stateMask = pResult->stateMask;
+      lvi.state = pResult->state;
+    }
+
+    ListView_SetItem(pResult->hwndList,&lvi);
+  }
+
+  HeapFree(GetProcessHeap(),0,pResult);
   return TRUE;
 
 }
@@ -423,127 +663,6 @@ int DirList_Fill(HWND hwnd,LPCWSTR lpszDir,DWORD grfFlags,LPCWSTR lpszFileSpec,
 
 }
 
-
-//=============================================================================
-//
-//  DirList_IconThread()
-//
-//  Thread to extract file icons in the background
-//
-DWORD WINAPI DirList_IconThread(LPVOID lpParam)
-{
-
-  HWND hwnd;
-
-  LPDLDATA lpdl;
-  LV_ITEM lvi;
-  LPLV_ITEMDATA lplvid;
-
-  IShellIcon* lpshi;
-
-  int iItem = 0;
-  int iMaxItem;
-
-  lpdl = (LPDLDATA)lpParam;
-  ResetEvent(lpdl->hTerminatedThread);
-
-  // Exit immediately if DirList_Fill() hasn't been called
-  if (!lpdl->lpsf) {
-    SetEvent(lpdl->hTerminatedThread);
-    ExitThread(0);
-    return(0);
-  }
-
-  hwnd = lpdl->hwnd;
-  iMaxItem = ListView_GetItemCount(hwnd);
-
-  CoInitialize(NULL);
-
-  // Get IShellIcon
-  lpdl->lpsf->lpVtbl->QueryInterface(lpdl->lpsf,&IID_IShellIcon,&lpshi);
-
-  while (iItem < iMaxItem && WaitForSingleObject(lpdl->hExitThread,0) != WAIT_OBJECT_0) {
-
-    lvi.iItem = iItem;
-    lvi.mask  = LVIF_PARAM;
-    if (ListView_GetItem(hwnd,&lvi)) {
-
-      SHFILEINFO shfi;
-      LPITEMIDLIST pidl;
-      DWORD dwAttributes = SFGAO_LINK | SFGAO_SHARE;
-
-      lplvid = (LPLV_ITEMDATA)lvi.lParam;
-
-      lvi.mask = LVIF_IMAGE;
-
-      if (!lpshi || NOERROR != lpshi->lpVtbl->GetIconOf(lpshi,lplvid->pidl,GIL_FORSHELL,&lvi.iImage))
-      {
-        pidl = IL_Create(lpdl->pidl,lpdl->cbidl,lplvid->pidl,0);
-        if (pidl) {
-          SHGetFileInfo((LPCWSTR)pidl,0,&shfi,sizeof(SHFILEINFO),SHGFI_PIDL | SHGFI_SYSICONINDEX | SHGFI_SMALLICON);
-          CoTaskMemFree(pidl);
-          lvi.iImage = shfi.iIcon;
-        }
-        else
-          lvi.iImage = 0;
-      }
-
-      // It proved necessary to reset the state bits...
-      lvi.stateMask = 0;
-      lvi.state = 0;
-
-      // Link and Share Overlay
-      lplvid->lpsf->lpVtbl->GetAttributesOf(
-                              lplvid->lpsf,
-                              1,&lplvid->pidl,
-                              &dwAttributes);
-
-      if (dwAttributes & SFGAO_LINK)
-      {
-        lvi.mask |= LVIF_STATE;
-        lvi.stateMask |= LVIS_OVERLAYMASK;
-        lvi.state |= INDEXTOOVERLAYMASK(2);
-      }
-
-      if (dwAttributes & SFGAO_SHARE)
-      {
-        lvi.mask |= LVIF_STATE;
-        lvi.stateMask |= LVIS_OVERLAYMASK;
-        lvi.state |= INDEXTOOVERLAYMASK(1);
-      }
-
-      // Fade hidden/system files
-      if (!lpdl->bNoFadeHidden)
-      {
-        WIN32_FIND_DATA fd;
-        if (NOERROR == SHGetDataFromIDList(lplvid->lpsf,lplvid->pidl,
-                        SHGDFIL_FINDDATA,&fd,sizeof(WIN32_FIND_DATA)))
-        {
-          if ((fd.dwFileAttributes & FILE_ATTRIBUTE_HIDDEN) ||
-              (fd.dwFileAttributes & FILE_ATTRIBUTE_SYSTEM))
-          {
-            lvi.mask |= LVIF_STATE;
-            lvi.stateMask |= LVIS_CUT;
-            lvi.state |= LVIS_CUT;
-          }
-        }
-      }
-      lvi.iSubItem = 0;
-      ListView_SetItem(hwnd,&lvi);
-    }
-    iItem++;
-  }
-
-  if (lpshi)
-    lpshi->lpVtbl->Release(lpshi);
-
-  CoUninitialize();
-
-  SetEvent(lpdl->hTerminatedThread);
-  ExitThread(0);
-  return(0);
-
-}
 
 
 //=============================================================================
