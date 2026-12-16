@@ -30,6 +30,7 @@ Threading
 + resources/tools/tests/async-open.c: switches documents through the recent-files dialog and waits for the background read to apply the new title (ad5a72a)
 * resources/tools/tests/async-open.c: also opens a file in a tree longer than MAX_PATH and closes the window while the deep read may still be running (e5c0be3)
 * src/Notepad2.c: "File New" and the single-instance handover cancel a pending background load before replacing the document (1c43029)
+* src/Notepad2.c: revert and save as cancel a pending background load before acting on the document (1c89b7d)
 
 Configuration, license and changelog
 
