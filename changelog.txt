@@ -97,6 +97,7 @@ Tooling
 + test: compiles tests/*.c with /MT /W4 /WX, resolves // uses: under src/, exports NP2_TEST_EXE, 77=skip (d1c1641)
 + lexlink: comments out unused modules in lexilla/src/Lexilla.cxx; --check dry run (24790ab, f087f31)
 * resources/tools/lib/checks.js: inline allowance parser with per-rule suppression (e48bc78)
+* resources/tools/lib/checks.js: check requires the newest changelog section heading to equal version.txt and every change line in the fork section to end with a plain commit hash (cf97cb2)
 
 Long paths
 
@@ -202,6 +203,8 @@ Documentation
 * resources/tools/tests/readme.md: embedded-config row and the long-path cleanup note (240d001, 27c0089)
 * resources/skills/performance-and-threading.md: the save split, the editable-document change counter and the join-before-acting rule (8f02a07)
 * README.md, resources/tools/tests/readme.md: background-save, async-save and log-file rows in the test tables (8f02a07)
+* resources/skills/build-and-release.md, resources/skills/workflow-and-commits.md, README.md, resources/tools/readme.md: the version belongs to the build, not to a commit; version.txt is bumped for a newer build in the same change that starts the new top changelog section, whose heading is the version, and each change line carries its commit hash (cf97cb2)
+* changelog.txt: the missing hashes filled in for the move to changelog.txt (f49369c), the long-path sweep range written as plain hashes and the stale version note updated (cf97cb2)
 
 
 Upstream history (Notepad2 4.2.25 and earlier)
