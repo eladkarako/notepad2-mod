@@ -506,9 +506,19 @@ thread:
   results are ignored. The directory lists keep an `AddRef`'d shell folder and
   clones of the item PIDLs, so refilling or closing the list cannot free data
   while the worker reads it.
+* Interactive opens (menu, recent files, favorites, drag and drop) read and
+  decode the file on the pool: `EditReadFile` opens it, detects the encoding and
+  converts the text, and `EditApplyFile` hands the result to Scintilla on the UI
+  thread. The previous document stays visible and the editor is disabled until
+  the result arrives, so it cannot be edited and then replaced; a new open
+  cancels the running one, and `WM_DESTROY` joins it before the window goes
+  away. Startup, reloads, change-notify and the single-instance handover stay
+  synchronous because their callers act on the loaded text immediately.
+  `FileLoadComplete` publishes the result for both paths.
 * `resources/tools/tests/worker-pool.c` proves parallel execution, a full drain
   and orderly shutdown; `recent-files.c` opens and closes the dialog while icon
-  jobs are still in flight.
+  jobs are still in flight, and `async-open.c` switches documents through the
+  recent list and waits for the background load to apply.
 
 </details>
 
@@ -591,6 +601,7 @@ and return exit code `77` to skip when the application has not been built.
 | `error-dialog` | Message box for an uncreatable file: names the file, appends the cause, process survives dismissal |
 | `worker-pool` | Two blocking jobs run on two different threads, `WorkerPool_Wait` drains the queue, 100 counting jobs complete, shutdown joins the threads |
 | `recent-files` | The recent-files dialog is opened and closed repeatedly while its icon jobs are in flight; the process stays alive |
+| `async-open` | Switches documents through the recent-files dialog and waits for the background read to apply the new title; the MRU is seeded by a first run and the settings file is exercised |
 
 ## Configuration and portability
 

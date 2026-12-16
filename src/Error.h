@@ -32,6 +32,10 @@ void  Err_Clear(void);
 
 BOOL  Err_Occurred(void);
 
+// Root cause code, or 0 when no code was captured. Used to hand a failure
+// from a worker thread to the UI thread, where the chain is not available.
+DWORD Err_GetCode(void);
+
 // Root cause. Err_Capture() takes an explicit code so the caller can call
 // GetLastError() before cleanup clobbers it; Err_CaptureLastError() reads the
 // current thread's last error.

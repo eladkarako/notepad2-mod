@@ -100,6 +100,11 @@ BOOL Err_Occurred(void)
   return g_error.bHasCode || g_error.iCount > 0;
 }
 
+DWORD Err_GetCode(void)
+{
+  return g_error.bHasCode ? g_error.dwCode : 0;
+}
+
 void Err_Capture(DWORD dwError)
 {
   g_error.dwCode = dwError;

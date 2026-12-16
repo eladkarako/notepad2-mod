@@ -222,5 +222,28 @@ BOOL FileVars_IsValidEncoding(LPFILEVARS);
 int  FileVars_GetEncoding(LPFILEVARS);
 
 
+// A file that was read and decoded but not yet handed to the editor. The split
+// lets EditReadFile() run on a worker thread: it opens, detects the encoding and
+// produces the text in the form Scintilla expects, while EditApplyFile() runs on
+// the UI thread and applies it.
+typedef struct _editfiledata {
+
+  char *pszText;      // decoded text, owned by the caller
+  DWORD cbText;
+  int  iEncoding;
+  int  iEOLMode;
+  int  iCodePage;     // codepage to select in Scintilla
+  FILEVARS fv;        // file variables to apply
+  DWORD dwFileSize;
+  BOOL bFileTooBig;
+  BOOL bUnicodeErr;
+
+} EDITFILEDATA, *LPEDITFILEDATA;
+
+BOOL EditReadFile(LPCWSTR,BOOL,DWORD,BOOL,int,int,LPEDITFILEDATA);
+void EditApplyFile(HWND,LPEDITFILEDATA);
+void EditFileData_Clear(LPEDITFILEDATA);
+
+
 
 ///   End of Edit.h   \\\

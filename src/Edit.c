@@ -1264,37 +1264,63 @@ static INT UTF8_mbslen(LPCSTR source, INT byte_length)
 
 //=============================================================================
 //
-//  EditLoadFile()
+//  EditFileData_Clear()
 //
-BOOL EditLoadFile(
-       HWND hwnd,
+//  Releases the text of an EditReadFile() result and resets the structure.
+//
+void EditFileData_Clear(EDITFILEDATA *pData)
+{
+
+  if (pData->pszText != NULL)
+    GlobalFree(pData->pszText);
+
+  ZeroMemory(pData,sizeof(EDITFILEDATA));
+
+}
+
+
+//=============================================================================
+//
+//  EditReadFile()
+//
+//  Reads a file, detects its encoding and converts the text to the form that
+//  Scintilla expects. No window and no application state is touched, so this
+//  runs on a worker thread; EditApplyFile() hands the result to the editor on
+//  the UI thread.
+//
+//  iForceEncoding and iWeakEncoding are the iSrcEncoding / iWeakSrcEncoding
+//  values captured by the caller. dwFileSizeLimit is the warning threshold in
+//  megabytes, 0 disables the check. When the file is larger and bAllowLargeFile
+//  is FALSE the function fails with bFileTooBig set, so the caller can ask on
+//  the UI thread and retry.
+//
+BOOL EditReadFile(
        LPCWSTR pszFile,
        BOOL bSkipEncodingDetection,
-       int* iEncoding,
-       int* iEOLMode,
-       BOOL *pbUnicodeErr,
-       BOOL *pbFileTooBig)
+       DWORD dwFileSizeLimit,
+       BOOL bAllowLargeFile,
+       int iForceEncoding,
+       int iWeakEncoding,
+       EDITFILEDATA *pData)
 {
 
   HANDLE hFile;
 
   DWORD  dwFileSize;
-  DWORD  dwFileSizeLimit;
   DWORD  dwBufSize;
   BOOL   bReadSuccess;
 
   char* lpData;
   DWORD cbData;
-  //char  *cp;
   int _iDefaultEncoding;
+  int iDefault;
 
   BOOL bBOM;
   BOOL bReverse = FALSE;
 
   BOOL bPreferOEM = FALSE;
 
-  *pbUnicodeErr = FALSE;
-  *pbFileTooBig = FALSE;
+  ZeroMemory(pData,sizeof(EDITFILEDATA));
 
   Err_Clear();
 
@@ -1307,34 +1333,26 @@ BOOL EditLoadFile(
                      NULL);
   Err_CaptureLastError();
 
-  if (hFile == INVALID_HANDLE_VALUE) {
-    iSrcEncoding = -1;
-    iWeakSrcEncoding = -1;
+  if (hFile == INVALID_HANDLE_VALUE)
     return FALSE;
-  }
 
   // calculate buffer limit
   dwFileSize = GetFileSize(hFile,NULL);
   dwBufSize  = dwFileSize + 10;
 
   // Check if a warning message should be displayed for large files
-  dwFileSizeLimit = IniGetInt(L"Settings2",L"FileLoadWarningMB",1);
-  if (dwFileSizeLimit != 0 && dwFileSizeLimit * 1024 * 1024 < dwFileSize) {
-    if (InfoBox(MBYESNO,L"MsgFileSizeWarning",IDS_WARNLOADBIGFILE) != IDYES) {
-      CloseHandle(hFile);
-      *pbFileTooBig = TRUE;
-      iSrcEncoding = -1;
-      iWeakSrcEncoding = -1;
-      return FALSE;
-    }
+  if (!bAllowLargeFile && dwFileSizeLimit != 0 &&
+      dwFileSizeLimit * 1024 * 1024 < dwFileSize) {
+    CloseHandle(hFile);
+    pData->dwFileSize = dwFileSize;
+    pData->bFileTooBig = TRUE;
+    return FALSE;
   }
 
   lpData = GlobalAlloc(GPTR,dwBufSize);
   if (NULL == lpData) {
     Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
     CloseHandle(hFile);
-    iSrcEncoding = -1;
-    iWeakSrcEncoding = -1;
     return FALSE;
   }
 
@@ -1344,8 +1362,6 @@ BOOL EditLoadFile(
 
   if (!bReadSuccess) {
     GlobalFree(lpData);
-    iSrcEncoding = -1;
-    iWeakSrcEncoding = -1;
     return FALSE;
   }
 
@@ -1356,65 +1372,61 @@ BOOL EditLoadFile(
       bPreferOEM = TRUE;
   }
 
-  if (!Encoding_IsValid(iDefaultEncoding))
-    iDefaultEncoding = CPI_DEFAULT;
+  // A private copy: the worker must not write application state.
+  iDefault = Encoding_IsValid(iDefaultEncoding) ? iDefaultEncoding : CPI_DEFAULT;
 
-  _iDefaultEncoding = (bPreferOEM) ? g_DOSEncoding : iDefaultEncoding;
-  if (iWeakSrcEncoding != -1 && Encoding_IsValid(iWeakSrcEncoding))
-    _iDefaultEncoding = iWeakSrcEncoding;
+  _iDefaultEncoding = (bPreferOEM) ? g_DOSEncoding : iDefault;
+  if (iWeakEncoding != -1 && Encoding_IsValid(iWeakEncoding))
+    _iDefaultEncoding = iWeakEncoding;
 
-  *iEncoding = CPI_DEFAULT;
+  pData->iEncoding = CPI_DEFAULT;
 
   if (cbData == 0) {
-    FileVars_Init(NULL,0,&fvCurFile);
-    *iEOLMode = iLineEndings[iDefaultEOLMode];
-    if (iSrcEncoding == -1) {
+    FileVars_Init(NULL,0,&pData->fv);
+    pData->iEOLMode = iLineEndings[iDefaultEOLMode];
+    if (iForceEncoding == -1) {
       if (bLoadASCIIasUTF8 && !bPreferOEM)
-        *iEncoding = CPI_UTF8;
+        pData->iEncoding = CPI_UTF8;
       else
-        *iEncoding = _iDefaultEncoding;
+        pData->iEncoding = _iDefaultEncoding;
     }
     else
-      *iEncoding = iSrcEncoding;
-    SendMessage(hwnd,SCI_SETCODEPAGE,(mEncoding[*iEncoding].uFlags & NCP_DEFAULT) ? iDefaultCodePage : SC_CP_UTF8,0);
-    EditSetNewText(hwnd,"",0);
-    SendMessage(hwnd,SCI_SETEOLMODE,iLineEndings[iDefaultEOLMode],0);
+      pData->iEncoding = iForceEncoding;
+    pData->iCodePage = (mEncoding[pData->iEncoding].uFlags & NCP_DEFAULT) ? iDefaultCodePage : SC_CP_UTF8;
     GlobalFree(lpData);
   }
 
-  else if (!bSkipEncodingDetection && (iSrcEncoding == -1 || iSrcEncoding == CPI_UNICODE || iSrcEncoding == CPI_UNICODEBE) &&
-      (iSrcEncoding == CPI_UNICODE || iSrcEncoding == CPI_UNICODEBE || IsUnicode(lpData,cbData,&bBOM,&bReverse)) &&
-      (iSrcEncoding == CPI_UNICODE || iSrcEncoding == CPI_UNICODEBE || !IsUTF8Signature(lpData))) // check for UTF-8 signature
+  else if (!bSkipEncodingDetection && (iForceEncoding == -1 || iForceEncoding == CPI_UNICODE || iForceEncoding == CPI_UNICODEBE) &&
+      (iForceEncoding == CPI_UNICODE || iForceEncoding == CPI_UNICODEBE || IsUnicode(lpData,cbData,&bBOM,&bReverse)) &&
+      (iForceEncoding == CPI_UNICODE || iForceEncoding == CPI_UNICODEBE || !IsUTF8Signature(lpData))) // check for UTF-8 signature
   {
     char* lpDataUTF8;
 
-    if (iSrcEncoding == CPI_UNICODE) {
+    if (iForceEncoding == CPI_UNICODE) {
       bBOM = (*((UNALIGNED PWCHAR)lpData) == 0xFEFF);
       bReverse = FALSE;
     }
-    else if (iSrcEncoding == CPI_UNICODEBE)
+    else if (iForceEncoding == CPI_UNICODEBE)
       bBOM = (*((UNALIGNED PWCHAR)lpData) == 0xFFFE);
 
-    if (iSrcEncoding == CPI_UNICODEBE || bReverse) {
+    if (iForceEncoding == CPI_UNICODEBE || bReverse) {
       _swab(lpData,lpData,cbData);
       if (bBOM)
-        *iEncoding = CPI_UNICODEBEBOM;
+        pData->iEncoding = CPI_UNICODEBEBOM;
       else
-        *iEncoding = CPI_UNICODEBE;
+        pData->iEncoding = CPI_UNICODEBE;
     }
     else {
       if (bBOM)
-        *iEncoding = CPI_UNICODEBOM;
+        pData->iEncoding = CPI_UNICODEBOM;
       else
-        *iEncoding = CPI_UNICODE;
+        pData->iEncoding = CPI_UNICODE;
     }
 
     lpDataUTF8 = GlobalAlloc(GPTR,(SIZE_T)cbData * 3 + 2);
     if (NULL == lpDataUTF8) {
       Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
       GlobalFree(lpData);
-      iSrcEncoding = -1;
-      iWeakSrcEncoding = -1;
       return FALSE;
     }
     cbData = WideCharToMultiByte(CP_UTF8,0,(bBOM) ? (LPWSTR)lpData + 1 : (LPWSTR)lpData,
@@ -1423,24 +1435,25 @@ BOOL EditLoadFile(
     if (cbData == 0) {
       cbData = WideCharToMultiByte(CP_ACP,0,(bBOM) ? (LPWSTR)lpData + 1 : (LPWSTR)lpData,
                 (-1),lpDataUTF8,(int)GlobalSize(lpDataUTF8),NULL,NULL);
-      *pbUnicodeErr = TRUE;
+      pData->bUnicodeErr = TRUE;
     }
 
     GlobalFree(lpData);
-    SendMessage(hwnd,SCI_SETCODEPAGE,SC_CP_UTF8,0);
-    EditSetNewText(hwnd,"",0);
-    FileVars_Init(lpDataUTF8,cbData-1,&fvCurFile);
-    EditSetNewText(hwnd,lpDataUTF8,cbData-1);
-    *iEOLMode = EditDetectEOLMode(hwnd,lpDataUTF8,cbData-1);
-    GlobalFree(lpDataUTF8);
+    FileVars_Init(lpDataUTF8,cbData-1,&pData->fv);
+    pData->pszText = lpDataUTF8;
+    pData->cbText = cbData-1;
+    pData->iCodePage = SC_CP_UTF8;
+    // EditDetectEOLMode() only inspects the buffer; the window parameter is
+    // unused and was kept for the existing callers.
+    pData->iEOLMode = EditDetectEOLMode(NULL,lpDataUTF8,cbData-1);
   }
 
   else {
-    FileVars_Init(lpData,cbData,&fvCurFile);
-    if (!bSkipEncodingDetection && (iSrcEncoding == -1 || iSrcEncoding == CPI_UTF8 || iSrcEncoding == CPI_UTF8SIGN) &&
+    FileVars_Init(lpData,cbData,&pData->fv);
+    if (!bSkipEncodingDetection && (iForceEncoding == -1 || iForceEncoding == CPI_UTF8 || iForceEncoding == CPI_UTF8SIGN) &&
             ((IsUTF8Signature(lpData) ||
-              FileVars_IsUTF8(&fvCurFile) ||
-              (iSrcEncoding == CPI_UTF8 || iSrcEncoding == CPI_UTF8SIGN) ||
+              FileVars_IsUTF8(&pData->fv) ||
+              (iForceEncoding == CPI_UTF8 || iForceEncoding == CPI_UTF8SIGN) ||
               // from menu "Reload As UTF-8"
               (!bPreferOEM && bLoadASCIIasUTF8) ||
               (IsUTF8(lpData,cbData) &&
@@ -1448,22 +1461,20 @@ BOOL EditLoadFile(
                 UTF8_mbslen(UTF8StringStart(lpData),IsUTF8Signature(lpData) ? cbData-3 : cbData)) ||
                 (!bPreferOEM && (
                 mEncoding[_iDefaultEncoding].uFlags & NCP_UTF8
-                )) ))))) && !(FileVars_IsNonUTF8(&fvCurFile) &&
-                  (iSrcEncoding != CPI_UTF8 && iSrcEncoding != CPI_UTF8SIGN)))
+                )) ))))) && !(FileVars_IsNonUTF8(&pData->fv) &&
+                  (iForceEncoding != CPI_UTF8 && iForceEncoding != CPI_UTF8SIGN)))
     {
-      SendMessage(hwnd,SCI_SETCODEPAGE,SC_CP_UTF8,0);
-      EditSetNewText(hwnd,"",0);
+      pData->iCodePage = SC_CP_UTF8;
       if (IsUTF8Signature(lpData)) {
-        EditSetNewText(hwnd,UTF8StringStart(lpData),cbData-3);
-        *iEncoding = CPI_UTF8SIGN;
-        *iEOLMode = EditDetectEOLMode(hwnd,UTF8StringStart(lpData),cbData-3);
+        cbData -= 3;
+        MoveMemory(lpData,UTF8StringStart(lpData),cbData);
+        pData->iEncoding = CPI_UTF8SIGN;
       }
-      else {
-        EditSetNewText(hwnd,lpData,cbData);
-        *iEncoding = CPI_UTF8;
-        *iEOLMode = EditDetectEOLMode(hwnd,lpData,cbData);
-      }
-      GlobalFree(lpData);
+      else
+        pData->iEncoding = CPI_UTF8;
+      pData->pszText = lpData;
+      pData->cbText = cbData;
+      pData->iEOLMode = EditDetectEOLMode(NULL,lpData,cbData);
     }
 
     else {
@@ -1472,35 +1483,33 @@ BOOL EditLoadFile(
       LPWSTR lpDataWide;
       int cbDataWide;
 
-      if (iSrcEncoding != -1)
-        *iEncoding = iSrcEncoding;
+      if (iForceEncoding != -1)
+        pData->iEncoding = iForceEncoding;
       else {
-        *iEncoding = FileVars_GetEncoding(&fvCurFile);
-        if (*iEncoding == -1) {
-          if (fvCurFile.mask & FV_ENCODING)
-            *iEncoding = CPI_DEFAULT;
+        pData->iEncoding = FileVars_GetEncoding(&pData->fv);
+        if (pData->iEncoding == -1) {
+          if (pData->fv.mask & FV_ENCODING)
+            pData->iEncoding = CPI_DEFAULT;
           else {
-            if (iWeakSrcEncoding == -1)
-              *iEncoding = _iDefaultEncoding;
-            else if (mEncoding[iWeakSrcEncoding].uFlags & NCP_INTERNAL)
-              *iEncoding = iDefaultEncoding;
+            if (iWeakEncoding == -1)
+              pData->iEncoding = _iDefaultEncoding;
+            else if (mEncoding[iWeakEncoding].uFlags & NCP_INTERNAL)
+              pData->iEncoding = iDefault;
             else
-              *iEncoding = _iDefaultEncoding;
+              pData->iEncoding = _iDefaultEncoding;
           }
         }
       }
 
-      if ((mEncoding[*iEncoding].uFlags & NCP_8BIT && mEncoding[*iEncoding].uCodePage != CP_UTF7) ||
-          (mEncoding[*iEncoding].uCodePage == CP_UTF7 && IsUTF7(lpData,cbData))) {
+      if ((mEncoding[pData->iEncoding].uFlags & NCP_8BIT && mEncoding[pData->iEncoding].uCodePage != CP_UTF7) ||
+          (mEncoding[pData->iEncoding].uCodePage == CP_UTF7 && IsUTF7(lpData,cbData))) {
 
-        uCodePage  = mEncoding[*iEncoding].uCodePage;
+        uCodePage  = mEncoding[pData->iEncoding].uCodePage;
 
         lpDataWide = GlobalAlloc(GPTR,(SIZE_T)cbData * 2 + 16);
         if (NULL == lpDataWide) {
           Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
           GlobalFree(lpData);
-          iSrcEncoding = -1;
-          iWeakSrcEncoding = -1;
           return FALSE;
         }
         cbDataWide = MultiByteToWideChar(uCodePage,0,lpData,cbData,lpDataWide,(int)GlobalSize(lpDataWide)/sizeof(WCHAR));
@@ -1510,36 +1519,121 @@ BOOL EditLoadFile(
         if (NULL == lpData) {
           Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
           GlobalFree(lpDataWide);
-          iSrcEncoding = -1;
-          iWeakSrcEncoding = -1;
           return FALSE;
         }
 
         cbData = WideCharToMultiByte(CP_UTF8,0,lpDataWide,cbDataWide,lpData,(int)GlobalSize(lpData),NULL,NULL);
         GlobalFree(lpDataWide);
 
-        SendMessage(hwnd,SCI_SETCODEPAGE,SC_CP_UTF8,0);
-        EditSetNewText(hwnd,"",0);
-        EditSetNewText(hwnd,lpData,cbData);
-        *iEOLMode = EditDetectEOLMode(hwnd,lpData,cbData);
-
-        GlobalFree(lpData);
+        pData->iCodePage = SC_CP_UTF8;
+        pData->pszText = lpData;
+        pData->cbText = cbData;
+        pData->iEOLMode = EditDetectEOLMode(NULL,lpData,cbData);
       }
 
       else {
 
-        SendMessage(hwnd,SCI_SETCODEPAGE,iDefaultCodePage,0);
-        EditSetNewText(hwnd,"",0);
-        EditSetNewText(hwnd,lpData,cbData);
-        *iEncoding = CPI_DEFAULT;
-        *iEOLMode = EditDetectEOLMode(hwnd,lpData,cbData);
-        GlobalFree(lpData);
+        pData->iCodePage = iDefaultCodePage;
+        pData->iEncoding = CPI_DEFAULT;
+        pData->pszText = lpData;
+        pData->cbText = cbData;
+        pData->iEOLMode = EditDetectEOLMode(NULL,lpData,cbData);
       }
     }
   }
 
+  return TRUE;
+
+}
+
+
+//=============================================================================
+//
+//  EditApplyFile()
+//
+//  Hands an EditReadFile() result to the editor. Must run on the UI thread;
+//  the text is copied into the document and still belongs to the caller.
+//
+void EditApplyFile(HWND hwnd,EDITFILEDATA *pData)
+{
+
+  fvCurFile = pData->fv;
+
+  SendMessage(hwnd,SCI_SETCODEPAGE,(WPARAM)pData->iCodePage,0);
+
+  EditSetNewText(hwnd,pData->pszText,pData->cbText);
+
+}
+
+
+//=============================================================================
+//
+//  EditLoadFile()
+//
+//  Synchronous load used by reloads, startup and the single-instance
+//  handover. Interactive opens use the background reader in Notepad2.c.
+//
+BOOL EditLoadFile(
+       HWND hwnd,
+       LPCWSTR pszFile,
+       BOOL bSkipEncodingDetection,
+       int* iEncoding,
+       int* iEOLMode,
+       BOOL *pbUnicodeErr,
+       BOOL *pbFileTooBig)
+{
+
+  EDITFILEDATA data;
+  DWORD dwFileSizeLimit;
+
+  *pbUnicodeErr = FALSE;
+  *pbFileTooBig = FALSE;
+
+  Err_Clear();
+
+  // Check if a warning message should be displayed for large files
+  dwFileSizeLimit = IniGetInt(L"Settings2",L"FileLoadWarningMB",1);
+
+  if (!EditReadFile(pszFile,bSkipEncodingDetection,dwFileSizeLimit,FALSE,
+                    iSrcEncoding,iWeakSrcEncoding,&data))
+  {
+    if (data.bFileTooBig) {
+      if (InfoBox(MBYESNO,L"MsgFileSizeWarning",IDS_WARNLOADBIGFILE) != IDYES) {
+        EditFileData_Clear(&data);
+        *pbFileTooBig = TRUE;
+        iSrcEncoding = -1;
+        iWeakSrcEncoding = -1;
+        return FALSE;
+      }
+
+      EditFileData_Clear(&data);
+      if (!EditReadFile(pszFile,bSkipEncodingDetection,dwFileSizeLimit,TRUE,
+                        iSrcEncoding,iWeakSrcEncoding,&data)) {
+        EditFileData_Clear(&data);
+        iSrcEncoding = -1;
+        iWeakSrcEncoding = -1;
+        return FALSE;
+      }
+    }
+    else {
+      EditFileData_Clear(&data);
+      iSrcEncoding = -1;
+      iWeakSrcEncoding = -1;
+      return FALSE;
+    }
+  }
+
+  EditApplyFile(hwnd,&data);
+
+  *iEncoding = data.iEncoding;
+  *iEOLMode = data.iEOLMode;
+  *pbUnicodeErr = data.bUnicodeErr;
+
+  EditFileData_Clear(&data);
+
   iSrcEncoding = -1;
   iWeakSrcEncoding = -1;
+
   return TRUE;
 
 }

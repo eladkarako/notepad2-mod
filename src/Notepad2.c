@@ -49,6 +49,13 @@
 * Local and global Variables for Notepad2.c
 *
 */
+// Interactive opens read the file on the shared worker pool and post the
+// result to the main window; see AsyncFileLoad_* below FileLoad().
+#define WM_FILELOADED (WM_APP + 0x4C44)
+static BOOL    FileLoadAsync(BOOL,BOOL,BOOL,BOOL,LPCWSTR);
+static LRESULT HandleFileLoaded(HWND,WPARAM);
+static void    AsyncFileLoad_Cancel(void);
+
 HWND      hwndStatus;
 HWND      hwndToolbar;
 HWND      hwndReBar;
@@ -1053,11 +1060,11 @@ static void HandleDropFiles(HWND hwnd,HDROP hDrop)
   if (PathIsDirectoryLong(szBuf)) {
     WCHAR tchFile[MAX_PATH_LONG];
     if (OpenFileDlg(hwndMain,tchFile,COUNTOF(tchFile),szBuf))
-      FileLoad(FALSE,FALSE,FALSE,FALSE,tchFile);
+      FileLoadAsync(FALSE,FALSE,FALSE,FALSE,tchFile);
   }
 
   else
-    FileLoad(FALSE,FALSE,FALSE,FALSE,szBuf);
+    FileLoadAsync(FALSE,FALSE,FALSE,FALSE,szBuf);
 
   if (DragQueryFile(hDrop,(UINT)(-1),NULL,0) > 1)
     MsgBox(MBWARN,IDS_ERR_DROP);
@@ -1213,6 +1220,9 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 
     case WM_DESTROY:
     case WM_ENDSESSION:
+      // A background load must not outlive the window its result is posted to.
+      AsyncFileLoad_Cancel();
+
       if (!bShutdownOK) {
 
         WINDOWPLACEMENT wndpl;
@@ -1291,6 +1301,11 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
         return TRUE;
       else
         return FALSE;
+
+
+    // A file that was read on the worker pool is ready.
+    case WM_FILELOADED:
+      return HandleFileLoaded(hwnd,wParam);
 
 
     // Reinitialize theme-dependent values and resize windows
@@ -2673,10 +2688,10 @@ static void CommandFileOpenFavorite(HWND hwnd)
 
     if (PathIsDirectoryLong(pszItem)) {
       if (OpenFileDlg(hwndMain,pszFile,MAX_PATH_LONG,pszItem))
-        FileLoad(TRUE,FALSE,FALSE,FALSE,pszFile);
+        FileLoadAsync(TRUE,FALSE,FALSE,FALSE,pszFile);
     }
     else
-      FileLoad(TRUE,FALSE,FALSE,FALSE,pszItem);
+      FileLoadAsync(TRUE,FALSE,FALSE,FALSE,pszItem);
   }
 
   if (pszItem)
@@ -2700,7 +2715,7 @@ static void CommandFileRecent(HWND hwnd)
     return;
 
   if (FileMRUDlg(hwnd,pszFile))
-    FileLoad(TRUE,FALSE,FALSE,FALSE,pszFile);
+    FileLoadAsync(TRUE,FALSE,FALSE,FALSE,pszFile);
 
   LocalFree(pszFile);
 }
@@ -2722,7 +2737,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
 
     case IDM_FILE_OPEN:
-      FileLoad(FALSE,FALSE,FALSE,FALSE,L"");
+      FileLoadAsync(FALSE,FALSE,FALSE,FALSE,L"");
       break;
 
 
@@ -7006,16 +7021,266 @@ BOOL FileIO(BOOL fLoad,LPCWSTR psz,BOOL bNoEncDetect,int *ienc,int *ieol,
 
 //=============================================================================
 //
-//  FileLoad()
+//  FileLoadComplete()
 //
+//  Publishes a successfully loaded file: path, title, lexer, MRU entry, file
+//  watching and the .LOG / Unicode notices. Runs on the UI thread for both the
+//  synchronous and the background load.
 //
-BOOL FileLoad(BOOL bDontSave,BOOL bNew,BOOL bReload,BOOL bNoEncDetect,LPCWSTR lpszFile)
+static void FileLoadComplete(LPCWSTR pszFileName,BOOL bReload,BOOL bUnicodeErr)
+{
+  DWORD dwFileAttributes = PathGetFileAttributes(pszFileName);
+
+  bReadOnly = (dwFileAttributes != INVALID_FILE_ATTRIBUTES && dwFileAttributes & FILE_ATTRIBUTE_READONLY);
+
+  lstrcpy(szCurFile,pszFileName);
+  SetDlgItemText(hwndMain,IDC_FILENAME,szCurFile);
+  SetDlgItemInt(hwndMain,IDC_REUSELOCK,GetTickCount(),FALSE);
+  if (!fKeepTitleExcerpt)
+    lstrcpy(szTitleExcerpt,L"");
+  if (!flagLexerSpecified) // flag will be cleared
+    Style_SetLexerFromFile(hwndEdit,szCurFile);
+  UpdateLineNumberWidth();
+  iOriginalEncoding = iEncoding;
+  bModified = FALSE;
+  //bReadOnly = FALSE;
+  SendMessage(hwndEdit,SCI_SETEOLMODE,iEOLMode,0);
+  MRU_AddFile(pFileMRU,szCurFile,flagRelativeFileMRU,flagPortableMyDocs);
+  if (flagUseSystemMRU == 2)
+    SHAddToRecentDocs(SHARD_PATHW,szCurFile);
+  SetWindowTitle(hwndMain,uidsAppTitle,fIsElevated,IDS_UNTITLED,szCurFile,
+    iPathNameFormat,bModified || iEncoding != iOriginalEncoding,
+    IDS_READONLY,bReadOnly,szTitleExcerpt);
+
+  // Install watching of the current file
+  if (!bReload && bResetFileWatching)
+    iFileWatchingMode = 0;
+  InstallFileWatching(szCurFile);
+
+  // the .LOG feature ...
+  if (SendMessage(hwndEdit,SCI_GETLENGTH,0,0) >= 4) {
+    char tchLog[5] = "";
+    SendMessage(hwndEdit,SCI_GETTEXT,5,(LPARAM)tchLog);
+    if (lstrcmpiA(tchLog,".LOG") == 0) {
+      EditJumpTo(hwndEdit,-1,0);
+      SendMessage(hwndEdit,SCI_BEGINUNDOACTION,0,0);
+      SendMessage(hwndEdit,SCI_NEWLINE,0,0);
+      SendMessage(hwndMain,WM_COMMAND,MAKELONG(IDM_EDIT_INSERT_SHORTDATE,1),0);
+      EditJumpTo(hwndEdit,-1,0);
+      SendMessage(hwndEdit,SCI_NEWLINE,0,0);
+      SendMessage(hwndEdit,SCI_ENDUNDOACTION,0,0);
+      EditJumpTo(hwndEdit,-1,0);
+      EditEnsureSelectionVisible(hwndEdit);
+    }
+  }
+
+  // Show warning: Unicode file loaded as ANSI
+  if (bUnicodeErr)
+    MsgBox(MBWARN,IDS_ERR_UNICODE);
+}
+
+
+//=============================================================================
+//
+//  Background file load
+//
+//  Interactive opens read and decode the file on the shared worker pool while
+//  the editor keeps the previous document. The editor is disabled during the
+//  load so that document cannot be edited and then replaced when the result
+//  arrives. Reloads, startup and the single-instance handover stay synchronous
+//  because their callers act on the loaded text immediately.
+//
+typedef struct tagAsyncFileLoad
+{
+  HWND  hwnd;                 // main window the result is posted to
+  UINT  uId;                  // matches the posted message
+  WCHAR szFile[MAX_PATH_LONG];
+  BOOL  bNoEncDetect;
+  BOOL  bAllowLargeFile;
+  DWORD dwFileSizeLimit;
+  int   iForceEncoding;       // snapshot of iSrcEncoding
+  int   iWeakEncoding;        // snapshot of iWeakSrcEncoding
+  BOOL  bSuccess;
+  DWORD dwError;              // root cause of a failed read
+  LONG volatile bCancel;
+  EDITFILEDATA data;
+
+} ASYNCFILELOAD, *LPASYNCFILELOAD;
+
+static ASYNCFILELOAD *g_pAsyncLoad = NULL;
+static LONG g_lAsyncLoadId = 0;
+
+static void AsyncFileLoad_Run(void *pvContext)
+{
+  LPASYNCFILELOAD pLoad = (LPASYNCFILELOAD)pvContext;
+
+  if (InterlockedCompareExchange(&pLoad->bCancel,0,0) == 0) {
+    pLoad->bSuccess = EditReadFile(pLoad->szFile,pLoad->bNoEncDetect,
+        pLoad->dwFileSizeLimit,pLoad->bAllowLargeFile,
+        pLoad->iForceEncoding,pLoad->iWeakEncoding,&pLoad->data);
+    if (!pLoad->bSuccess)
+      pLoad->dwError = Err_GetCode();
+  }
+
+  PostMessage(pLoad->hwnd,WM_FILELOADED,(WPARAM)pLoad->uId,0);
+}
+
+static void AsyncFileLoad_EndWait(void)
+{
+  StatusSetSimple(hwndStatus,FALSE);
+  EndWaitCursor();
+  EnableWindow(hwndEdit,TRUE);
+}
+
+static void AsyncFileLoad_ShowStatus(LPCWSTR pszFile)
+{
+  WCHAR tch[128];
+
+  FormatString(tch,COUNTOF(tch),IDS_LOADFILE,PathFindFileName(pszFile));
+
+  StatusSetText(hwndStatus,STATUS_HELP,tch);
+  StatusSetSimple(hwndStatus,TRUE);
+
+  InvalidateRect(hwndStatus,NULL,TRUE);
+  UpdateWindow(hwndStatus);
+}
+
+static BOOL AsyncFileLoad_Start(LPCWSTR pszFile,BOOL bNoEncDetect)
+{
+  LPASYNCFILELOAD pLoad;
+
+  pLoad = (LPASYNCFILELOAD)HeapAlloc(GetProcessHeap(),HEAP_ZERO_MEMORY,
+      sizeof(ASYNCFILELOAD));
+  if (NULL == pLoad) {
+    Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+    return FALSE;
+  }
+
+  pLoad->hwnd = hwndMain;
+  pLoad->uId = (UINT)InterlockedIncrement(&g_lAsyncLoadId);
+  lstrcpy(pLoad->szFile,pszFile);
+  pLoad->bNoEncDetect = bNoEncDetect;
+  pLoad->dwFileSizeLimit = IniGetInt(L"Settings2",L"FileLoadWarningMB",1);
+  pLoad->iForceEncoding = iSrcEncoding;
+  pLoad->iWeakEncoding = iWeakSrcEncoding;
+
+  if (!WorkerPool_Submit(WorkerPool_GetShared(),AsyncFileLoad_Run,pLoad)) {
+    HeapFree(GetProcessHeap(),0,pLoad);
+    return FALSE;
+  }
+
+  // The forced encoding is a one-shot request for this load.
+  iSrcEncoding = -1;
+  iWeakSrcEncoding = -1;
+
+  g_pAsyncLoad = pLoad;
+
+  BeginWaitCursor();
+  EnableWindow(hwndEdit,FALSE);
+  AsyncFileLoad_ShowStatus(pLoad->szFile);
+
+  return TRUE;
+}
+
+// Drops a load that is still running. The worker is joined before its context
+// is released; a completion message that was already posted is ignored because
+// g_pAsyncLoad no longer matches its id.
+static void AsyncFileLoad_Cancel(void)
+{
+  LPASYNCFILELOAD pLoad = g_pAsyncLoad;
+
+  if (NULL == pLoad)
+    return;
+
+  g_pAsyncLoad = NULL;
+  InterlockedExchange(&pLoad->bCancel,1);
+  WorkerPool_Wait(WorkerPool_GetShared());
+
+  AsyncFileLoad_EndWait();
+  EditFileData_Clear(&pLoad->data);
+  HeapFree(GetProcessHeap(),0,pLoad);
+}
+
+static LRESULT HandleFileLoaded(HWND hwnd,WPARAM wParam)
+{
+  LPASYNCFILELOAD pLoad = g_pAsyncLoad;
+
+  if (NULL == pLoad || (UINT)wParam != pLoad->uId)
+    return 0;
+
+  // The worker stopped before reading a large file; ask on the UI thread and
+  // read it again only when the user agrees.
+  if (pLoad->data.bFileTooBig) {
+    pLoad->data.bFileTooBig = FALSE;
+
+    if (InfoBox(MBYESNO,L"MsgFileSizeWarning",IDS_WARNLOADBIGFILE) == IDYES) {
+      pLoad->bAllowLargeFile = TRUE;
+      if (WorkerPool_Submit(WorkerPool_GetShared(),AsyncFileLoad_Run,pLoad))
+        return 0; // still loading
+    }
+    else {
+      // Declined: the synchronous path reports no error either.
+      g_pAsyncLoad = NULL;
+      AsyncFileLoad_EndWait();
+      EditFileData_Clear(&pLoad->data);
+      HeapFree(GetProcessHeap(),0,pLoad);
+      return 0;
+    }
+  }
+
+  g_pAsyncLoad = NULL;
+  AsyncFileLoad_EndWait();
+
+  if (pLoad->bSuccess) {
+    WCHAR szFile[MAX_PATH_LONG];
+    BOOL bUnicodeErr = pLoad->data.bUnicodeErr;
+
+    lstrcpy(szFile,pLoad->szFile);
+    EditApplyFile(hwndEdit,&pLoad->data);
+    iEncoding = pLoad->data.iEncoding;
+    iEOLMode = pLoad->data.iEOLMode;
+    EditFileData_Clear(&pLoad->data);
+    HeapFree(GetProcessHeap(),0,pLoad);
+
+    FileLoadComplete(szFile,FALSE,bUnicodeErr);
+  }
+  else {
+    WCHAR szFile[MAX_PATH_LONG];
+    DWORD dwError = pLoad->dwError;
+
+    lstrcpy(szFile,pLoad->szFile);
+    EditFileData_Clear(&pLoad->data);
+    HeapFree(GetProcessHeap(),0,pLoad);
+
+    Err_Clear();
+    if (dwError != 0)
+      Err_Capture(dwError);
+    MsgBox(MBWARN,IDS_ERR_LOADFILE,szFile);
+  }
+
+  return 0;
+}
+
+
+//=============================================================================
+//
+//  FileLoadEx()
+//
+//  Shared implementation of the synchronous and the background open.
+//
+static BOOL FileLoadEx(BOOL bDontSave,BOOL bNew,BOOL bReload,BOOL bNoEncDetect,
+                       LPCWSTR lpszFile,BOOL bAsync)
 {
   WCHAR tch[MAX_PATH_LONG] = L"";
   WCHAR szFileName[MAX_PATH_LONG] = L"";
   BOOL fSuccess;
   BOOL bUnicodeErr = FALSE;
   BOOL bFileTooBig = FALSE;
+
+  // A background load owns the document until it completes; the interactive
+  // entry point cancels it first.
+  if (g_pAsyncLoad != NULL && !bAsync)
+    return FALSE;
 
   Err_Clear();
 
@@ -7118,60 +7383,49 @@ BOOL FileLoad(BOOL bDontSave,BOOL bNew,BOOL bReload,BOOL bNoEncDetect,LPCWSTR lp
       return FALSE;
   }
 
+  else if (bAsync && AsyncFileLoad_Start(szFileName,bNoEncDetect))
+    return TRUE;
+
   else
     fSuccess = FileIO(TRUE,szFileName,bNoEncDetect,&iEncoding,&iEOLMode,&bUnicodeErr,&bFileTooBig,NULL,FALSE);
 
-  if (fSuccess) {
-    lstrcpy(szCurFile,szFileName);
-    SetDlgItemText(hwndMain,IDC_FILENAME,szCurFile);
-    SetDlgItemInt(hwndMain,IDC_REUSELOCK,GetTickCount(),FALSE);
-    if (!fKeepTitleExcerpt)
-      lstrcpy(szTitleExcerpt,L"");
-    if (!flagLexerSpecified) // flag will be cleared
-      Style_SetLexerFromFile(hwndEdit,szCurFile);
-    UpdateLineNumberWidth();
-    iOriginalEncoding = iEncoding;
-    bModified = FALSE;
-    //bReadOnly = FALSE;
-    SendMessage(hwndEdit,SCI_SETEOLMODE,iEOLMode,0);
-    MRU_AddFile(pFileMRU,szFileName,flagRelativeFileMRU,flagPortableMyDocs);
-    if (flagUseSystemMRU == 2)
-      SHAddToRecentDocs(SHARD_PATHW,szFileName);
-    SetWindowTitle(hwndMain,uidsAppTitle,fIsElevated,IDS_UNTITLED,szFileName,
-      iPathNameFormat,bModified || iEncoding != iOriginalEncoding,
-      IDS_READONLY,bReadOnly,szTitleExcerpt);
-
-    // Install watching of the current file
-    if (!bReload && bResetFileWatching)
-      iFileWatchingMode = 0;
-    InstallFileWatching(szCurFile);
-
-    // the .LOG feature ...
-    if (SendMessage(hwndEdit,SCI_GETLENGTH,0,0) >= 4) {
-      char tchLog[5] = "";
-      SendMessage(hwndEdit,SCI_GETTEXT,5,(LPARAM)tchLog);
-      if (lstrcmpiA(tchLog,".LOG") == 0) {
-        EditJumpTo(hwndEdit,-1,0);
-        SendMessage(hwndEdit,SCI_BEGINUNDOACTION,0,0);
-        SendMessage(hwndEdit,SCI_NEWLINE,0,0);
-        SendMessage(hwndMain,WM_COMMAND,MAKELONG(IDM_EDIT_INSERT_SHORTDATE,1),0);
-        EditJumpTo(hwndEdit,-1,0);
-        SendMessage(hwndEdit,SCI_NEWLINE,0,0);
-        SendMessage(hwndEdit,SCI_ENDUNDOACTION,0,0);
-        EditJumpTo(hwndEdit,-1,0);
-        EditEnsureSelectionVisible(hwndEdit);
-      }
-    }
-
-    // Show warning: Unicode file loaded as ANSI
-    if (bUnicodeErr)
-      MsgBox(MBWARN,IDS_ERR_UNICODE);
-  }
+  if (fSuccess)
+    FileLoadComplete(szFileName,bReload,bUnicodeErr);
 
   else if (!bFileTooBig)
     MsgBox(MBWARN,IDS_ERR_LOADFILE,szFileName);
 
   return(fSuccess);
+}
+
+
+//=============================================================================
+//
+//  FileLoad()
+//
+//  Synchronous open. Used by startup, reloads and the single-instance
+//  handover, where the caller acts on the loaded text immediately.
+//
+BOOL FileLoad(BOOL bDontSave,BOOL bNew,BOOL bReload,BOOL bNoEncDetect,LPCWSTR lpszFile)
+{
+  return FileLoadEx(bDontSave,bNew,bReload,bNoEncDetect,lpszFile,FALSE);
+}
+
+
+//=============================================================================
+//
+//  FileLoadAsync()
+//
+//  Interactive open: reads and decodes the file on the worker pool and applies
+//  it when the result arrives. Returns TRUE when the background read started.
+//
+static BOOL FileLoadAsync(BOOL bDontSave,BOOL bNew,BOOL bReload,BOOL bNoEncDetect,LPCWSTR lpszFile)
+{
+  // A new open replaces a load that is still running.
+  if (g_pAsyncLoad != NULL)
+    AsyncFileLoad_Cancel();
+
+  return FileLoadEx(bDontSave,bNew,bReload,bNoEncDetect,lpszFile,TRUE);
 }
 
 
