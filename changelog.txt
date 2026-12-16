@@ -21,6 +21,8 @@ Threading
 * src/Dialogs.c: recent-file icons are extracted on the pool and applied on the UI thread by item index while the job is current; a reference-counted job replaces the thread that read and wrote the list view directly and is cancelled without pumping messages (65f85b2)
 + resources/tools/tests/worker-pool.c: two blocking jobs on two threads, a full drain of 100 jobs and shutdown (65f85b2)
 + resources/tools/tests/recent-files.c: opens and closes the recent-files dialog while icon jobs are still in flight (65f85b2)
+* src/Dlapi.c: directory-list icons are extracted from a snapshot of AddRef'd shell folders and cloned PIDLs on the pool and applied on the UI thread by item index; the job is reference counted and cancelled on refill or destroy, replacing the thread that read and wrote the list view (abd72ab)
+* src/Dialogs.c: the Open With and Favorites dialogs forward WM_DIRLISTICON to DirList_ApplyIcon (abd72ab)
 * src/Notepad2.vcxproj, README.md, resources/skills/performance-and-threading.md: the pool is built, documented and the supported way to run background jobs (65f85b2)
 
 Configuration, license and changelog
