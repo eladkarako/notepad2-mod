@@ -32,6 +32,18 @@ static void CountingJob(void *pvContext)
   InterlockedIncrement(&g_doneCount);
 }
 
+typedef struct tagPARALLELCTX
+{
+  volatile LONG hits[64];
+
+} PARALLELCTX;
+
+static void ParallelTask(void *pvContext, UINT iTask)
+{
+  PARALLELCTX *ctx = (PARALLELCTX *)pvContext;
+  InterlockedIncrement(&ctx->hits[iTask]);
+}
+
 int wmain(void)
 {
   WORKERPOOL *pool;
@@ -94,6 +106,61 @@ int wmain(void)
 
   WorkerPool_Destroy(pool);
   wprintf(L"ok   pool destroyed\n");
+
+  // The data-parallel team runs every task once across repeated jobs.
+  {
+    PARALLELCTX parallel;
+    int pass;
+    BOOL bParallelOk = TRUE;
+
+    for (pass = 0; pass < 200 && bParallelOk; pass++) {
+      UINT cTasks = (UINT)(pass % 64) + 1;
+      UINT iTask;
+
+      ZeroMemory(&parallel,sizeof(parallel));
+      WorkerParallel_For(cTasks,ParallelTask,&parallel);
+      for (iTask = 0; iTask < 64; iTask++) {
+        LONG expected = (iTask < cTasks) ? 1 : 0;
+        if (InterlockedCompareExchange(&parallel.hits[iTask],0,0) != expected) {
+          bParallelOk = FALSE;
+          break;
+        }
+      }
+    }
+    if (bParallelOk)
+      wprintf(L"ok   parallel-for ran every task once across 200 jobs\n");
+    else {
+      wprintf(L"FAIL parallel-for task accounting\n");
+      failures++;
+    }
+
+    ZeroMemory(&parallel,sizeof(parallel));
+    WorkerParallel_For(0,ParallelTask,&parallel);
+    if (InterlockedCompareExchange(&parallel.hits[0],0,0) == 0)
+      wprintf(L"ok   parallel-for with no tasks does nothing\n");
+    else {
+      wprintf(L"FAIL parallel-for ran a task for zero tasks\n");
+      failures++;
+    }
+
+    WorkerParallel_Shutdown();
+    ZeroMemory(&parallel,sizeof(parallel));
+    WorkerParallel_For(16,ParallelTask,&parallel);
+    bParallelOk = TRUE;
+    for (pass = 0; pass < 16; pass++) {
+      if (InterlockedCompareExchange(&parallel.hits[pass],0,0) != 1) {
+        bParallelOk = FALSE;
+        break;
+      }
+    }
+    if (bParallelOk)
+      wprintf(L"ok   parallel team restarts after shutdown\n");
+    else {
+      wprintf(L"FAIL parallel team did not restart\n");
+      failures++;
+    }
+    WorkerParallel_Shutdown();
+  }
 
   // Null and idle calls are no-ops.
   WorkerPool_Wait(NULL);
