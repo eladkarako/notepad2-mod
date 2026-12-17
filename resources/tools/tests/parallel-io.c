@@ -517,6 +517,139 @@ static void TestCodepageRead(void)
   HeapFree(GetProcessHeap(),0,p1252);
 }
 
+static void TestConvertText(void)
+{
+  const SIZE_T cRepeat = MIB / 4 + 123;
+  const SIZE_T cbText = cRepeat * 4;
+  static const char szUnit[4] = { 'A', (char)0xC3, (char)0xA9, 'B' };
+  char *pszText;
+  char *pszOut = NULL;
+  DWORD cbOut = 0;
+  DWORD dwError = 0;
+  SIZE_T i;
+  SIZE_T cbRef = 0;
+  char *pszRef;
+
+  pszText = (char *)HeapAlloc(GetProcessHeap(),0,cbText);
+  if (pszText == NULL) {
+    Check(FALSE,L"allocate convert sample");
+    return;
+  }
+  for (i = 0; i < cRepeat; i++)
+    memcpy(pszText + i * sizeof(szUnit),szUnit,sizeof(szUnit));
+
+  // UTF-8 to CP1252 across the 1 MiB boundaries.
+  pszRef = RefUtf8ToCodepage(pszText,cbText,1252,0,&cbRef);
+  Check(pszRef != NULL &&
+        PIO_ConvertText(pszText,cbText,CP_UTF8,1252,
+          &pszOut,&cbOut,&dwError) &&
+        pszOut != NULL && cbOut == (DWORD)cbRef &&
+        memcmp(pszOut,pszRef,cbRef) == 0,L"convert UTF-8 to CP1252 across chunks");
+  if (pszOut != NULL)
+    GlobalFree(pszOut);
+  pszOut = NULL;
+
+  // CP1252 back to UTF-8 across the 1 MiB boundaries.
+  if (pszRef != NULL) {
+    SIZE_T cbRefUtf8 = 0;
+    char *pszRefUtf8 = RefCodepageToUtf8(pszRef,cbRef,1252,&cbRefUtf8);
+    cbOut = 0;
+    dwError = 0;
+    Check(pszRefUtf8 != NULL &&
+          PIO_ConvertText(pszRef,cbRef,1252,CP_UTF8,
+            &pszOut,&cbOut,&dwError) &&
+          pszOut != NULL && cbOut == (DWORD)cbRefUtf8 &&
+          memcmp(pszOut,pszRefUtf8,cbRefUtf8) == 0 &&
+          pszOut[cbOut] == '\0',L"convert CP1252 to UTF-8 across chunks");
+    if (pszOut != NULL)
+      GlobalFree(pszOut);
+    if (pszRefUtf8 != NULL)
+      HeapFree(GetProcessHeap(),0,pszRefUtf8);
+    pszOut = NULL;
+    HeapFree(GetProcessHeap(),0,pszRef);
+  }
+
+  // UTF-8 to Shift-JIS, splitting only at UTF-8 character starts.
+  {
+    const char *pszJp = "\xE3\x81\x82";
+    SIZE_T cRepeatJp = (MIB / 3) + 55;
+    SIZE_T cbJpText = cRepeatJp * 3;
+    char *pszJpText = (char *)HeapAlloc(GetProcessHeap(),0,cbJpText);
+    if (pszJpText == NULL)
+      Check(FALSE,L"allocate convert CP932 sample");
+    else {
+      for (i = 0; i < cRepeatJp; i++)
+        memcpy(pszJpText + i * 3,pszJp,3);
+      pszRef = RefUtf8ToCodepage(pszJpText,cbJpText,932,0,&cbRef);
+      cbOut = 0;
+      dwError = 0;
+      Check(pszRef != NULL &&
+            PIO_ConvertText(pszJpText,cbJpText,CP_UTF8,932,
+              &pszOut,&cbOut,&dwError) &&
+            pszOut != NULL && cbOut == (DWORD)cbRef &&
+            memcmp(pszOut,pszRef,cbRef) == 0,L"convert UTF-8 to CP932 across chunks");
+      if (pszOut != NULL)
+        GlobalFree(pszOut);
+      pszOut = NULL;
+      if (pszRef != NULL) {
+        char *pszRefUtf8;
+        SIZE_T cbRefUtf8 = 0;
+        pszRefUtf8 = RefCodepageToUtf8(pszRef,cbRef,932,&cbRefUtf8);
+        cbOut = 0;
+        dwError = 0;
+        Check(pszRefUtf8 != NULL &&
+              PIO_ConvertText(pszRef,cbRef,932,CP_UTF8,
+                &pszOut,&cbOut,&dwError) &&
+              pszOut != NULL && cbOut == (DWORD)cbRefUtf8 &&
+              memcmp(pszOut,pszRefUtf8,cbRefUtf8) == 0,
+              L"convert CP932 to UTF-8 across chunks");
+        if (pszOut != NULL)
+          GlobalFree(pszOut);
+        pszOut = NULL;
+        if (pszRefUtf8 != NULL)
+          HeapFree(GetProcessHeap(),0,pszRefUtf8);
+        HeapFree(GetProcessHeap(),0,pszRef);
+      }
+      HeapFree(GetProcessHeap(),0,pszJpText);
+    }
+  }
+
+  // Stateful UTF-7 uses the serial whole-buffer path.
+  {
+    static const char utf8[] = "Hello \xC3\xA9 world";
+    WCHAR wide[32];
+    char utf7[64];
+    int cchWide = MultiByteToWideChar(CP_UTF8,0,utf8,(int)sizeof(utf8) - 1,wide,32);
+    int cb7 = WideCharToMultiByte(CP_UTF7,0,wide,cchWide,utf7,64,NULL,NULL);
+    cbOut = 0;
+    dwError = 0;
+    Check(cb7 > 0 &&
+          PIO_ConvertText(utf7,(SIZE_T)cb7,CP_UTF7,CP_UTF8,
+            &pszOut,&cbOut,&dwError) &&
+          pszOut != NULL && cbOut == sizeof(utf8) - 1 &&
+          memcmp(pszOut,utf8,sizeof(utf8) - 1) == 0,L"convert UTF-7 serial");
+    if (pszOut != NULL)
+      GlobalFree(pszOut);
+    pszOut = NULL;
+  }
+
+  // Same code page is a plain copy; empty input yields empty output.
+  cbOut = 0;
+  dwError = 0;
+  Check(PIO_ConvertText("abc",3,1252,1252,&pszOut,&cbOut,&dwError) &&
+        pszOut != NULL && cbOut == 3 && memcmp(pszOut,"abc",3) == 0,
+        L"convert same code page copies");
+  if (pszOut != NULL)
+    GlobalFree(pszOut);
+  pszOut = NULL;
+  cbOut = 0;
+  dwError = 0;
+  Check(PIO_ConvertText("",0,CP_UTF8,1252,&pszOut,&cbOut,&dwError) &&
+        pszOut == NULL && cbOut == 0,L"convert empty text");
+
+  HeapFree(GetProcessHeap(),0,pszText);
+}
+
 static void OpenSaveHandle(LPCWSTR pszPath, DWORD dwAccess, HANDLE *phFile)
 {
   *phFile = CreateFileW(pszPath,dwAccess,FILE_SHARE_READ|FILE_SHARE_WRITE,
@@ -858,6 +991,7 @@ int wmain(void)
 
   TestUtf16(szUtf16);
   TestCodepageRead();
+  TestConvertText();
   TestWriteUtf16(szUtf16Save);
   TestWriteCodepage(szCodepage);
 
