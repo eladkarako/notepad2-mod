@@ -323,9 +323,11 @@ void EditSetNewText(HWND hwnd,char* lpstrText,DWORD cbText)
 BOOL EditConvertText(HWND hwnd,UINT cpSource,UINT cpDest,BOOL bSetSavePoint)
 {
   struct Sci_TextRange tr = { { 0, -1 }, NULL };
-  int length, cbText, cbwText;
+  int length;
   char *pchText;
-  WCHAR *pwchText;
+  char *pszOut = NULL;
+  DWORD cbText = 0;
+  DWORD dwError = 0;
 
   if (cpSource == cpDest)
     return(TRUE);
@@ -349,7 +351,7 @@ BOOL EditConvertText(HWND hwnd,UINT cpSource,UINT cpDest,BOOL bSetSavePoint)
   }
 
   else {
-    pchText = GlobalAlloc(GPTR,(SIZE_T)length*5+2);
+    pchText = GlobalAlloc(GPTR,(SIZE_T)length + 1);
     if (NULL == pchText) {
       Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
       return(FALSE);
@@ -358,14 +360,19 @@ BOOL EditConvertText(HWND hwnd,UINT cpSource,UINT cpDest,BOOL bSetSavePoint)
     tr.lpstrText = pchText;
     SendMessage(hwnd,SCI_GETTEXTRANGE,0,(LPARAM)&tr);
 
-    pwchText = GlobalAlloc(GPTR,(SIZE_T)length*3+2);
-    if (NULL == pwchText) {
-      Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+    if (!PIO_ConvertText(pchText,(SIZE_T)length,cpSource,cpDest,
+                         &pszOut,&cbText,&dwError)) {
       GlobalFree(pchText);
+      Err_Capture(dwError != 0 ? dwError : ERROR_GEN_FAILURE);
       return(FALSE);
     }
-    cbwText  = MultiByteToWideChar(cpSource,0,pchText,length,pwchText,length*3+2);
-    cbText   = WideCharToMultiByte(cpDest,0,pwchText,cbwText,pchText,length*5+2,NULL,NULL);
+    GlobalFree(pchText);
+
+    if (cbText > (DWORD)INT_MAX) {
+      GlobalFree(pszOut);
+      Err_Capture(ERROR_FILE_TOO_LARGE);
+      return(FALSE);
+    }
 
     SendMessage(hwnd,SCI_CANCEL,0,0);
     SendMessage(hwnd,SCI_SETUNDOCOLLECTION,0,0);
@@ -373,14 +380,13 @@ BOOL EditConvertText(HWND hwnd,UINT cpSource,UINT cpDest,BOOL bSetSavePoint)
     SendMessage(hwnd,SCI_CLEARALL,0,0);
     SendMessage(hwnd,SCI_MARKERDELETEALL,(WPARAM)-1,0);
     SendMessage(hwnd,SCI_SETCODEPAGE,cpDest,0);
-    SendMessage(hwnd,SCI_ADDTEXT,cbText,(LPARAM)pchText);
+    SendMessage(hwnd,SCI_ADDTEXT,(WPARAM)cbText,(LPARAM)pszOut);
     SendMessage(hwnd,SCI_EMPTYUNDOBUFFER,0,0);
     SendMessage(hwnd,SCI_SETUNDOCOLLECTION,1,0);
     SendMessage(hwnd,SCI_GOTOPOS,0,0);
     SendMessage(hwnd,SCI_CHOOSECARETX,0,0);
 
-    GlobalFree(pchText);
-    GlobalFree(pwchText);
+    GlobalFree(pszOut);
   }
   return(TRUE);
 }

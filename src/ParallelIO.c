@@ -1136,6 +1136,344 @@ cleanup:
 
 //=============================================================================
 //
+//  PIO_ConvertText()
+//
+//  Converts an in-memory document between two code pages, replacing the
+//  serial whole-buffer MultiByteToWideChar / WideCharToMultiByte pair used
+//  when switching the editor between ANSI and UTF-8.
+//
+typedef struct tagPIOCONVERTCTX
+{
+  const char *pszData;
+  UINT cpSource;
+  UINT cpDest;
+  const SIZE_T *pStarts;
+  const SIZE_T *pLengths;
+  const SIZE_T *pOffsets;
+  SIZE_T *pSizes;
+  char *pszDest;
+  LONG volatile lError;
+
+} PIOCONVERTCTX, *LPPIOCONVERTCTX;
+
+static BOOL PioConvertChunkToWide(LPPIOCONVERTCTX c, UINT iTask,
+                                  WCHAR *pWide, SIZE_T cchCap,
+                                  int *pcchWide, DWORD *pdwError)
+{
+  SIZE_T cbChunk = c->pLengths[iTask];
+  int cchWide;
+
+  if (cbChunk > (SIZE_T)INT_MAX - 2 || cchCap > (SIZE_T)INT_MAX) {
+    PioSetError(pdwError,ERROR_FILE_TOO_LARGE);
+    return FALSE;
+  }
+
+  cchWide = MultiByteToWideChar(c->cpSource,0,
+              c->pszData + c->pStarts[iTask],(int)cbChunk,
+              pWide,(int)cchCap);
+  if (cchWide <= 0) {
+    DWORD dwError = GetLastError();
+    if (dwError == 0)
+      dwError = ERROR_NO_UNICODE_TRANSLATION;
+    PioSetError(pdwError,dwError);
+    return FALSE;
+  }
+
+  *pcchWide = cchWide;
+  return TRUE;
+}
+
+static void PioConvertSizeTask(void *pvContext, UINT iTask)
+{
+  LPPIOCONVERTCTX c = (LPPIOCONVERTCTX)pvContext;
+  SIZE_T cbChunk = c->pLengths[iTask];
+  WCHAR *pWide;
+  int cchWide = 0;
+  int cbOut;
+  DWORD dwError = 0;
+
+  if (InterlockedCompareExchange(&c->lError,0,0) != 0)
+    return;
+
+  if (cbChunk > (SIZE_T)INT_MAX - 2) {
+    PioTaskError(&c->lError,ERROR_FILE_TOO_LARGE);
+    return;
+  }
+
+  pWide = (WCHAR *)HeapAlloc(GetProcessHeap(),0,
+            (cbChunk + 2) * sizeof(WCHAR));
+  if (pWide == NULL) {
+    PioTaskError(&c->lError,ERROR_NOT_ENOUGH_MEMORY);
+    return;
+  }
+
+  if (!PioConvertChunkToWide(c,iTask,pWide,cbChunk + 2,&cchWide,&dwError)) {
+    HeapFree(GetProcessHeap(),0,pWide);
+    PioTaskError(&c->lError,dwError);
+    return;
+  }
+
+  cbOut = WideCharToMultiByte(c->cpDest,0,pWide,cchWide,NULL,0,NULL,NULL);
+  HeapFree(GetProcessHeap(),0,pWide);
+  if (cbOut <= 0) {
+    PioTaskError(&c->lError,ERROR_NO_UNICODE_TRANSLATION);
+    return;
+  }
+  c->pSizes[iTask] = (SIZE_T)cbOut;
+}
+
+static void PioConvertTask(void *pvContext, UINT iTask)
+{
+  LPPIOCONVERTCTX c = (LPPIOCONVERTCTX)pvContext;
+  SIZE_T cbChunk = c->pLengths[iTask];
+  SIZE_T cbOut = c->pSizes[iTask];
+  WCHAR *pWide;
+  int cchWide = 0;
+  int cbGot;
+  DWORD dwError = 0;
+
+  if (InterlockedCompareExchange(&c->lError,0,0) != 0)
+    return;
+
+  if (cbChunk > (SIZE_T)INT_MAX - 2 || cbOut > (SIZE_T)INT_MAX) {
+    PioTaskError(&c->lError,ERROR_FILE_TOO_LARGE);
+    return;
+  }
+
+  pWide = (WCHAR *)HeapAlloc(GetProcessHeap(),0,
+            (cbChunk + 2) * sizeof(WCHAR));
+  if (pWide == NULL) {
+    PioTaskError(&c->lError,ERROR_NOT_ENOUGH_MEMORY);
+    return;
+  }
+
+  if (!PioConvertChunkToWide(c,iTask,pWide,cbChunk + 2,&cchWide,&dwError)) {
+    HeapFree(GetProcessHeap(),0,pWide);
+    PioTaskError(&c->lError,dwError);
+    return;
+  }
+
+  cbGot = WideCharToMultiByte(c->cpDest,0,pWide,cchWide,
+            c->pszDest + c->pOffsets[iTask],(int)cbOut,NULL,NULL);
+  HeapFree(GetProcessHeap(),0,pWide);
+  if (cbGot <= 0 || (SIZE_T)cbGot != cbOut) {
+    PioTaskError(&c->lError,(cbGot <= 0) ? ERROR_NO_UNICODE_TRANSLATION
+                                         : ERROR_INVALID_DATA);
+  }
+}
+
+static BOOL PioConvertTextSerial(const char *pszData, SIZE_T cbData,
+                                 UINT cpSource, UINT cpDest,
+                                 char **ppszText, DWORD *pcbText,
+                                 DWORD *pdwError)
+{
+  WCHAR *pWide;
+  char *pszOut;
+  int cchWide;
+  int cbOut;
+  int cbCheck;
+
+  if (cbData > (SIZE_T)INT_MAX - 2 ||
+      cbData > (((SIZE_T)-1) / sizeof(WCHAR)) - 2) {
+    PioSetError(pdwError,ERROR_FILE_TOO_LARGE);
+    return FALSE;
+  }
+
+  pWide = (WCHAR *)HeapAlloc(GetProcessHeap(),0,
+            (cbData + 2) * sizeof(WCHAR));
+  if (pWide == NULL) {
+    PioSetError(pdwError,ERROR_NOT_ENOUGH_MEMORY);
+    return FALSE;
+  }
+
+  cchWide = MultiByteToWideChar(cpSource,0,pszData,(int)cbData,
+              pWide,(int)(cbData + 2));
+  if (cchWide <= 0) {
+    DWORD dwError = GetLastError();
+    HeapFree(GetProcessHeap(),0,pWide);
+    if (dwError == 0)
+      dwError = ERROR_NO_UNICODE_TRANSLATION;
+    PioSetError(pdwError,dwError);
+    return FALSE;
+  }
+
+  cbOut = WideCharToMultiByte(cpDest,0,pWide,cchWide,NULL,0,NULL,NULL);
+  if (cbOut <= 0) {
+    HeapFree(GetProcessHeap(),0,pWide);
+    PioSetError(pdwError,ERROR_NO_UNICODE_TRANSLATION);
+    return FALSE;
+  }
+
+  if (!PioAllocText((SIZE_T)cbOut,&pszOut,NULL,pdwError)) {
+    HeapFree(GetProcessHeap(),0,pWide);
+    return FALSE;
+  }
+
+  cbCheck = WideCharToMultiByte(cpDest,0,pWide,cchWide,pszOut,cbOut,NULL,NULL);
+  HeapFree(GetProcessHeap(),0,pWide);
+
+  if (cbCheck != cbOut) {
+    GlobalFree(pszOut);
+    PioSetError(pdwError,ERROR_NO_UNICODE_TRANSLATION);
+    return FALSE;
+  }
+
+  if (ppszText != NULL)
+    *ppszText = pszOut;
+  else
+    GlobalFree(pszOut);
+  if (pcbText != NULL)
+    *pcbText = (DWORD)cbOut;
+  return TRUE;
+}
+
+BOOL PIO_ConvertText(const char *pszData, SIZE_T cbData,
+                     UINT cpSource, UINT cpDest,
+                     char **ppszText, DWORD *pcbText, DWORD *pdwError)
+{
+  CPINFO cpi;
+  UINT uSrc = cpSource;
+  UINT uDst = cpDest;
+  BOOL bSerial = FALSE;
+  BOOL bSrcUtf8;
+  BOOL bSrcDbcs = FALSE;
+  PIOSEGMENTS seg;
+  PIOCONVERTCTX ctx;
+  SIZE_T *pOffsets = NULL;
+  SIZE_T *pSizes = NULL;
+  char *pszOut = NULL;
+  UINT i;
+  BOOL bOk = FALSE;
+
+  if (ppszText != NULL)
+    *ppszText = NULL;
+  if (pcbText != NULL)
+    *pcbText = 0;
+  PioSetError(pdwError,0);
+
+  if (uSrc == CP_ACP)
+    uSrc = (UINT)GetACP();
+  else if (uSrc == CP_OEMCP)
+    uSrc = (UINT)GetOEMCP();
+  if (uDst == CP_ACP)
+    uDst = (UINT)GetACP();
+  else if (uDst == CP_OEMCP)
+    uDst = (UINT)GetOEMCP();
+
+  if (uSrc == uDst)
+    return PIO_CopyText((const BYTE *)pszData,cbData,ppszText,pcbText,pdwError);
+
+  if (cbData == 0)
+    return TRUE;
+
+  bSrcUtf8 = (uSrc == CP_UTF8);
+  if (bSrcUtf8) {
+    // UTF-8 is stateless; segments are split at character starts.
+  }
+  else if (PioCodePageIsStateful(uSrc) || !GetCPInfo(uSrc,&cpi) ||
+           cpi.MaxCharSize > 2) {
+    bSerial = TRUE;
+  }
+  else
+    bSrcDbcs = (cpi.MaxCharSize == 2);
+
+  if (!bSerial) {
+    if (PioCodePageIsStateful(uDst))
+      bSerial = TRUE;
+    else if (uDst != CP_UTF8 &&
+             (!GetCPInfo(uDst,&cpi) || cpi.MaxCharSize > 2))
+      bSerial = TRUE;
+  }
+
+  if (bSerial)
+    return PioConvertTextSerial(pszData,cbData,uSrc,uDst,
+             ppszText,pcbText,pdwError);
+
+  ZeroMemory(&seg,sizeof(seg));
+  if (bSrcUtf8) {
+    if (!PioSegments_Build(pszData,cbData,TRUE,FALSE,&seg,pdwError))
+      return FALSE;
+  }
+  else if (bSrcDbcs) {
+    if (!PioSegments_BuildDbcs(pszData,cbData,uSrc,TRUE,&seg,pdwError))
+      return FALSE;
+  }
+  else {
+    if (!PioSegments_Build(pszData,cbData,FALSE,FALSE,&seg,pdwError))
+      return FALSE;
+  }
+
+  pOffsets = (SIZE_T *)HeapAlloc(GetProcessHeap(),HEAP_ZERO_MEMORY,
+               seg.cTasks * sizeof(SIZE_T));
+  pSizes = (SIZE_T *)HeapAlloc(GetProcessHeap(),HEAP_ZERO_MEMORY,
+             seg.cTasks * sizeof(SIZE_T));
+  if (pOffsets == NULL || pSizes == NULL) {
+    PioSetError(pdwError,ERROR_NOT_ENOUGH_MEMORY);
+    goto cleanup;
+  }
+
+  ZeroMemory(&ctx,sizeof(ctx));
+  ctx.pszData = pszData;
+  ctx.cpSource = uSrc;
+  ctx.cpDest = uDst;
+  ctx.pStarts = seg.pStarts;
+  ctx.pLengths = seg.pLengths;
+  ctx.pOffsets = pOffsets;
+  ctx.pSizes = pSizes;
+
+  WorkerParallel_For(seg.cTasks,PioConvertSizeTask,&ctx);
+  if (ctx.lError != 0) {
+    PioSetError(pdwError,(DWORD)ctx.lError);
+    goto cleanup;
+  }
+
+  {
+    SIZE_T cbTotal = 0;
+    for (i = 0; i < seg.cTasks; i++) {
+      pOffsets[i] = cbTotal;
+      if (PioAddOverflow(cbTotal,pSizes[i],&cbTotal)) {
+        PioSetError(pdwError,ERROR_FILE_TOO_LARGE);
+        goto cleanup;
+      }
+    }
+    if (!PioAllocText(cbTotal,&pszOut,pcbText,pdwError))
+      goto cleanup;
+  }
+  ctx.pszDest = pszOut;
+
+  WorkerParallel_For(seg.cTasks,PioConvertTask,&ctx);
+  if (ctx.lError != 0) {
+    PioSetError(pdwError,(DWORD)ctx.lError);
+    goto cleanup;
+  }
+
+  if (ppszText != NULL)
+    *ppszText = pszOut;
+  else
+    GlobalFree(pszOut);
+  pszOut = NULL;
+  bOk = TRUE;
+
+cleanup:
+  if (!bOk) {
+    if (pszOut != NULL)
+      GlobalFree(pszOut);
+    if (ppszText != NULL)
+      *ppszText = NULL;
+    if (pcbText != NULL)
+      *pcbText = 0;
+  }
+  PioSegments_Clear(&seg);
+  if (pOffsets != NULL)
+    HeapFree(GetProcessHeap(),0,pOffsets);
+  if (pSizes != NULL)
+    HeapFree(GetProcessHeap(),0,pSizes);
+  return bOk;
+}
+
+
+//=============================================================================
+//
 //  Writer
 //
 typedef enum

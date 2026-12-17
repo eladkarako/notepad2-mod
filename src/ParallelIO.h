@@ -46,6 +46,9 @@ BOOL PIO_Utf16ToUtf8(const BYTE *pbData, SIZE_T cbData,
                      DWORD *pdwError);
 BOOL PIO_CodepageToUtf8(const char *pszData, SIZE_T cbData, UINT uCodePage,
                         char **ppszText, DWORD *pcbText, DWORD *pdwError);
+BOOL PIO_ConvertText(const char *pszData, SIZE_T cbData,
+                     UINT cpSource, UINT cpDest,
+                     char **ppszText, DWORD *pcbText, DWORD *pdwError);
 
 // Writer conversions. They truncate/pre-allocate the file opened by the
 // caller, write it through a memory-mapped view in parallel disjoint ranges,
