@@ -28,6 +28,11 @@ Menus
 + resources/tools/tests/menu-icons.c: loads the embedded resource from the built executable and checks normal, checked, radio, disabled and submenu bitmaps, caching, theming and disabling (c52e931)
 * resources/config/full/notepad2.ini, resources/config/readme.md: MenuIcons key and reference documentation, off by default (c52e931)
 * README.md, resources/tools/tests/readme.md: feature notes and the menu-icons test row (c52e931)
++ src/MenuScroll.c, src/MenuScroll.h, src/resource.h, src/Notepad2.rc: opt-in ScrollMenus command that caps native popup menus with MENUINFO.cyMax at 75% of the monitor work area, lowers the cap to the space below the menu bar when the window is near the bottom of the screen with a minimum usable height, and leaves short menus and the default look unchanged (296867f)
+* src/Notepad2.c: ScrollMenus setting, WM_INITMENUPOPUP application, menu check state, theme-independent per-open cap and cleanup on exit (296867f)
++ resources/tools/tests/menu-scroll.c: checks disabled menus, the 75% cap, the tighter low-window cap with a minimum height, submenu handling, disabling and cleanup (296867f)
+* resources/icons/menu-icons.json, resources/icons/MenuIcons.bin: map the new command to an Arrow Down icon (39d3727)
+* resources/config/full/notepad2.ini, resources/config/readme.md, README.md, resources/tools/tests/readme.md: ScrollMenus key, reference docs, feature notes, menu-scroll test row and the MenuIcons command location (296867f)
 
 Versioning, naming and configuration
 
