@@ -23,6 +23,11 @@ typedef struct WORKERPOOL WORKERPOOL;
 // post results to the UI thread instead.
 typedef void (*WORKERPROC)(void *pvContext);
 
+// Runs one task of a parallel-for operation. Tasks may run on the calling
+// thread or on a helper thread; they must be independent and must not call
+// WorkerParallel_For() again.
+typedef void (*WORKERPARALLELPROC)(void *pvContext, UINT iTask);
+
 WORKERPOOL *WorkerPool_Create(UINT cThreads);
 BOOL        WorkerPool_Submit(WORKERPOOL *pool, WORKERPROC pfnWork, void *pvContext);
 void        WorkerPool_Wait(WORKERPOOL *pool);
@@ -32,5 +37,13 @@ void        WorkerPool_Destroy(WORKERPOOL *pool);
 // application shuts down. Do not use it after WorkerPool_ShutdownShared().
 WORKERPOOL *WorkerPool_GetShared(void);
 void        WorkerPool_ShutdownShared(void);
+
+// Data-parallel team used by file I/O. The caller participates as one worker,
+// so a single-core machine runs all tasks on the calling thread. Parallel-for
+// calls are serialized; the helper threads are started lazily and joined by
+// WorkerParallel_Shutdown(), which WorkerPool_ShutdownShared() also calls.
+UINT WorkerParallel_GetThreadCount(void);
+void WorkerParallel_For(UINT cTasks, WORKERPARALLELPROC pfnWork, void *pvContext);
+void WorkerParallel_Shutdown(void);
 
 #endif // NOTEPAD2_WORKER_H
