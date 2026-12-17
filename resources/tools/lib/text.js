@@ -16,8 +16,8 @@ const SKIP_DIRECTORIES = ['.git', '.vs', 'node_modules'];
 const EXCLUDED_DIRECTORIES = [path.join(paths.root, 'bin')];
 
 const BINARY_EXTENSIONS = new Set([
-  '.7z', '.bmp', '.cur', '.gif', '.ico', '.jpeg', '.jpg', '.pdf', '.png',
-  '.ttf', '.wav', '.zip',
+  '.7z', '.bin', '.bmp', '.cur', '.gif', '.ico', '.jpeg', '.jpg', '.pdf',
+  '.png', '.ttf', '.wav', '.zip',
 ]);
 
 // Resource scripts are compiled with #pragma code_page(1252), so rc.exe would
