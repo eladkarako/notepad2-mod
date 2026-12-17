@@ -305,6 +305,10 @@ static DWORD WINAPI WorkerParallelThread(LPVOID lpParam)
     UINT cTasks;
     UINT index;
 
+    // Reserve exactly one task while holding the lock. A helper that found no
+    // task left in the previous job may still be waking up here; it must not
+    // touch nextTask after the caller starts the next job. Taking the next
+    // index under the lock makes every handoff belong to the active job.
     AcquireSRWLockExclusive(&g_parallel.stateLock);
     for (;;) {
       if (g_parallel.bStopping) {
@@ -312,6 +316,8 @@ static DWORD WINAPI WorkerParallelThread(LPVOID lpParam)
         return 0;
       }
       if (g_parallel.bActive && (UINT)g_parallel.nextTask < g_parallel.cTasks) {
+        index = (UINT)g_parallel.nextTask;
+        g_parallel.nextTask = (LONG)(index + 1);
         pfnWork = g_parallel.pfnWork;
         pvContext = g_parallel.pvContext;
         cTasks = g_parallel.cTasks;
@@ -321,18 +327,12 @@ static DWORD WINAPI WorkerParallelThread(LPVOID lpParam)
     }
     ReleaseSRWLockExclusive(&g_parallel.stateLock);
 
-    for (;;) {
-      index = (UINT)InterlockedIncrement(&g_parallel.nextTask) - 1;
-      if (index >= cTasks)
-        break;
+    pfnWork(pvContext,index);
 
-      pfnWork(pvContext,index);
-
-      if ((UINT)InterlockedIncrement(&g_parallel.cCompleted) >= cTasks) {
-        AcquireSRWLockExclusive(&g_parallel.stateLock);
-        WakeAllConditionVariable(&g_parallel.done);
-        ReleaseSRWLockExclusive(&g_parallel.stateLock);
-      }
+    if ((UINT)InterlockedIncrement(&g_parallel.cCompleted) >= cTasks) {
+      AcquireSRWLockExclusive(&g_parallel.stateLock);
+      WakeAllConditionVariable(&g_parallel.done);
+      ReleaseSRWLockExclusive(&g_parallel.stateLock);
     }
   }
 }
@@ -429,20 +429,26 @@ void WorkerParallel_For(UINT cTasks, WORKERPARALLELPROC pfnWork, void *pvContext
   ReleaseSRWLockExclusive(&g_parallel.stateLock);
 
   for (;;) {
-    index = (UINT)InterlockedIncrement(&g_parallel.nextTask) - 1;
-    if (index >= cTasks)
+    AcquireSRWLockExclusive(&g_parallel.stateLock);
+    if ((UINT)g_parallel.nextTask < cTasks) {
+      index = (UINT)g_parallel.nextTask;
+      g_parallel.nextTask = (LONG)(index + 1);
+      ReleaseSRWLockExclusive(&g_parallel.stateLock);
+    }
+    else {
+      // Everything has been claimed. Helpers may still be running the tasks
+      // they reserved, so keep the job active until all of them complete.
+      while ((UINT)InterlockedCompareExchange(&g_parallel.cCompleted,0,0) < cTasks)
+        SleepConditionVariableSRW(&g_parallel.done,&g_parallel.stateLock,INFINITE,0);
+      g_parallel.bActive = FALSE;
+      WakeAllConditionVariable(&g_parallel.work);
+      ReleaseSRWLockExclusive(&g_parallel.stateLock);
       break;
+    }
 
     pfnWork(pvContext,index);
     InterlockedIncrement(&g_parallel.cCompleted);
   }
-
-  AcquireSRWLockExclusive(&g_parallel.stateLock);
-  while ((UINT)g_parallel.cCompleted < cTasks)
-    SleepConditionVariableSRW(&g_parallel.done,&g_parallel.stateLock,INFINITE,0);
-  g_parallel.bActive = FALSE;
-  WakeAllConditionVariable(&g_parallel.work);
-  ReleaseSRWLockExclusive(&g_parallel.stateLock);
 
   ReleaseSRWLockExclusive(&g_parallelGate);
 }
