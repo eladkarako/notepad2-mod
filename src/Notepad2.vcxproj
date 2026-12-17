@@ -168,6 +168,7 @@
     <ClCompile Include="Helpers.c" />
     <ClCompile Include="IniFile.c" />
     <ClCompile Include="MenuIcons.c" />
+    <ClCompile Include="MenuScroll.c" />
     <ClCompile Include="Notepad2.c" />
     <ClCompile Include="PathHelper.c" />
     <ClCompile Include="Print.cpp" />

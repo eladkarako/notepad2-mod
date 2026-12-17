@@ -548,7 +548,7 @@ thread:
 <details>
 <summary><b>Opt-in Fluent UI System Icons for menus</b></summary>
 
-`View > Show Menu Icons` or `MenuIcons=1` in the `[Settings]` section adds
+`Settings > Show Menu Icons` or `MenuIcons=1` in the `[Settings]` section adds
 Fluent-style icons to every mapped main-menu entry, submenu entry and
 context-menu entry. The option defaults to off and leaves the menu appearance
 and toolbar exactly as before.
@@ -573,6 +573,27 @@ and toolbar exactly as before.
 * The `menu-icons` test loads the embedded resource from the built executable
   and checks the 32bpp masks, semi-transparency, highlight/shadow pixels,
   checked and radio composites, caching, theme refresh and disabling.
+
+</details>
+
+<details>
+<summary><b>Opt-in scrolling for long menus</b></summary>
+
+`Settings > Scroll Long Menus` or `ScrollMenus=1` in `[Settings]` makes long
+native menus scrollable without changing short menus or the default look. It is
+off by default.
+
+* `src/MenuScroll.c` sets `MENUINFO.cyMax` when each popup opens. The cap is
+  75% of the monitor work area, lowered to the space below the menu bar when
+  the window is near the bottom of the screen, with a minimum usable height
+  (scaled from 120 pixels at 96 DPI). Windows shows native scroll arrows only
+  when the menu content exceeds the cap, and the usual menu placement keeps
+  the popup inside the screen rather than cropping it.
+* Submenus get the 75% cap; context and tray popups are initialized by
+  `WM_INITMENUPOPUP` as well. The cap is recomputed on each open, so it follows
+  monitor size or DPI changes, and disabling or shutdown clears it.
+* The `menu-scroll` test checks disabled, normal, low-window, submenu,
+  disable and cleanup behaviour against the live monitor metrics.
 
 </details>
 
@@ -659,6 +680,7 @@ and return exit code `77` to skip when the application has not been built.
 | `async-save` | Types into the real editor, saves on the pool, checks that the file received the text and the modified marker cleared, and closes without a prompt; runs once on a short path and once beyond `MAX_PATH` |
 | `log-file` | Opens a file whose first line is `.LOG`, checks that the appended date marks it modified, saves and checks the file grew, and closes cleanly |
 | `menu-icons` | Loads the embedded menu icon resource from the built executable, checks semi-transparent sunken 32bpp bitmaps for normal, checked, radio, disabled and submenu entries, caching, theming and disabling |
+| `menu-scroll` | Checks the opt-in menu height cap: off by default, 75% of the monitor work area, tighter near the bottom of the screen with a minimum height, submenu cap, disable and cleanup |
 
 ## Configuration and portability
 
@@ -680,8 +702,10 @@ and return exit code `77` to skip when the application has not been built.
 
 * The UI is intentionally unchanged: same theme, colours, fonts, icons, toolbar
   bitmaps, dialog layouts and menu structure as Notepad2-mod before this pass.
-  The opt-in `MenuIcons=1` setting (View > Show Menu Icons) adds Fluent-style
-  icons to menu entries and is off by default.
+  The opt-in `MenuIcons=1` setting (Settings > Show Menu Icons) adds
+  Fluent-style icons to menu entries, and `ScrollMenus=1` (Settings > Scroll
+  Long Menus) caps long menus so native scroll arrows appear only when needed;
+  both are off by default.
 * Supported systems are Windows 10 and 11 on x86, x64 and ARM64. The manifest
   keeps older `supportedOS` IDs for correctness, but older systems are not
   tested or supported.

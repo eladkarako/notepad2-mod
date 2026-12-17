@@ -128,6 +128,7 @@ appear in a file.
 | `ShowToolbar` | `1` | Show the toolbar. |
 | `ShowStatusbar` | `1` | Show the status bar. |
 | `MenuIcons` | `0` | Show semi-transparent, sunken Fluent UI System Icons next to main-menu, submenu and context-menu entries. Off by default to preserve the original look. |
+| `ScrollMenus` | `0` | Cap long menus at 75% of the monitor work area (and at the space below the menu bar when the window is low) so Windows adds scroll arrows only when the menu would be too tall or cropped. Off by default. |
 | `EncodingDlgSizeX` | `256` | Width of the default encoding dialog. |
 | `EncodingDlgSizeY` | `262` | Height of the default encoding dialog. |
 | `RecodeDlgSizeX` | `256` | Width of the recode dialog. |

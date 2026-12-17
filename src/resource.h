@@ -370,6 +370,7 @@
 #define IDM_VIEW_MARKOCCURRENCES_MENU   40467
 #define IDM_VIEW_TITLEDISPLAY_MENU      40468
 #define IDM_VIEW_ESCFUNCTION_MENU       40469
+#define IDM_VIEW_SCROLLMENUS            40470
 #define IDM_HELP_ABOUT                  40500
 #define IDM_CMDLINE_HELP                40501
 #define IDM_TRAY_RESTORE                40600

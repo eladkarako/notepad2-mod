@@ -41,6 +41,7 @@
 #include "SciCall.h"
 #include "resource.h"
 #include "MenuIcons.h"
+#include "MenuScroll.h"
 #include "Worker.h"
 
 
@@ -212,6 +213,7 @@ BOOL      bTransparentModeAvailable;
 BOOL      bShowToolbar;
 BOOL      bShowStatusbar;
 BOOL      bShowMenuIcons;
+BOOL      bScrollMenus;
 
 typedef struct _wi
 {
@@ -1064,6 +1066,7 @@ HWND InitInstance(HINSTANCE hInstance,LPSTR pszCmdLine,int nCmdShow)
   UpdateStatusbar();
 
   MenuIcons_SetEnabled(hwndMain,bShowMenuIcons);
+  MenuScroll_SetEnabled(hwndMain,bScrollMenus);
 
   return(hwndMain);
 
@@ -1326,6 +1329,7 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
         ShowNotifyIcon(hwnd,FALSE);
 
         MenuIcons_Cleanup(hwnd);
+        MenuScroll_Cleanup(hwnd);
 
         bShutdownOK = TRUE;
       }
@@ -1472,6 +1476,8 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
     case WM_INITMENUPOPUP:
       if (bShowMenuIcons)
         MenuIcons_ApplyMenu(hwnd,(HMENU)wParam);
+      if (bScrollMenus)
+        MenuScroll_ApplyMenu(hwnd,(HMENU)wParam);
       break;
 
 
@@ -2354,6 +2360,7 @@ void MsgInitMenu(HWND hwnd,WPARAM wParam,LPARAM lParam)
   EnableCmd(hmenu,IDM_VIEW_CUSTOMIZETB,bShowToolbar);
   CheckCmd(hmenu,IDM_VIEW_STATUSBAR,bShowStatusbar);
   CheckCmd(hmenu,IDM_VIEW_MENUICONS,bShowMenuIcons);
+  CheckCmd(hmenu,IDM_VIEW_SCROLLMENUS,bScrollMenus);
 
   i = (int)SendMessage(hwndEdit,SCI_GETLEXER,0,0);
   //EnableCmd(hmenu,IDM_VIEW_AUTOCLOSETAGS,(i == SCLEX_HTML || i == SCLEX_XML));
@@ -4404,6 +4411,12 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
       break;
 
 
+    case IDM_VIEW_SCROLLMENUS:
+      bScrollMenus = !bScrollMenus;
+      MenuScroll_SetEnabled(hwnd,bScrollMenus);
+      break;
+
+
     case IDM_VIEW_STICKYWINPOS:
       bStickyWinPos = IniGetInt(L"Settings2",L"StickyWindowPosition",bStickyWinPos);
       if (!bStickyWinPos) {
@@ -5876,6 +5889,9 @@ void LoadSettings()
   bShowMenuIcons = IniSectionGetInt(pIniSection,L"MenuIcons",0);
   if (bShowMenuIcons) bShowMenuIcons = 1;
 
+  bScrollMenus = IniSectionGetInt(pIniSection,L"ScrollMenus",0);
+  if (bScrollMenus) bScrollMenus = 1;
+
   cxEncodingDlg = IniSectionGetInt(pIniSection,L"EncodingDlgSizeX",256);
   cxEncodingDlg = max(cxEncodingDlg,0);
 
@@ -6072,6 +6088,7 @@ void SaveSettings(BOOL bSaveSettingsNow)
   IniSectionSetInt(pIniSection,L"ShowToolbar",bShowToolbar);
   IniSectionSetInt(pIniSection,L"ShowStatusbar",bShowStatusbar);
   IniSectionSetInt(pIniSection,L"MenuIcons",bShowMenuIcons);
+  IniSectionSetInt(pIniSection,L"ScrollMenus",bScrollMenus);
   IniSectionSetInt(pIniSection,L"EncodingDlgSizeX",cxEncodingDlg);
   IniSectionSetInt(pIniSection,L"EncodingDlgSizeY",cyEncodingDlg);
   IniSectionSetInt(pIniSection,L"RecodeDlgSizeX",cxRecodeDlg);

@@ -36,6 +36,9 @@
     <ClCompile Include="MenuIcons.c">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="MenuScroll.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Notepad2.c">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -69,6 +72,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="MenuIcons.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="MenuScroll.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Notepad2.h">
