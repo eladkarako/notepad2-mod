@@ -42,6 +42,9 @@
     <ClCompile Include="Notepad2.c">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="ParallelIO.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="PathHelper.c">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -78,6 +81,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Notepad2.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ParallelIO.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="PathHelper.h">

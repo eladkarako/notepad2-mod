@@ -170,6 +170,7 @@
     <ClCompile Include="MenuIcons.c" />
     <ClCompile Include="MenuScroll.c" />
     <ClCompile Include="Notepad2.c" />
+    <ClCompile Include="ParallelIO.c" />
     <ClCompile Include="PathHelper.c" />
     <ClCompile Include="Print.cpp" />
     <ClCompile Include="ScintillaBridge.cpp" />
@@ -187,6 +188,7 @@
     <ClInclude Include="Helpers.h" />
     <ClInclude Include="IniFile.h" />
     <ClInclude Include="Notepad2.h" />
+    <ClInclude Include="ParallelIO.h" />
     <ClInclude Include="PathHelper.h" />
     <ClInclude Include="SciCall.h" />
     <ClInclude Include="Styles.h" />
