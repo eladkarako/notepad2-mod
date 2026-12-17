@@ -134,7 +134,7 @@ BOOL PIOInput_Map(LPPIOINPUT pInput, DWORD *pdwError)
   {
     LARGE_INTEGER liZero;
     liZero.QuadPart = 0;
-    SetFilePointerEx(pInput->hFile,&liZero,NULL,FILE_BEGIN);
+    SetFilePointerEx(pInput->hFile,liZero,NULL,FILE_BEGIN);
   }
 
   done = 0;
@@ -1537,7 +1537,7 @@ static BOOL PioWriter_Begin(LPPIOWRITER w, SIZE_T cbTotal, DWORD *pdwError)
   }
 
   liSize.QuadPart = (LONGLONG)cbTotal;
-  if (!SetFilePointerEx(w->hFile,&liSize,NULL,FILE_BEGIN)) {
+  if (!SetFilePointerEx(w->hFile,liSize,NULL,FILE_BEGIN)) {
     PioSetError(pdwError,GetLastError());
     return FALSE;
   }
@@ -1593,7 +1593,7 @@ static BOOL PioWriter_WritePrefix(LPPIOWRITER w, DWORD *pdwError)
     LARGE_INTEGER liZero;
     DWORD dwWritten = 0;
     liZero.QuadPart = 0;
-    if (!SetFilePointerEx(w->hFile,&liZero,NULL,FILE_BEGIN)) {
+    if (!SetFilePointerEx(w->hFile,liZero,NULL,FILE_BEGIN)) {
       PioSetError(pdwError,GetLastError());
       return FALSE;
     }
@@ -1624,7 +1624,7 @@ static BOOL PioWriter_WriteFallback(LPPIOWRITER w, SIZE_T offset,
   }
 
   liOffset.QuadPart = (LONGLONG)offset;
-  if (!SetFilePointerEx(w->hFile,&liOffset,NULL,FILE_BEGIN)) {
+  if (!SetFilePointerEx(w->hFile,liOffset,NULL,FILE_BEGIN)) {
     PioSetError(pdwError,GetLastError());
     return FALSE;
   }
@@ -1947,7 +1947,7 @@ static void PioWriteCodepageTask(void *pvContext, UINT iTask)
     }
     else {
       cbGot = WideCharToMultiByte(w->uCodePage,w->dwCpFlags,
-                pWide,cchWide,pDest,(int)cbOut,NULL,NULL);
+                pWide,cchWide,(LPSTR)pDest,(int)cbOut,NULL,NULL);
       if (cbGot <= 0 || (SIZE_T)cbGot != cbOut) {
         dwError = (cbGot <= 0) ? GetLastError() : ERROR_INVALID_DATA;
         if (dwError == 0)
