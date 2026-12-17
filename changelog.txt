@@ -19,6 +19,18 @@ introduced each line.
 
 26.12.17
 
+Threading
+
++ src/Worker.c, src/Worker.h: WorkerParallel_For data-parallel team with a lazily created bounded helper set (8 threads including the caller), one job at a time behind a gate, and WorkerParallel_Shutdown joined at exit (eefcadc)
+* src/Worker.c: parallel task indices are reserved under the job lock so a stale helper from a finished job cannot touch the next job's counter (7e62150)
++ src/ParallelIO.c, src/ParallelIO.h, src/Notepad2.vcxproj, src/Notepad2.vcxproj.filters: multipart memory-mapped reader and writer; read-only mapping with heap ReadFile fallback and parallel UTF-16/UTF-8/legacy-codepage conversion aligned to UTF-8 code points, UTF-16 code units and DBCS lead bytes (stateful and wide code pages serial); writer measures the exact output size, preallocates and truncates, maps PAGE_READWRITE, writes disjoint ranges in parallel and falls back to positioned WriteFile; lossy 8-bit saves are preflighted before the file is touched (4730759, 24fe475)
++ src/ParallelIO.c, src/ParallelIO.h: PIO_ConvertText converts a document between UTF-8 and a legacy codepage in parallel chunks with a serial fallback for stateful code pages (6ce0e7c, 24fe475)
+* src/Edit.c, src/Edit.h: EditReadFile and EditSavePrepare/EditSaveWrite use the multipart reader/writer so synchronous and background load/save share the parallel conversion and mapped I/O, keeping BOM/encoding detection and data-loss handling (7887a2e)
+* src/Edit.c: EditConvertText replaces the serial whole-buffer conversion and oversized buffers with PIO_ConvertText (6ce0e7c)
++ resources/tools/tests/parallel-io.c: covers the mapped/chunked reader and writer, BOM and truncation, code-point/surrogate/DBCS boundaries, write-only fallback, lossy preflight and retry, and parallel text conversion (ff0c5ab, 279fed2, dd32d4d)
+* resources/tools/tests/worker-pool.c: adds parallel-for task accounting across repeated jobs, zero-task calls and shutdown/restart (ff0c5ab)
+* README.md, resources/tools/tests/readme.md, resources/skills/performance-and-threading.md: document the parallel team, multipart I/O, parallel recode, the synchronous reload/revert rule and the new tests (a28719f)
+
 Menus
 
 + resources/icons/MenuIcons.bin, resources/icons/menu-icons.json, resources/tools/menu-icons.py: pinned Fluent UI System Icons (regular style, MIT) mapped to every menu command, rasterized alpha masks at five sizes and a reproducible packbits-compressed RCDATA asset (ea5a964)
