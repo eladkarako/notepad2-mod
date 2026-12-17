@@ -1,18 +1,38 @@
-# Notepad2-mod
+# ![](resources/icons/app.png) Notepad2-mod
 
 > A portable, Scintilla-based text editor for Windows. This is a maintained fork
 > of Florian Balmer's **Notepad2 4.2.25**, with Kai Liu's and other contributors'
 > patches, modernized for **Visual Studio 2026** and **long paths**.
 
-| | |
-| --- | --- |
-| Editor core | Scintilla **5.7.0** + Lexilla **5.6.0**, built as static libraries |
-| Toolchain | Visual Studio 2026, toolset `v145` (MSVC 14.52, `_MSC_VER` 1952) |
-| Platforms | Windows 10 / 11 on **x86, x64 and ARM64** (Debug and Release) |
-| Runtime | None: static CRT (`/MT`), no installer, no MSI; settings in `notepad2.ini` |
-| Settings | `notepad2.ini` next to the executable; the name follows the exe name |
-| Version | Date based from `version.txt` (`YY.MM.DD`); see [changelog.txt](changelog.txt) |
-| License | [LICENSE](LICENSE) — MIT, Copyright (c) 2026 Elad Karako |
+<br/>
+
+|             |                                                                                |
+|-------------|--------------------------------------------------------------------------------|
+| Editor core | Scintilla **5.7.0** + Lexilla **5.6.0**, built as static libraries             |
+| Toolchain   | Visual Studio 2026, toolset `v145` (MSVC 14.52, `_MSC_VER` 1952)               |
+| Platforms   | Windows 10 / 11 on **x86, x64 and ARM64** (Debug and Release)                  |
+| Runtime     | None: static CRT (`/MT`), no installer, no MSI; settings in `notepad2.ini`     |
+| Settings    | `notepad2.ini` next to the executable; the name follows the exe name           |
+| Version     | Date based from `version.txt` (`YY.MM.DD`); see [changelog.txt](changelog.txt) |
+
+<br/>
+<hr/>
+<br/>
+
+# 👨‍🔬👩‍🔬🔍🔬🐛 Testers Needed!
+
+<br/>
+<hr/>
+
+## 👇 download
+- [![](resources/icons/windows.png)![](resources/icons/64.png)notepad2_release_x64.exe](https://github.com/eladkarako/notepad2-mod/releases/latest/download/notepad2_release_x64.exe)
+- [![](resources/icons/windows.png)![](resources/icons/arm64.png)notepad2_release_arm64.exe](https://github.com/eladkarako/notepad2-mod/releases/latest/download/notepad2_release_arm64.exe)
+- [![](resources/icons/windows.png)![](resources/icons/32.png)notepad2_release_x86.exe](https://github.com/eladkarako/notepad2-mod/releases/latest/download/notepad2_release_x86.exe)
+
+<hr/>
+<br/>
+<br/>
+<br/>
 
 ## Quick start
 
