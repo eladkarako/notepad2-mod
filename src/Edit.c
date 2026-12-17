@@ -37,6 +37,7 @@
 #include "error.h"
 #include "resource.h"
 #include "SciCall.h"
+#include "ParallelIO.h"
 
 
 extern HWND  hwndMain;
@@ -691,15 +692,20 @@ int EditDetectEOLMode(HWND hwnd,char* lpData,DWORD cbData)
 {
   int iEOLMode = iLineEndings[iDefaultEOLMode];
   char *cp = (char*)lpData;
+  char *cpEnd;
 
   if (!cp)
     return (iEOLMode);
 
-  while (*cp && (*cp != '\x0D' && *cp != '\x0A')) cp++;
+  cpEnd = cp + cbData;
+  while (cp < cpEnd && *cp && (*cp != '\x0D' && *cp != '\x0A')) cp++;
 
-  if (*cp == '\x0D' && *(cp+1) == '\x0A')
+  if (cp >= cpEnd)
+    return (iEOLMode);
+
+  if (*cp == '\x0D' && cp + 1 < cpEnd && *(cp+1) == '\x0A')
     iEOLMode = SC_EOL_CRLF;
-  else if (*cp == '\x0D' && *(cp+1) != '\x0A')
+  else if (*cp == '\x0D')
     iEOLMode = SC_EOL_CR;
   else if (*cp == '\x0A')
     iEOLMode = SC_EOL_LF;
@@ -1170,29 +1176,34 @@ static const INT utf8_lengths[16]=
 Function :
     UTF8_mbslen_bytes [INTERNAL]
 
-    Calculates the byte size of a NULL-terminated UTF-8 string.
+    Calculates the byte size of a UTF-8 string, stopping at a NUL byte or at
+    the end of the supplied buffer. The old buffer was zero-padded; mapped
+    files are not, so the length must be honoured at the end of the data.
 
 Parameters :
-    char *utf8_string : string to examine
+    LPCSTR utf8_string : string to examine
+    SIZE_T cbLength : number of bytes available
 
 Return value :
-    size (in bytes) of a NULL-terminated UTF-8 string.
-    -1 if invalid NULL-terminated UTF-8 string
+    size (in bytes) plus the terminating NUL
 --*/
-static INT UTF8_mbslen_bytes(LPCSTR utf8_string)
+static SIZE_T UTF8_mbslen_bytes(LPCSTR utf8_string,SIZE_T cbLength)
 {
-    INT length=0;
+    SIZE_T length=0;
     INT code_size;
     BYTE byte;
+    SIZE_T pos=0;
 
-    while(*utf8_string)
+    while(pos < cbLength && utf8_string[pos])
     {
-        byte=(BYTE)*utf8_string;
+        byte=(BYTE)utf8_string[pos];
 
         if( (byte <= 0xF7) && (0 != (code_size = utf8_lengths[ byte >> 4 ])))
         {
-            length+=code_size;
-            utf8_string+=code_size;
+            length+=(SIZE_T)code_size;
+            if ((SIZE_T)code_size > cbLength - pos)
+                break;
+            pos+=code_size;
         }
         else
         {
@@ -1200,7 +1211,7 @@ static INT UTF8_mbslen_bytes(LPCSTR utf8_string)
                it will be later ignored during the string conversion */
             //WARN("invalid first byte value 0x%02X in UTF-8 sequence!\n",byte);
             length++;
-            utf8_string++;
+            pos++;
         }
     }
     length++; /* include NULL terminator */
@@ -1221,9 +1232,9 @@ Return value :
     size (in characters) of a UTF-8 string.
     -1 if invalid UTF-8 string
 --*/
-static INT UTF8_mbslen(LPCSTR source, INT byte_length)
+static SIZE_T UTF8_mbslen(LPCSTR source, SIZE_T byte_length)
 {
-    INT wchar_length=0;
+    SIZE_T wchar_length=0;
     INT code_size;
     BYTE byte;
 
@@ -1242,8 +1253,10 @@ static INT UTF8_mbslen(LPCSTR source, INT byte_length)
             if(code_size==4)
                 wchar_length++;
 
+            if((SIZE_T)code_size > byte_length)
+                break;
             source+=code_size;        /* increment pointer */
-            byte_length-=code_size;   /* decrement counter*/
+            byte_length-=(SIZE_T)code_size;   /* decrement counter*/
         }
         else
         {
@@ -1304,72 +1317,60 @@ BOOL EditReadFile(
        EDITFILEDATA *pData)
 {
 
-  HANDLE hFile;
-
+  PIOINPUT input;
+  DWORD  dwError = 0;
   DWORD  dwFileSize;
-  DWORD  dwBufSize;
-  BOOL   bReadSuccess;
-
-  char* lpData;
-  DWORD cbData;
+  DWORD  cbData;
+  const BYTE *pbData;
+  const char *lpData;
   int _iDefaultEncoding;
   int iDefault;
 
-  BOOL bBOM;
+  BOOL bBOM = FALSE;
   BOOL bReverse = FALSE;
-
   BOOL bPreferOEM = FALSE;
+  BOOL bUtf8Sign;
+  int  cbDetect;
 
   ZeroMemory(pData,sizeof(EDITFILEDATA));
 
   Err_Clear();
 
-  hFile = PathCreateFile(pszFile,
-                     GENERIC_READ,
-                     FILE_SHARE_READ|FILE_SHARE_WRITE,
-                     NULL,
-                     OPEN_EXISTING,
-                     FILE_ATTRIBUTE_NORMAL,
-                     NULL);
-  Err_CaptureLastError();
-
-  if (hFile == INVALID_HANDLE_VALUE)
+  if (!PIOInput_Open(pszFile,&input,&dwError)) {
+    Err_Capture(dwError);
     return FALSE;
+  }
 
-  // calculate buffer limit
-  dwFileSize = GetFileSize(hFile,NULL);
-  dwBufSize  = dwFileSize + 10;
+  dwFileSize = (DWORD)input.cbData;
 
-  // Check if a warning message should be displayed for large files
+  // Check if a warning message should be displayed for large files before
+  // mapping the file or reading its contents.
   if (!bAllowLargeFile && dwFileSizeLimit != 0 &&
-      dwFileSizeLimit * 1024 * 1024 < dwFileSize) {
-    CloseHandle(hFile);
+      (ULONGLONG)dwFileSizeLimit * 1024 * 1024 < (ULONGLONG)dwFileSize) {
+    PIOInput_Close(&input);
     pData->dwFileSize = dwFileSize;
     pData->bFileTooBig = TRUE;
     return FALSE;
   }
 
-  lpData = GlobalAlloc(GPTR,dwBufSize);
-  if (NULL == lpData) {
-    Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
-    CloseHandle(hFile);
+  if (!PIOInput_Map(&input,&dwError)) {
+    PIOInput_Close(&input);
+    Err_Capture(dwError);
     return FALSE;
   }
 
-  bReadSuccess = ReadFile(hFile,lpData,(DWORD)GlobalSize(lpData)-2,&cbData,NULL);
-  Err_CaptureLastError();
-  CloseHandle(hFile);
-
-  if (!bReadSuccess) {
-    GlobalFree(lpData);
-    return FALSE;
-  }
+  pbData = input.pbData;
+  cbData = (DWORD)input.cbData;
+  lpData = (const char *)input.pbData;
 
   if (bLoadNFOasOEM)
   {
-    PCWSTR pszExt = pszFile + lstrlen(pszFile) - 4;
-    if (pszExt >= pszFile && !(lstrcmpi(pszExt, L".nfo") && lstrcmpi(pszExt, L".diz")))
-      bPreferOEM = TRUE;
+    int cchFile = lstrlen(pszFile);
+    if (cchFile >= 4) {
+      PCWSTR pszExt = pszFile + cchFile - 4;
+      if (!(lstrcmpi(pszExt, L".nfo") && lstrcmpi(pszExt, L".diz")))
+        bPreferOEM = TRUE;
+    }
   }
 
   // A private copy: the worker must not write application state.
@@ -1393,24 +1394,34 @@ BOOL EditReadFile(
     else
       pData->iEncoding = iForceEncoding;
     pData->iCodePage = (mEncoding[pData->iEncoding].uFlags & NCP_DEFAULT) ? iDefaultCodePage : SC_CP_UTF8;
-    GlobalFree(lpData);
+    PIOInput_Close(&input);
+    return TRUE;
   }
 
-  else if (!bSkipEncodingDetection && (iForceEncoding == -1 || iForceEncoding == CPI_UNICODE || iForceEncoding == CPI_UNICODEBE) &&
-      (iForceEncoding == CPI_UNICODE || iForceEncoding == CPI_UNICODEBE || IsUnicode(lpData,cbData,&bBOM,&bReverse)) &&
-      (iForceEncoding == CPI_UNICODE || iForceEncoding == CPI_UNICODEBE || !IsUTF8Signature(lpData))) // check for UTF-8 signature
+  bUtf8Sign = (cbData >= 3 && IsUTF8Signature(lpData));
+  cbDetect = (cbData > (DWORD)INT_MAX) ? INT_MAX : (int)cbData;
+
+  if (!bSkipEncodingDetection && (iForceEncoding == -1 || iForceEncoding == CPI_UNICODE || iForceEncoding == CPI_UNICODEBE) &&
+      (iForceEncoding == CPI_UNICODE || iForceEncoding == CPI_UNICODEBE || IsUnicode(lpData,cbDetect,&bBOM,&bReverse)) &&
+      (iForceEncoding == CPI_UNICODE || iForceEncoding == CPI_UNICODEBE || !bUtf8Sign)) // check for UTF-8 signature
   {
-    char* lpDataUTF8;
+    WORD wFirst = 0;
+    BOOL bSwap;
+
+    if (cbData >= 2)
+      wFirst = (WORD)((WORD)pbData[0] | ((WORD)pbData[1] << 8));
+    else if (cbData == 1)
+      wFirst = (WORD)pbData[0];
 
     if (iForceEncoding == CPI_UNICODE) {
-      bBOM = (*((UNALIGNED PWCHAR)lpData) == 0xFEFF);
+      bBOM = (wFirst == 0xFEFF);
       bReverse = FALSE;
     }
     else if (iForceEncoding == CPI_UNICODEBE)
-      bBOM = (*((UNALIGNED PWCHAR)lpData) == 0xFFFE);
+      bBOM = (wFirst == 0xFFFE);
 
-    if (iForceEncoding == CPI_UNICODEBE || bReverse) {
-      _swab(lpData,lpData,cbData);
+    bSwap = (iForceEncoding == CPI_UNICODEBE || bReverse);
+    if (bSwap) {
       if (bBOM)
         pData->iEncoding = CPI_UNICODEBEBOM;
       else
@@ -1423,65 +1434,73 @@ BOOL EditReadFile(
         pData->iEncoding = CPI_UNICODE;
     }
 
-    lpDataUTF8 = GlobalAlloc(GPTR,(SIZE_T)cbData * 3 + 2);
-    if (NULL == lpDataUTF8) {
-      Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
-      GlobalFree(lpData);
-      return FALSE;
-    }
-    cbData = WideCharToMultiByte(CP_UTF8,0,(bBOM) ? (LPWSTR)lpData + 1 : (LPWSTR)lpData,
-              (bBOM) ? (cbData)/sizeof(WCHAR) : cbData/sizeof(WCHAR) + 1,lpDataUTF8,(int)GlobalSize(lpDataUTF8),NULL,NULL);
-
-    if (cbData == 0) {
-      cbData = WideCharToMultiByte(CP_ACP,0,(bBOM) ? (LPWSTR)lpData + 1 : (LPWSTR)lpData,
-                (-1),lpDataUTF8,(int)GlobalSize(lpDataUTF8),NULL,NULL);
-      pData->bUnicodeErr = TRUE;
+    if (!PIO_Utf16ToUtf8(pbData,(SIZE_T)cbData,bSwap,bBOM,
+                         &pData->pszText,&pData->cbText,
+                         &pData->bUnicodeErr,&dwError)) {
+      if (dwError == 0)
+        dwError = ERROR_GEN_FAILURE;
+      goto read_fail;
     }
 
-    GlobalFree(lpData);
-    FileVars_Init(lpDataUTF8,cbData-1,&pData->fv);
-    pData->pszText = lpDataUTF8;
-    pData->cbText = cbData-1;
+    FileVars_Init(pData->pszText,pData->cbText,&pData->fv);
     pData->iCodePage = SC_CP_UTF8;
     // EditDetectEOLMode() only inspects the buffer; the window parameter is
     // unused and was kept for the existing callers.
-    pData->iEOLMode = EditDetectEOLMode(NULL,lpDataUTF8,cbData-1);
+    pData->iEOLMode = EditDetectEOLMode(NULL,pData->pszText,pData->cbText);
   }
 
   else {
+    const char *pUtf8 = lpData;
+    DWORD cbUtf8 = cbData;
+    BOOL bUseUtf8;
+
+    if (bUtf8Sign) {
+      pUtf8 += 3;
+      cbUtf8 -= 3;
+    }
+
     FileVars_Init(lpData,cbData,&pData->fv);
-    if (!bSkipEncodingDetection && (iForceEncoding == -1 || iForceEncoding == CPI_UTF8 || iForceEncoding == CPI_UTF8SIGN) &&
-            ((IsUTF8Signature(lpData) ||
+    bUseUtf8 = !bSkipEncodingDetection && (iForceEncoding == -1 || iForceEncoding == CPI_UTF8 || iForceEncoding == CPI_UTF8SIGN) &&
+            ((bUtf8Sign ||
               FileVars_IsUTF8(&pData->fv) ||
               (iForceEncoding == CPI_UTF8 || iForceEncoding == CPI_UTF8SIGN) ||
               // from menu "Reload As UTF-8"
               (!bPreferOEM && bLoadASCIIasUTF8) ||
-              (IsUTF8(lpData,cbData) &&
-              (((UTF8_mbslen_bytes(UTF8StringStart(lpData)) - 1 !=
-                UTF8_mbslen(UTF8StringStart(lpData),IsUTF8Signature(lpData) ? cbData-3 : cbData)) ||
+              (IsUTF8(lpData,cbDetect) &&
+              (((UTF8_mbslen_bytes(pUtf8,(SIZE_T)cbUtf8) - 1 !=
+                UTF8_mbslen(pUtf8,(SIZE_T)cbUtf8)) ||
                 (!bPreferOEM && (
                 mEncoding[_iDefaultEncoding].uFlags & NCP_UTF8
-                )) ))))) && !(FileVars_IsNonUTF8(&pData->fv) &&
-                  (iForceEncoding != CPI_UTF8 && iForceEncoding != CPI_UTF8SIGN)))
+                )) )))) && !(FileVars_IsNonUTF8(&pData->fv) &&
+                  (iForceEncoding != CPI_UTF8 && iForceEncoding != CPI_UTF8SIGN)));
+
+    if (bUseUtf8)
     {
       pData->iCodePage = SC_CP_UTF8;
-      if (IsUTF8Signature(lpData)) {
-        cbData -= 3;
-        MoveMemory(lpData,UTF8StringStart(lpData),cbData);
+      if (bUtf8Sign) {
         pData->iEncoding = CPI_UTF8SIGN;
+        if (!PIO_CopyText(pbData + 3,(SIZE_T)(cbData - 3),
+                          &pData->pszText,&pData->cbText,&dwError)) {
+          if (dwError == 0)
+            dwError = ERROR_GEN_FAILURE;
+          goto read_fail;
+        }
       }
-      else
+      else {
         pData->iEncoding = CPI_UTF8;
-      pData->pszText = lpData;
-      pData->cbText = cbData;
-      pData->iEOLMode = EditDetectEOLMode(NULL,lpData,cbData);
+        if (!PIO_CopyText(pbData,(SIZE_T)cbData,
+                          &pData->pszText,&pData->cbText,&dwError)) {
+          if (dwError == 0)
+            dwError = ERROR_GEN_FAILURE;
+          goto read_fail;
+        }
+      }
+      pData->iEOLMode = EditDetectEOLMode(NULL,pData->pszText,pData->cbText);
     }
 
     else {
 
-      UINT uCodePage = CP_UTF8;
-      LPWSTR lpDataWide;
-      int cbDataWide;
+      UINT uCodePage;
 
       if (iForceEncoding != -1)
         pData->iEncoding = iForceEncoding;
@@ -1501,48 +1520,48 @@ BOOL EditReadFile(
         }
       }
 
-      if ((mEncoding[pData->iEncoding].uFlags & NCP_8BIT && mEncoding[pData->iEncoding].uCodePage != CP_UTF7) ||
-          (mEncoding[pData->iEncoding].uCodePage == CP_UTF7 && IsUTF7(lpData,cbData))) {
+      uCodePage = mEncoding[pData->iEncoding].uCodePage;
+      if (((mEncoding[pData->iEncoding].uFlags & NCP_8BIT) && uCodePage != CP_UTF7) ||
+          (uCodePage == CP_UTF7 && IsUTF7(lpData,cbDetect))) {
 
-        uCodePage  = mEncoding[pData->iEncoding].uCodePage;
-
-        lpDataWide = GlobalAlloc(GPTR,(SIZE_T)cbData * 2 + 16);
-        if (NULL == lpDataWide) {
-          Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
-          GlobalFree(lpData);
-          return FALSE;
+        if (!PIO_CodepageToUtf8(lpData,(SIZE_T)cbData,uCodePage,
+                                &pData->pszText,&pData->cbText,&dwError)) {
+          if (dwError == 0)
+            dwError = ERROR_GEN_FAILURE;
+          goto read_fail;
         }
-        cbDataWide = MultiByteToWideChar(uCodePage,0,lpData,cbData,lpDataWide,(int)GlobalSize(lpDataWide)/sizeof(WCHAR));
-
-        GlobalFree(lpData);
-        lpData = GlobalAlloc(GPTR,(SIZE_T)cbDataWide * 3 + 16);
-        if (NULL == lpData) {
-          Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
-          GlobalFree(lpDataWide);
-          return FALSE;
-        }
-
-        cbData = WideCharToMultiByte(CP_UTF8,0,lpDataWide,cbDataWide,lpData,(int)GlobalSize(lpData),NULL,NULL);
-        GlobalFree(lpDataWide);
 
         pData->iCodePage = SC_CP_UTF8;
-        pData->pszText = lpData;
-        pData->cbText = cbData;
-        pData->iEOLMode = EditDetectEOLMode(NULL,lpData,cbData);
+        pData->iEOLMode = EditDetectEOLMode(NULL,pData->pszText,pData->cbText);
       }
 
       else {
 
         pData->iCodePage = iDefaultCodePage;
         pData->iEncoding = CPI_DEFAULT;
-        pData->pszText = lpData;
-        pData->cbText = cbData;
-        pData->iEOLMode = EditDetectEOLMode(NULL,lpData,cbData);
+        if (!PIO_CopyText(pbData,(SIZE_T)cbData,
+                          &pData->pszText,&pData->cbText,&dwError)) {
+          if (dwError == 0)
+            dwError = ERROR_GEN_FAILURE;
+          goto read_fail;
+        }
+        pData->iEOLMode = EditDetectEOLMode(NULL,pData->pszText,pData->cbText);
       }
     }
   }
 
+  PIOInput_Close(&input);
   return TRUE;
+
+read_fail:
+  PIOInput_Close(&input);
+  if (pData->pszText != NULL) {
+    GlobalFree(pData->pszText);
+    pData->pszText = NULL;
+    pData->cbText = 0;
+  }
+  Err_Capture(dwError);
+  return FALSE;
 
 }
 
@@ -1683,7 +1702,7 @@ BOOL EditSavePrepare(HWND hwnd,LPCWSTR pszFile,int iEncoding,LPEDITSAVEDATA pDat
   Err_Clear();
 
   hFile = PathCreateFile(pszFile,
-                     GENERIC_WRITE,
+                     GENERIC_READ|GENERIC_WRITE,
                      FILE_SHARE_READ|FILE_SHARE_WRITE,
                      NULL,
                      OPEN_ALWAYS,
@@ -1699,7 +1718,7 @@ BOOL EditSavePrepare(HWND hwnd,LPCWSTR pszFile,int iEncoding,LPEDITSAVEDATA pDat
     {
       dwAttributes = dwAttributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM);
       hFile = PathCreateFile(pszFile,
-                        GENERIC_WRITE,
+                        GENERIC_READ|GENERIC_WRITE,
                         FILE_SHARE_READ|FILE_SHARE_WRITE,
                         NULL,
                         OPEN_ALWAYS,
@@ -1757,10 +1776,9 @@ BOOL EditSaveWrite(LPEDITSAVEDATA pData,BOOL bAllowDataLoss)
 
   HANDLE hFile = pData->hFile;
   BOOL   bWriteSuccess = FALSE;
-  BOOL   bFailed = FALSE;
   char*  lpData = pData->pszText;
   DWORD  cbData = pData->cbText;
-  DWORD  dwBytesWritten;
+  DWORD  dwError = 0;
 
   Err_Clear();
 
@@ -1768,139 +1786,41 @@ BOOL EditSaveWrite(LPEDITSAVEDATA pData,BOOL bAllowDataLoss)
   pData->bDataLoss = FALSE;
 
   if (cbData == 0) {
-    bWriteSuccess = SetEndOfFile(hFile);
-    Err_CaptureLastError();
+    // An empty document is written as an empty file, without a BOM.
+    bWriteSuccess = PIO_WriteRaw(hFile,lpData,0,NULL,0,&dwError);
+  }
+
+  else if (mEncoding[pData->iEncoding].uFlags & NCP_UNICODE)
+  {
+    BOOL bReverse = (mEncoding[pData->iEncoding].uFlags & NCP_UNICODE_REVERSE) ? TRUE : FALSE;
+    BOOL bBOM = (mEncoding[pData->iEncoding].uFlags & NCP_UNICODE_BOM) ? TRUE : FALSE;
+    bWriteSuccess = PIO_WriteUtf16(hFile,lpData,(SIZE_T)cbData,bReverse,bBOM,&dwError);
+  }
+
+  else if (mEncoding[pData->iEncoding].uFlags & NCP_UTF8)
+  {
+    static const BYTE bom[3] = { 0xEF, 0xBB, 0xBF };
+    BOOL bBOM = (mEncoding[pData->iEncoding].uFlags & NCP_UTF8_SIGN) ? TRUE : FALSE;
+    bWriteSuccess = PIO_WriteRaw(hFile,lpData,(SIZE_T)cbData,
+                        bBOM ? bom : NULL,bBOM ? 3 : 0,&dwError);
+  }
+
+  else if (mEncoding[pData->iEncoding].uFlags & NCP_8BIT) {
+
+    UINT uCodePage = mEncoding[pData->iEncoding].uCodePage;
+    BOOL bDataLoss = FALSE;
+    bWriteSuccess = PIO_WriteCodepage(hFile,lpData,(SIZE_T)cbData,uCodePage,
+                        bAllowDataLoss,&bDataLoss,&dwError);
+    if (bDataLoss)
+      pData->bDataLoss = TRUE;
   }
 
   else {
-
-  // FIXME: move checks in front of disk file access
-  /*if ((mEncoding[iEncoding].uFlags & NCP_UNICODE) == 0 && (mEncoding[iEncoding].uFlags & NCP_UTF8_SIGN) == 0) {
-      BOOL bEncodingMismatch = TRUE;
-      FILEVARS fv;
-      FileVars_Init(lpData,cbData,&fv);
-      if (fv.mask & FV_ENCODING) {
-        int iAltEncoding;
-        if (FileVars_IsValidEncoding(&fv)) {
-          iAltEncoding = FileVars_GetEncoding(&fv);
-          if (iAltEncoding == iEncoding)
-            bEncodingMismatch = FALSE;
-          else if ((mEncoding[iAltEncoding].uFlags & NCP_UTF8) && (mEncoding[iEncoding].uFlags & NCP_UTF8))
-            bEncodingMismatch = FALSE;
-        }
-        if (bEncodingMismatch) {
-          Encoding_GetLabel(iAltEncoding);
-          Encoding_GetLabel(iEncoding);
-          InfoBox(0,L"MsgEncodingMismatch",IDS_ENCODINGMISMATCH,
-            mEncoding[iAltEncoding].wchLabel,
-            mEncoding[iEncoding].wchLabel);
-        }
-      }
-    }*/
-
-    if (mEncoding[pData->iEncoding].uFlags & NCP_UNICODE)
-    {
-      LPWSTR lpDataWide;
-      int    cbDataWide;
-
-      SetEndOfFile(hFile);
-
-      lpDataWide = GlobalAlloc(GPTR,cbData * 2 + 16);
-      if (NULL == lpDataWide) {
-        Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
-        bFailed = TRUE;
-      }
-      else {
-        cbDataWide = MultiByteToWideChar(CP_UTF8,0,lpData,cbData,lpDataWide,(int)GlobalSize(lpDataWide)/sizeof(WCHAR));
-
-        if (mEncoding[pData->iEncoding].uFlags & NCP_UNICODE_BOM) {
-          if (mEncoding[pData->iEncoding].uFlags & NCP_UNICODE_REVERSE)
-            WriteFile(hFile,(LPCVOID)"\xFE\xFF",2,&dwBytesWritten,NULL);
-          else
-            WriteFile(hFile,(LPCVOID)"\xFF\xFE",2,&dwBytesWritten,NULL);
-        }
-
-        if (mEncoding[pData->iEncoding].uFlags & NCP_UNICODE_REVERSE)
-          _swab((char*)lpDataWide,(char*)lpDataWide,cbDataWide * sizeof(WCHAR));
-
-        bWriteSuccess = WriteFile(hFile,lpDataWide,cbDataWide * sizeof(WCHAR),&dwBytesWritten,NULL);
-        Err_CaptureLastError();
-
-        GlobalFree(lpDataWide);
-      }
-    }
-
-    else if (mEncoding[pData->iEncoding].uFlags & NCP_UTF8)
-    {
-      SetEndOfFile(hFile);
-
-      if (mEncoding[pData->iEncoding].uFlags & NCP_UTF8_SIGN)
-        WriteFile(hFile,(LPCVOID)"\xEF\xBB\xBF",3,&dwBytesWritten,NULL);
-
-      bWriteSuccess = WriteFile(hFile,lpData,cbData,&dwBytesWritten,NULL);
-      Err_CaptureLastError();
-    }
-
-    else if (mEncoding[pData->iEncoding].uFlags & NCP_8BIT) {
-
-      BOOL bCancelDataLoss = FALSE;
-      UINT uCodePage = mEncoding[pData->iEncoding].uCodePage;
-
-      LPWSTR lpDataWide = GlobalAlloc(GPTR,cbData * 2 + 16);
-      char*  lpConverted = NULL;
-      DWORD  cbConverted = 0;
-      int    cbDataWide;
-
-      if (NULL == lpDataWide) {
-        Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
-        bFailed = TRUE;
-      }
-      else {
-        cbDataWide = MultiByteToWideChar(CP_UTF8,0,lpData,cbData,lpDataWide,(int)GlobalSize(lpDataWide)/sizeof(WCHAR));
-
-        // Special cases: 42, 50220, 50221, 50222, 50225, 50227, 50229, 54936, 57002-11, 65000, 65001
-        if (uCodePage == CP_UTF7 || uCodePage == 54936)
-          lpConverted = GlobalAlloc(GPTR,GlobalSize(lpDataWide)*2);
-        else
-          lpConverted = GlobalAlloc(GPTR,cbDataWide * 2 + 16);
-
-        if (NULL == lpConverted) {
-          Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
-          bFailed = TRUE;
-        }
-        else if (uCodePage == CP_UTF7 || uCodePage == 54936)
-          cbConverted = WideCharToMultiByte(uCodePage,0,lpDataWide,cbDataWide,lpConverted,(int)GlobalSize(lpConverted),NULL,NULL);
-        else {
-          cbConverted = WideCharToMultiByte(uCodePage,WC_NO_BEST_FIT_CHARS,lpDataWide,cbDataWide,lpConverted,(int)GlobalSize(lpConverted),NULL,&bCancelDataLoss);
-          if (!bCancelDataLoss)
-            cbConverted = WideCharToMultiByte(uCodePage,0,lpDataWide,cbDataWide,lpConverted,(int)GlobalSize(lpConverted),NULL,NULL);
-        }
-
-        GlobalFree(lpDataWide);
-      }
-
-      // Keep the snapshot intact: the caller may ask the user and call again,
-      // so the conversion still starts from the original text.
-      if (!bFailed) {
-        if (bCancelDataLoss && !bAllowDataLoss)
-          pData->bDataLoss = TRUE;
-        else {
-          SetEndOfFile(hFile);
-          bWriteSuccess = WriteFile(hFile,lpConverted,cbConverted,&dwBytesWritten,NULL);
-          Err_CaptureLastError();
-        }
-      }
-
-      if (lpConverted != NULL)
-        GlobalFree(lpConverted);
-    }
-
-    else {
-      SetEndOfFile(hFile);
-      bWriteSuccess = WriteFile(hFile,lpData,cbData,&dwBytesWritten,NULL);
-      Err_CaptureLastError();
-    }
+    bWriteSuccess = PIO_WriteRaw(hFile,lpData,(SIZE_T)cbData,NULL,0,&dwError);
   }
+
+  if (!bWriteSuccess && !pData->bDataLoss)
+    Err_Capture(dwError != 0 ? dwError : ERROR_GEN_FAILURE);
 
   // A pending data loss keeps the handle open so the caller can ask the user
   // and write the substituted text without opening the file again.
@@ -7239,17 +7159,20 @@ BOOL EditSortDlg(HWND hwnd,int *piSortFlags)
 extern BOOL bNoEncodingTags;
 extern int fNoFileVariables;
 
-BOOL FileVars_Init(char *lpData,DWORD cbData,LPFILEVARS lpfv) {
+BOOL FileVars_Init(const char *lpData,DWORD cbData,LPFILEVARS lpfv) {
 
   int i;
   char tch[512];
+  DWORD cchCopy;
   BOOL bDisableFileVariables = FALSE;
 
   ZeroMemory(lpfv,sizeof(FILEVARS));
   if ((fNoFileVariables && bNoEncodingTags) || !lpData || !cbData)
     return(TRUE);
 
-  lstrcpynA(tch,lpData,min(cbData+1,COUNTOF(tch)));
+  cchCopy = min(cbData,(DWORD)COUNTOF(tch)-1);
+  memcpy(tch,lpData,cchCopy);
+  tch[cchCopy] = '\0';
 
   if (!fNoFileVariables) {
     if (FileVars_ParseInt(tch,"enable-local-variables",&i) && (!i))
@@ -7289,7 +7212,7 @@ BOOL FileVars_Init(char *lpData,DWORD cbData,LPFILEVARS lpfv) {
     }
   }
 
-  if (!IsUTF8Signature(lpData) && !bNoEncodingTags && !bDisableFileVariables) {
+  if (!(cbData >= 3 && IsUTF8Signature(lpData)) && !bNoEncodingTags && !bDisableFileVariables) {
 
     if (FileVars_ParseStr(tch,"encoding",lpfv->tchEncoding,COUNTOF(lpfv->tchEncoding)))
       lpfv->mask |= FV_ENCODING;
@@ -7306,7 +7229,9 @@ BOOL FileVars_Init(char *lpData,DWORD cbData,LPFILEVARS lpfv) {
 
   if (lpfv->mask == 0 && cbData > COUNTOF(tch)) {
 
-    lstrcpynA(tch,lpData+cbData-COUNTOF(tch)+1,COUNTOF(tch));
+    cchCopy = COUNTOF(tch)-1;
+    memcpy(tch,lpData+cbData-cchCopy,cchCopy);
+    tch[cchCopy] = '\0';
 
     if (!fNoFileVariables) {
       if (FileVars_ParseInt(tch,"enable-local-variables",&i) && (!i))
@@ -7346,7 +7271,7 @@ BOOL FileVars_Init(char *lpData,DWORD cbData,LPFILEVARS lpfv) {
       }
     }
 
-    if (!IsUTF8Signature(lpData) && !bNoEncodingTags && !bDisableFileVariables) {
+    if (!(cbData >= 3 && IsUTF8Signature(lpData)) && !bNoEncodingTags && !bDisableFileVariables) {
 
       if (FileVars_ParseStr(tch,"encoding",lpfv->tchEncoding,COUNTOF(lpfv->tchEncoding)))
         lpfv->mask |= FV_ENCODING;

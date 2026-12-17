@@ -212,7 +212,7 @@ typedef struct _filevars {
 
 } FILEVARS, *LPFILEVARS;
 
-BOOL FileVars_Init(char*,DWORD,LPFILEVARS);
+BOOL FileVars_Init(const char*,DWORD,LPFILEVARS);
 BOOL FileVars_Apply(HWND,LPFILEVARS);
 BOOL FileVars_ParseInt(char*,char*,int*);
 BOOL FileVars_ParseStr(char*,char*,char*,int);
