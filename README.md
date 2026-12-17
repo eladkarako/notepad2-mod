@@ -505,10 +505,39 @@ thread:
   the context, so the caller decides its lifetime.
 * `WorkerPool_GetShared()` lazily starts the shared two-thread pool and
   `WorkerPool_ShutdownShared()` joins it before COM and the CRT shut down.
+* `WorkerParallel_For(taskCount, task, context)` runs a data-parallel loop on a
+  persistent team that is created lazily: the caller participates and up to
+  `WORKER_PARALLEL_MAX_THREADS - 1` helpers (8 threads in total) share the
+  tasks. Only one parallel job runs at a time behind a gate; each task index is
+  reserved under the job lock, so a finished helper can never touch a later
+  job's counter. `WorkerParallel_Shutdown()` joins the helpers before the CRT
+  shuts down.
 * Jobs never touch windows, GDI objects or Scintilla. They compute a result and
   `PostMessage` it to the owning window; the UI thread applies it and frees it.
 * `WorkerPool_Wait` exists for tests and shutdown paths;
   `WorkerPool_Destroy` discards queued jobs and joins the threads.
+* `src/ParallelIO.c` / `src/ParallelIO.h` implement the multipart file reader
+  and writer. The reader maps the input read-only in chunks (falling back to a
+  heap `ReadFile` buffer when mapping is unavailable) and converts UTF-16LE/BE,
+  legacy codepages and UTF-8/raw copies in parallel. Chunk boundaries stay on
+  UTF-8 code points, UTF-16 code units (including surrogate pairs) and DBCS
+  lead bytes; stateful code pages (`CP_UTF7`, ISO-2022 and `MaxCharSize > 2`)
+  use the serial whole-buffer path.
+* The writer measures the exact output size, preallocates and truncates the
+  file with `SetFilePointerEx`/`SetEndOfFile`, maps it `PAGE_READWRITE`, writes
+  disjoint ranges in parallel (UTF-16LE/BE through `MultiByteToWideChar`, 8-bit
+  through a wide intermediate) and flushes/unmaps before reporting success. A
+  write-only or unmappable target falls back to serial positioned `WriteFile`
+  calls. Lossy 8-bit saves are preflighted before the file is touched: without
+  permission the file is left intact and `bDataLoss` is reported for the
+  prompt; with permission the write uses `WC_NO_BEST_FIT_CHARS`.
+* Both the synchronous (`EditReadFile` / `EditSavePrepare` + `EditSaveWrite`)
+  and background load/save paths use this multipart I/O. `EditConvertText`, the
+  encoding recode path, converts UTF-8 and the default ANSI codepage in
+  parallel via `PIO_ConvertText`, with the same serial fallback for stateful
+  code pages. Reloads and revert remain synchronous because their callers
+  restore the caret, selection and scroll position or act on the text
+  immediately; their read, decode and conversion still run in parallel.
 * The recent-files dialog and the directory lists in Open With and Favorites
   are the first users: they snapshot their items on the UI thread, extract
   icons on the pool, and apply each result by index only while its job is still
@@ -534,9 +563,12 @@ thread:
   cancelled, so the close prompt, autosave and the single-instance handover join
   a running save before they act; `WM_DESTROY` and `WM_ENDSESSION` join it as a
   last resort. `FileSaveComplete` publishes a successful save for both paths.
-* `resources/tools/tests/worker-pool.c` proves parallel execution, a full drain
-  and orderly shutdown; `recent-files.c` opens and closes the dialog while icon
-  jobs are still in flight, `async-open.c` switches documents through the
+* `resources/tools/tests/worker-pool.c` proves parallel execution, a full drain,
+  orderly shutdown, parallel-for task accounting over repeated jobs, zero-task
+  calls and shutdown/restart; `parallel-io.c` verifies the mapped/chunked
+  reader and writer, boundary handling, fallback writing, loss detection and
+  parallel text conversion; `recent-files.c` opens and closes the dialog while
+  icon jobs are still in flight, `async-open.c` switches documents through the
   recent list (including a file in a tree longer than `MAX_PATH`) and closes the
   window while a read may still be running, and `async-save.c` types into the
   real editor, saves, waits for the file to receive the text and for the
@@ -607,6 +639,8 @@ Notepad2-mod/
   src/                        application sources (C, plus two C++ units)
     PathHelper.c/.h           long-path wrappers
     Error.c/.h                thread-local error chain
+    Worker.c/.h               bounded worker pool and parallel team
+    ParallelIO.c/.h           multipart mapped reader/writer and text conversion
     ScintillaBridge.cpp       registers the bundled AutoHotkey lexer
     Notepad2.rc               resources, version info, manifest reference
   scintilla/                  Scintilla 5.7.0 core  -> Scintilla.lib
@@ -674,7 +708,8 @@ and return exit code `77` to skip when the application has not been built.
 | `dialog-lifecycle` | 17 modal dialogs opened and dismissed against the real executable; regression test for the stack overflow |
 | `error-chain` | Error capture, code retrieval, context ordering, unknown codes, truncation, clearing, thread isolation |
 | `error-dialog` | Message box for an uncreatable file: names the file, appends the cause, process survives dismissal |
-| `worker-pool` | Two blocking jobs run on two different threads, `WorkerPool_Wait` drains the queue, 100 counting jobs complete, shutdown joins the threads |
+| `worker-pool` | Two blocking jobs run on two different threads, `WorkerPool_Wait` drains the queue, 100 counting jobs complete, shutdown joins the threads; parallel-for runs every task once across repeated jobs, handles zero tasks and restarts after shutdown |
+| `parallel-io` | Multipart mapped reader and writer: empty/missing files, chunked conversion of UTF-16LE/BE, CP1252, CP932, GB18030 and UTF-7, code-point/surrogate/DBCS boundaries, BOM and truncation, write-only fallback, lossy 8-bit preflight and retry, and parallel text conversion |
 | `recent-files` | The recent-files dialog is opened and closed repeatedly while its icon jobs are in flight; the process stays alive |
 | `async-open` | Switches documents through the recent-files dialog, including one in a tree longer than `MAX_PATH`, and closes the window while a read may still be running; the MRU is seeded by earlier runs and the settings file is exercised |
 | `async-save` | Types into the real editor, saves on the pool, checks that the file received the text and the modified marker cleared, and closes without a prompt; runs once on a short path and once beyond `MAX_PATH` |

@@ -33,6 +33,29 @@ the look and feel come first.
   `WorkerPool_Wait()` before its context is freed, and posted results carry an
   id so a late message cannot apply to a newer job. A save cannot be cancelled
   once the write started, so callers that need the result join it first.
+  Reload and revert stay synchronous because their callers restore the caret,
+  selection and scroll position or act on the loaded text immediately; their
+  read and conversion still use the parallel helpers below.
+* **Data-parallel loops**: `WorkerParallel_For(taskCount, task, context)` in
+  `src/Worker.c` runs a bounded team of helpers plus the caller (at most
+  `WORKER_PARALLEL_MAX_THREADS`, 8 threads). One job runs at a time behind a
+  gate and task indices are reserved under the job lock; tasks must write to
+  disjoint ranges and the context must stay alive until the call returns.
+  `WorkerParallel_Shutdown()` joins the team before the CRT shuts down. Use it
+  for CPU-heavy chunk conversions (multipart file I/O and `PIO_ConvertText`);
+  keep stateful code pages and unsupported conversions on a serial fallback.
+* **Mapped file I/O**: `src/ParallelIO.c` maps input read-only with a heap
+  `ReadFile` fallback and splits it on UTF-8 code points, UTF-16 code units
+  (including surrogate pairs) or DBCS lead bytes so chunks convert
+  independently. The writer measures the exact output size first, preallocates
+  and truncates with `SetFilePointerEx`/`SetEndOfFile`, maps it
+  `PAGE_READWRITE`, writes disjoint ranges in parallel, flushes and unmaps; a
+  write-only target falls back to serial positioned `WriteFile`. Lossy 8-bit
+  saves are preflighted before the file is touched and only written with
+  `WC_NO_BEST_FIT_CHARS` when the caller permits data loss. Capture worker
+  failures in an atomic first-error field and report them through
+  `Err_Capture` on the calling thread, because the error chain is
+  thread-local.
 * **Editable document during a background save**: because the document stays
   editable, record a change counter (`SCN_MODIFIED` with `SC_MOD_INSERTTEXT` /
   `SC_MOD_DELETETEXT`) at the snapshot and only move the save point and clear
