@@ -30,6 +30,7 @@ LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
 // Default configuration
 //
 IDR_DEFAULTINI          RCDATA                  "..\\resources\\config\\minimal\\notepad2.ini"
+IDR_MENUICONS           RCDATA                  "..\\resources\\icons\\MenuIcons.bin"
 
 /////////////////////////////////////////////////////////////////////////////
 //
@@ -380,6 +381,7 @@ BEGIN
         MENUITEM "Sh&ow Toolbar",               IDM_VIEW_TOOLBAR
         MENUITEM "C&ustomize Toolbar...",       IDM_VIEW_CUSTOMIZETB
         MENUITEM "Sh&ow Statusbar",             IDM_VIEW_STATUSBAR
+        MENUITEM "Show Menu &Icons",            IDM_VIEW_MENUICONS
         MENUITEM SEPARATOR
         MENUITEM "Save Settings On E&xit",      IDM_VIEW_SAVESETTINGS
         MENUITEM "Save Settings &Now\tF7",      IDM_VIEW_SAVESETTINGSNOW

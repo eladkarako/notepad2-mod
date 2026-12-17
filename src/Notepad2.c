@@ -40,6 +40,7 @@
 #include "error.h"
 #include "SciCall.h"
 #include "resource.h"
+#include "MenuIcons.h"
 #include "Worker.h"
 
 
@@ -210,6 +211,7 @@ BOOL      bTransparentMode;
 BOOL      bTransparentModeAvailable;
 BOOL      bShowToolbar;
 BOOL      bShowStatusbar;
+BOOL      bShowMenuIcons;
 
 typedef struct _wi
 {
@@ -1061,6 +1063,8 @@ HWND InitInstance(HINSTANCE hInstance,LPSTR pszCmdLine,int nCmdShow)
   UpdateToolbar();
   UpdateStatusbar();
 
+  MenuIcons_SetEnabled(hwndMain,bShowMenuIcons);
+
   return(hwndMain);
 
 }
@@ -1321,6 +1325,8 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
         // Remove tray icon if necessary
         ShowNotifyIcon(hwnd,FALSE);
 
+        MenuIcons_Cleanup(hwnd);
+
         bShutdownOK = TRUE;
       }
       if (umsg == WM_DESTROY)
@@ -1354,6 +1360,7 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
     // Reinitialize theme-dependent values and resize windows
     case WM_THEMECHANGED:
       MsgThemeChanged(hwnd,wParam,lParam);
+      MenuIcons_NotifyThemeChanged(hwnd);
       break;
 
 
@@ -1362,6 +1369,7 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
       {
         extern PEDITLEXER pLexCurrent;
         Style_SetLexer(hwndEdit,pLexCurrent);
+        MenuIcons_NotifyThemeChanged(hwnd);
         return DefWindowProc(hwnd,umsg,wParam,lParam);
       }
 
@@ -1458,6 +1466,12 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 
     case WM_INITMENU:
       MsgInitMenu(hwnd,wParam,lParam);
+      break;
+
+
+    case WM_INITMENUPOPUP:
+      if (bShowMenuIcons)
+        MenuIcons_ApplyMenu(hwnd,(HMENU)wParam);
       break;
 
 
@@ -2339,6 +2353,7 @@ void MsgInitMenu(HWND hwnd,WPARAM wParam,LPARAM lParam)
   CheckCmd(hmenu,IDM_VIEW_TOOLBAR,bShowToolbar);
   EnableCmd(hmenu,IDM_VIEW_CUSTOMIZETB,bShowToolbar);
   CheckCmd(hmenu,IDM_VIEW_STATUSBAR,bShowStatusbar);
+  CheckCmd(hmenu,IDM_VIEW_MENUICONS,bShowMenuIcons);
 
   i = (int)SendMessage(hwndEdit,SCI_GETLEXER,0,0);
   //EnableCmd(hmenu,IDM_VIEW_AUTOCLOSETAGS,(i == SCLEX_HTML || i == SCLEX_XML));
@@ -4383,6 +4398,12 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
       break;
 
 
+    case IDM_VIEW_MENUICONS:
+      bShowMenuIcons = !bShowMenuIcons;
+      MenuIcons_SetEnabled(hwnd,bShowMenuIcons);
+      break;
+
+
     case IDM_VIEW_STICKYWINPOS:
       bStickyWinPos = IniGetInt(L"Settings2",L"StickyWindowPosition",bStickyWinPos);
       if (!bStickyWinPos) {
@@ -5852,6 +5873,9 @@ void LoadSettings()
   bShowStatusbar = IniSectionGetInt(pIniSection,L"ShowStatusbar",1);
   if (bShowStatusbar) bShowStatusbar = 1;
 
+  bShowMenuIcons = IniSectionGetInt(pIniSection,L"MenuIcons",0);
+  if (bShowMenuIcons) bShowMenuIcons = 1;
+
   cxEncodingDlg = IniSectionGetInt(pIniSection,L"EncodingDlgSizeX",256);
   cxEncodingDlg = max(cxEncodingDlg,0);
 
@@ -6047,6 +6071,7 @@ void SaveSettings(BOOL bSaveSettingsNow)
   IniSectionSetString(pIniSection,L"ToolbarButtons",tchToolbarButtons);
   IniSectionSetInt(pIniSection,L"ShowToolbar",bShowToolbar);
   IniSectionSetInt(pIniSection,L"ShowStatusbar",bShowStatusbar);
+  IniSectionSetInt(pIniSection,L"MenuIcons",bShowMenuIcons);
   IniSectionSetInt(pIniSection,L"EncodingDlgSizeX",cxEncodingDlg);
   IniSectionSetInt(pIniSection,L"EncodingDlgSizeY",cyEncodingDlg);
   IniSectionSetInt(pIniSection,L"RecodeDlgSizeX",cxRecodeDlg);

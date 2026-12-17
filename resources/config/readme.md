@@ -127,6 +127,7 @@ appear in a file.
 | `ToolbarButtons` | *(built-in)* | Space separated button list. Each number is one plus the offset from the first toolbar command (so `1` is New, `2` Open, `4` Save, ...) and `0` inserts a separator. |
 | `ShowToolbar` | `1` | Show the toolbar. |
 | `ShowStatusbar` | `1` | Show the status bar. |
+| `MenuIcons` | `0` | Show semi-transparent, sunken Fluent UI System Icons next to main-menu, submenu and context-menu entries. Off by default to preserve the original look. |
 | `EncodingDlgSizeX` | `256` | Width of the default encoding dialog. |
 | `EncodingDlgSizeY` | `262` | Height of the default encoding dialog. |
 | `RecodeDlgSizeX` | `256` | Width of the recode dialog. |

@@ -545,6 +545,37 @@ thread:
 
 </details>
 
+<details>
+<summary><b>Opt-in Fluent UI System Icons for menus</b></summary>
+
+`View > Show Menu Icons` or `MenuIcons=1` in the `[Settings]` section adds
+Fluent-style icons to every mapped main-menu entry, submenu entry and
+context-menu entry. The option defaults to off and leaves the menu appearance
+and toolbar exactly as before.
+
+* `resources/icons/menu-icons.json` maps the menu commands to Fluent UI System
+  Icons names and pins the upstream commit and regular style; the MIT-licensed
+  generated asset is embedded as `IDR_MENUICONS` from
+  `resources/icons/MenuIcons.bin`. `resources/tools/menu-icons.py` rebuilds the
+  binary reproducibly; normal builds do not need Python or ImageMagick.
+* `src/MenuIcons.c` parses the packbits-compressed masks, scales the nearest
+  mask to the window DPI and renders 32bpp premultiplied DIB sections tinted
+  from the current system menu colours. The glyph is semi-transparent with
+  shifted shadow and highlight layers for a sunken look; checked and radio
+  items get a composited badge because native menus hide check marks when an
+  item bitmap is set. Disabled items keep their icon and Windows greys it.
+* `WM_INITMENUPOPUP` applies the icons after `WM_INITMENU` has refreshed the
+  checked, radio and enabled states, so fresh context and tray popups are
+  covered without touching `IDR_POPUPMENU` lifecycle code. Bitmaps are cached
+  by icon, size and state and reused; the cache is cleared on disable, theme or
+  system colour change and on shutdown. Popup entries have no command ids in
+  RC menu resources, so `MenuIcons.c` matches their labels to static ids.
+* The `menu-icons` test loads the embedded resource from the built executable
+  and checks the 32bpp masks, semi-transparency, highlight/shadow pixels,
+  checked and radio composites, caching, theme refresh and disabling.
+
+</details>
+
 ---
 
 ## Repository layout
@@ -627,6 +658,7 @@ and return exit code `77` to skip when the application has not been built.
 | `async-open` | Switches documents through the recent-files dialog, including one in a tree longer than `MAX_PATH`, and closes the window while a read may still be running; the MRU is seeded by earlier runs and the settings file is exercised |
 | `async-save` | Types into the real editor, saves on the pool, checks that the file received the text and the modified marker cleared, and closes without a prompt; runs once on a short path and once beyond `MAX_PATH` |
 | `log-file` | Opens a file whose first line is `.LOG`, checks that the appended date marks it modified, saves and checks the file grew, and closes cleanly |
+| `menu-icons` | Loads the embedded menu icon resource from the built executable, checks semi-transparent sunken 32bpp bitmaps for normal, checked, radio, disabled and submenu entries, caching, theming and disabling |
 
 ## Configuration and portability
 
@@ -648,6 +680,8 @@ and return exit code `77` to skip when the application has not been built.
 
 * The UI is intentionally unchanged: same theme, colours, fonts, icons, toolbar
   bitmaps, dialog layouts and menu structure as Notepad2-mod before this pass.
+  The opt-in `MenuIcons=1` setting (View > Show Menu Icons) adds Fluent-style
+  icons to menu entries and is off by default.
 * Supported systems are Windows 10 and 11 on x86, x64 and ARM64. The manifest
   keeps older `supportedOS` IDs for correctness, but older systems are not
   tested or supported.
