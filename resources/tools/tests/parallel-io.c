@@ -1,4 +1,4 @@
-// uses: ParallelIO.c Worker.c PathHelper.c
+// uses: ParallelIO.c, Worker.c, PathHelper.c
 //
 // Multipart file I/O tests: mapped input, chunked UTF-16/UTF-8/DBCS/codepage
 // conversion across the 1 MiB boundaries, mapped and fallback writers, and the
@@ -521,7 +521,7 @@ static void TestConvertText(void)
 {
   const SIZE_T cRepeat = MIB / 4 + 123;
   const SIZE_T cbText = cRepeat * 4;
-  static const char szUnit[4] = { 'A', (char)0xC3, (char)0xA9, 'B' };
+  static const BYTE szUnit[4] = { 'A', 0xC3, 0xA9, 'B' };
   char *pszText;
   char *pszOut = NULL;
   DWORD cbOut = 0;
@@ -803,7 +803,7 @@ static void TestWriteCodepage(const WCHAR *pszPath)
 {
   const SIZE_T cRepeat = MIB / 4 + 123;
   const SIZE_T cbText = cRepeat * 4;
-  static const char szUnit[4] = { 'A', (char)0xC3, (char)0xA9, 'B' };
+  static const BYTE szUnit[4] = { 'A', 0xC3, 0xA9, 'B' };
   char *pszText;
   SIZE_T i;
   SIZE_T cbRef = 0;
@@ -872,13 +872,13 @@ static void TestWriteCodepage(const WCHAR *pszPath)
   {
     const char *pszJp = "\xE3\x81\x82";
     SIZE_T cbJp = 3;
-    SIZE_T cRepeat = (MIB / cbJp) + 55;
-    SIZE_T cbJpText = cRepeat * cbJp;
+    SIZE_T cRepeatJp = (MIB / cbJp) + 55;
+    SIZE_T cbJpText = cRepeatJp * cbJp;
     char *pszJpText = (char *)HeapAlloc(GetProcessHeap(),0,cbJpText);
     if (pszJpText == NULL)
       Check(FALSE,L"allocate CP932 save sample");
     else {
-      for (i = 0; i < cRepeat; i++)
+      for (i = 0; i < cRepeatJp; i++)
         memcpy(pszJpText + i * cbJp,pszJp,cbJp);
       pszRef = RefUtf8ToCodepage(pszJpText,cbJpText,932,0,&cbRef);
       OpenSaveHandle(pszPath,GENERIC_READ|GENERIC_WRITE,&hFile);
