@@ -46,6 +46,14 @@ Menus
 * resources/icons/menu-icons.json, resources/icons/MenuIcons.bin: map the new command to an Arrow Down icon (39d3727)
 * resources/config/full/notepad2.ini, resources/config/readme.md, README.md, resources/tools/tests/readme.md: ScrollMenus key, reference docs, feature notes, menu-scroll test row and the MenuIcons command location (296867f)
 
+Settings
+
+* src/Notepad2.c: the implicit settings file is looked up only next to the executable under its own base name; %APPDATA% and PATH are no longer searched, while the two-level redirect still applies to an existing local file (f09e610)
+* src/Notepad2.c: a missing implicit settings file is created from the embedded minimal configuration at startup so changes made in that session are saved; an explicit -f file is still created only by Save Settings Now and a failed implicit creation keeps the path pending (f09e610)
++ resources/tools/tests/ini-discovery.c: a renamed executable creates and saves its matching .ini from the embedded defaults, and a stale notepad2.ini on PATH is ignored (f09e610)
+* resources/tools/tests/async-open.c: seeds notepad2.ini in the test folder so the recent list is saved regardless of the machine (f09e610)
+* README.md, resources/tools/tests/readme.md: local-only settings discovery, first-run creation, explicit -f behaviour and the ini-discovery test row (f09e610)
+
 Versioning, naming and configuration
 
 * version.txt: bumped to 26.12.17 (079e8e5)
