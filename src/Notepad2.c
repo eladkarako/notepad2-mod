@@ -137,6 +137,7 @@ TBBUTTON  tbbMainWnd[] = { {0,IDT_FILE_NEW,TBSTATE_ENABLED,TBSTYLE_BUTTON,0,0},
 
 WCHAR      szIniFile[MAX_PATH_LONG] = L"";
 WCHAR      szIniFile2[MAX_PATH_LONG] = L"";
+static BOOL bIniFileExplicit = FALSE;
 BOOL      bSaveSettings;
 BOOL      bSaveRecentFiles;
 BOOL      bSaveFindReplace;
@@ -668,7 +669,16 @@ int WINAPI WinMain(HINSTANCE hInstance,HINSTANCE hPrevInst,LPSTR lpCmdLine,int n
   // Command Line, Ini File and Flags
   ParseCommandLine();
   FindIniFile();
-  TestIniFile();
+  if (!TestIniFile() && !bIniFileExplicit && lstrlen(szIniFile2) > 0) {
+    // First run: seed the implicit settings file from the embedded default
+    // configuration, so changes made in this session are saved next to the
+    // executable under its own name. If creation fails, keep the file pending
+    // for "Save Settings Now" and run without persistent settings.
+    if (CreateIniFileEx(szIniFile2)) {
+      lstrcpy(szIniFile,szIniFile2);
+      lstrcpy(szIniFile2,L"");
+    }
+  }
   CreateIniFile();
   LoadFlags();
 
@@ -6616,24 +6626,12 @@ int CheckIniFile(LPWSTR lpszFile,LPCWSTR lpszModule)
   PathExpandEnvironmentStrings(tchFileExpanded,COUNTOF(tchFileExpanded));
 
   if (PathIsRelative(tchFileExpanded)) {
-    // program directory
+    // Only the program directory is considered. Searching %APPDATA% or PATH
+    // could silently substitute an unrelated, stale settings file.
     lstrcpyn(tchBuild,lpszModule,COUNTOF(tchBuild));
     pszName = PathFindFileName(tchBuild);
     lstrcpyn(pszName,tchFileExpanded,COUNTOF(tchBuild) - (int)(pszName - tchBuild));
     if (PathFileExistsLong(tchBuild)) {
-      lstrcpynW(lpszFile,tchBuild,MAX_PATH_LONG);
-      return(1);
-    }
-    // %appdata%
-    if (S_OK == SHGetFolderPath(NULL,CSIDL_APPDATA,NULL,SHGFP_TYPE_CURRENT,tchBuild)) {
-      PathAppendLong(tchBuild,COUNTOF(tchBuild),tchFileExpanded);
-      if (PathFileExistsLong(tchBuild)) {
-        lstrcpynW(lpszFile,tchBuild,MAX_PATH_LONG);
-        return(1);
-      }
-    }
-    // general
-    if (PathSearchFileLong(tchFileExpanded,tchBuild,COUNTOF(tchBuild))) {
       lstrcpynW(lpszFile,tchBuild,MAX_PATH_LONG);
       return(1);
     }
@@ -6677,12 +6675,13 @@ int CheckIniFileRedirect(LPWSTR lpszFile,LPCWSTR lpszModule)
 
 int FindIniFile() {
 
-  int bFound = 0;
   WCHAR tchTest[MAX_PATH_LONG];
   WCHAR tchModule[MAX_PATH_LONG];
   PathGetModuleFileName(NULL,tchModule,COUNTOF(tchModule));
 
-  if (lstrlen(szIniFile)) {
+  bIniFileExplicit = (szIniFile[0] != L'\0');
+
+  if (bIniFileExplicit) {
     if (lstrcmpi(szIniFile,L"*?") == 0)
       return(0);
     else {
@@ -6699,20 +6698,16 @@ int FindIniFile() {
     return(1);
   }
 
-  lstrcpyn(tchTest,PathFindFileName(tchModule),COUNTOF(tchTest));
-  PathRenameExtensionLong(tchTest,COUNTOF(tchTest),L".ini");
-  bFound = CheckIniFile(tchTest,tchModule);
+  // The implicit settings file belongs next to the executable and follows its
+  // name. Do not search %APPDATA% or PATH: an unrelated file found there must
+  // not replace this executable's configuration.
+  lstrcpyn(szIniFile,tchModule,COUNTOF(szIniFile));
+  PathRenameExtensionLong(szIniFile,COUNTOF(szIniFile),L".ini");
 
-  if (bFound) {
+  if (PathFileExistsLong(szIniFile) && !PathIsDirectoryLong(szIniFile)) {
     // allow two redirections: administrator -> user -> custom
-    if (CheckIniFileRedirect(tchTest,tchModule))
-      CheckIniFileRedirect(tchTest,tchModule);
-    lstrcpyn(szIniFile,tchTest,COUNTOF(szIniFile));
-  }
-
-  else {
-    lstrcpyn(szIniFile,tchModule,COUNTOF(szIniFile));
-    PathRenameExtensionLong(szIniFile,COUNTOF(szIniFile),L".ini");
+    if (CheckIniFileRedirect(szIniFile,tchModule))
+      CheckIniFileRedirect(szIniFile,tchModule);
   }
 
   return(1);

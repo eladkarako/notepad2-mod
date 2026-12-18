@@ -241,7 +241,8 @@ int wmain(void)
     goto cleanup;
   }
 
-  // A settings file that does not exist yet is only created on demand.
+  // An explicit -f settings file that does not exist yet is only created on
+  // demand; the implicit file next to the executable is created at startup.
   wprintf(L"Saving settings ... ");
   fflush(stdout);
   if (!PostMessageW(main,WM_COMMAND,(WPARAM)IDM_VIEW_SAVESETTINGSNOW,0)) {

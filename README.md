@@ -478,8 +478,9 @@ if (Err_Describe(message, COUNTOF(message)))
   (`MSVC 2026`); the commit hash is available in the generated header for
   diagnostics.
 * The executable and the settings file are **lowercase** (`notepad2.exe`,
-  `notepad2.ini`). The configuration file name is derived from the executable
-  base name, so a renamed build looks for its matching `.ini`.
+  `notepad2.ini`). The implicit configuration file name is derived from the
+  executable base name, so a renamed build looks for its matching `.ini` next
+  to the executable; `%APPDATA%` and `PATH` are not searched.
 * `resources/config/minimal/notepad2.ini` is the minimal portable default
   (settings, tabs, long-line marking, toolbar layout, single instance). It is
   embedded into the executable as an `RCDATA` resource and written to disk when
@@ -734,19 +735,25 @@ and return exit code `77` to skip when the application has not been built.
 | `async-open` | Switches documents through the recent-files dialog, including one in a tree longer than `MAX_PATH`, and closes the window while a read may still be running; the MRU is seeded by earlier runs and the settings file is exercised |
 | `async-save` | Types into the real editor, saves on the pool, checks that the file received the text and the modified marker cleared, and closes without a prompt; runs once on a short path and once beyond `MAX_PATH` |
 | `log-file` | Opens a file whose first line is `.LOG`, checks that the appended date marks it modified, saves and checks the file grew, and closes cleanly |
+| `ini-discovery` | A renamed executable creates and saves its matching `.ini` from the embedded defaults; a stale `notepad2.ini` on `PATH` is ignored for the implicit settings file |
 | `menu-icons` | Loads the embedded menu icon resource from the built executable, checks semi-transparent sunken 32bpp bitmaps for normal, checked, radio, disabled and submenu entries, caching, theming and disabling |
 | `menu-scroll` | Checks the opt-in menu height cap: off by default, 75% of the monitor work area, tighter near the bottom of the screen with a minimum height, submenu cap, disable and cleanup |
 
 ## Configuration and portability
 
-* Drop `notepad2.exe` anywhere; settings are read from `notepad2.ini` in the
-  same directory (or from the path the application is started with). Nothing is
-  written to the registry during normal use; the optional Notepad-replacement
-  toggle is the only feature that stores a value there, and only when chosen.
-* A settings file that does not exist is created from the embedded minimal
-  configuration (`resources/config/minimal/notepad2.ini`): saving settings,
-  single-instance reuse, a tab width of 4, long-line marking at column 80 and
-  the standard toolbar. "Save Settings Now" (F7) creates it on demand.
+* Drop `notepad2.exe` anywhere; the implicit settings file is `notepad2.ini` in
+  the same directory and follows the executable name. `%APPDATA%` and `PATH`
+  are not searched, so an unrelated copy there cannot change the configuration;
+  `-f <file>` selects another settings file explicitly. Nothing is written to
+  the registry during normal use; the optional Notepad-replacement toggle is
+  the only feature that stores a value there, and only when chosen.
+* A missing implicit settings file is created from the embedded minimal
+  configuration (`resources/config/minimal/notepad2.ini`) on first run, so
+  saving settings, single-instance reuse, a tab width of 4, long-line marking
+  at column 80 and the standard toolbar start from a known state. The file is
+  named after the executable, so renaming the build creates a matching `.ini`
+  instead of reusing another copy. An explicit `-f` file that does not exist
+  is created by "Save Settings Now" (F7).
 * `resources/config/full/notepad2.ini` is the fully commented reference listing
   every option; it is not required at runtime.
 * Builds are portable by design: static CRT, no COM registration, no installer,

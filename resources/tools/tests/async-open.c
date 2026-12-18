@@ -196,6 +196,32 @@ static BOOL WriteTestFile(const WCHAR *folder,const WCHAR *name,const char *text
   return WriteFileAt(path,text);
 }
 
+// The recent list is only persisted when SaveRecentFiles is enabled, and the
+// application now keeps its implicit settings file next to the executable.
+// Seed that file explicitly so the test does not depend on an unrelated copy
+// elsewhere on the machine.
+static BOOL WriteSettingsFile(const WCHAR *folder)
+{
+  static const WCHAR text[] =
+    L"\xFEFF[notepad2]\r\n[Settings]\r\nSaveRecentFiles=1\r\n[Recent Files]\r\n";
+  WCHAR path[MAX_PATH_LONG];
+  HANDLE handle;
+  DWORD written = 0;
+  DWORD bytes = (DWORD)(wcslen(text) * sizeof(WCHAR));
+
+  swprintf_s(path,_countof(path),L"%ls\\notepad2.ini",folder);
+  handle = CreateFileW(path,GENERIC_WRITE,0,NULL,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,NULL);
+  if (handle == INVALID_HANDLE_VALUE)
+    return FALSE;
+
+  if (!WriteFile(handle,text,bytes,&written,NULL) || written != bytes) {
+    CloseHandle(handle);
+    return FALSE;
+  }
+  CloseHandle(handle);
+  return TRUE;
+}
+
 // Builds a path longer than MAX_PATH below the test folder. Ten segments of 32
 // characters keep every component well below the 255-character limit.
 static void BuildDeepPath(const WCHAR *folder,WCHAR *deep,size_t count)
@@ -406,6 +432,7 @@ int wmain(void)
   if (!CopyFileW(application,executable,FALSE) ||
       !WriteTestFile(folder,L"first.txt","first file\r\n") ||
       !WriteTestFile(folder,L"second.txt","second file\r\n") ||
+      !WriteSettingsFile(folder) ||
       !PathCreateDirectoryTree(deep)) {
     wprintf(L"FAIL: could not prepare the test folder\n");
     RemoveTree(folder);
