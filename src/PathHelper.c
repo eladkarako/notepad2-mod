@@ -418,6 +418,8 @@ BOOL PathAppendLong(LPWSTR lpPath, DWORD cchPath, LPCWSTR lpMore)
 
   cchPathLen = lstrlenW(lpPath);
   cchMoreLen = lstrlenW(lpMore);
+  if (cchMoreLen == 0)
+    return TRUE;
   bNeedSeparator = (cchPathLen > 0 &&
                     lpPath[cchPathLen - 1] != L'\\' && lpPath[cchPathLen - 1] != L'/' &&
                     lpMore[0] != L'\\' && lpMore[0] != L'/');
