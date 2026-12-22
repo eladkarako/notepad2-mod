@@ -91,6 +91,9 @@ void  EditURLEncode(HWND);
 void  EditURLDecode(HWND);
 void  EditBase64Encode(HWND);
 void  EditBase64Decode(HWND);
+LRESULT EditBase64Done(WPARAM);
+void  EditBase64Cancel(void);
+#define WM_BASE64DONE (WM_APP + 0x4C46)
 void  EditEscapeCChars(HWND);
 void  EditUnescapeCChars(HWND);
 void  EditChar2Hex(HWND);

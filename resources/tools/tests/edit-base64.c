@@ -26,6 +26,20 @@ static BOOL ItWaitForDialogContaining(DWORD pid,const WCHAR *needle,HWND *dialog
   }
 }
 
+static BOOL ItWaitForEditorLength(HWND editor,int expected)
+{
+  DWORD waited = 0;
+
+  for (;;) {
+    if (ItEditorLength(editor) == expected)
+      return TRUE;
+    if (waited >= IT_TIMEOUT_MS)
+      return FALSE;
+    Sleep(50);
+    waited += 50;
+  }
+}
+
 int wmain(void)
 {
   WCHAR application[MAX_PATH];
@@ -104,6 +118,44 @@ int wmain(void)
   ok &= Expect(SendMessageW(editor,SCI_GETCURRENTPOS,0,0) == 0 &&
                SendMessageW(editor,SCI_GETANCHOR,0,0) == 4,
                L"Base64 encode preserves the selection direction");
+
+  // Large selections are encoded and decoded on the worker pool. The command
+  // returns before the result is applied; the editor length changes only after
+  // the posted completion is handled.
+  {
+    const int bigLength = 70000;
+    const int bigEncodedLength = 93336;
+    char *big = (char *)malloc((size_t)bigLength + 1);
+    BOOL bigOk = big != NULL;
+
+    if (bigOk) {
+      memset(big,'A',(size_t)bigLength);
+      big[bigLength] = '\0';
+      ItSetEditorText(editor,big);
+      bigOk = ItWaitForEditorLength(editor,bigLength);
+    }
+    ok &= Expect(bigOk,L"editor accepts a large selection for background Base64");
+    if (bigOk) {
+      ItSelectAll(editor);
+      ItSendCommand(main,IDM_EDIT_BASE64ENCODE);
+      ok &= Expect(ItWaitForEditorLength(editor,bigEncodedLength),
+                   L"large Base64 encode completes on the worker pool");
+      ok &= Expect(ItEditorSelectionStart(editor) == 0 &&
+                   ItEditorSelectionEnd(editor) == bigEncodedLength &&
+                   SendMessageW(editor,SCI_GETCHARAT,0,0) == 'Q' &&
+                   SendMessageW(editor,SCI_GETCHARAT,3,0) == 'B',
+                   L"large Base64 encode result is selected and valid");
+      ItSendCommand(main,IDM_EDIT_BASE64DECODE);
+      ok &= Expect(ItWaitForEditorLength(editor,bigLength),
+                   L"large Base64 decode completes on the worker pool");
+      ok &= Expect(ItEditorSelectionStart(editor) == 0 &&
+                   ItEditorSelectionEnd(editor) == bigLength &&
+                   SendMessageW(editor,SCI_GETCHARAT,0,0) == 'A' &&
+                   SendMessageW(editor,SCI_GETCHARAT,bigLength - 1,0) == 'A',
+                   L"large Base64 decode restores the selected data");
+    }
+    free(big);
+  }
 
   ItSetEditorText(editor,"!!");
   ok &= Expect(ItWaitForEditorTextEquals(editor,"!!"),

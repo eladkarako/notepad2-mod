@@ -1122,12 +1122,12 @@ int InputCodePage() noexcept {
 	HKL inputLocale = ::GetKeyboardLayout(0);
 	const LANGID inputLang = LOWORD(inputLocale);
 	constexpr size_t lengthCodePage = 10;
-	char sCodePage[lengthCodePage];
-	const int res = ::GetLocaleInfoA(MAKELCID(inputLang, SORT_DEFAULT),
-	  LOCALE_IDEFAULTANSICODEPAGE, sCodePage, sizeof(sCodePage));
+	wchar_t sCodePage[lengthCodePage];
+	const int res = ::GetLocaleInfoW(MAKELCID(inputLang, SORT_DEFAULT),
+	  LOCALE_IDEFAULTANSICODEPAGE, sCodePage, static_cast<int>(lengthCodePage));
 	if (!res)
 		return 0;
-	return atoi(sCodePage);
+	return _wtoi(sCodePage);
 }
 
 /** Map the key codes to their equivalent Keys:: form. */
@@ -3129,12 +3129,21 @@ void ScintillaWin::CreateCallTipWindow(PRectangle) {
 
 void ScintillaWin::AddToPopUp(const char *label, int cmd, bool enabled) {
 	HMENU hmenuPopup = static_cast<HMENU>(popup.GetID());
-	if (!label[0])
-		::AppendMenuA(hmenuPopup, MF_SEPARATOR, 0, "");
-	else if (enabled)
-		::AppendMenuA(hmenuPopup, MF_STRING, cmd, label);
+	if (!label[0]) {
+		::AppendMenuW(hmenuPopup, MF_SEPARATOR, 0, L"");
+		return;
+	}
+	std::wstring wideLabel;
+	const int cch = ::MultiByteToWideChar(CP_UTF8, 0, label, -1, nullptr, 0);
+	if (cch > 0) {
+		wideLabel.resize(static_cast<size_t>(cch));
+		::MultiByteToWideChar(CP_UTF8, 0, label, -1, wideLabel.data(), cch);
+	}
+	const wchar_t *text = wideLabel.c_str();
+	if (enabled)
+		::AppendMenuW(hmenuPopup, MF_STRING, cmd, text);
 	else
-		::AppendMenuA(hmenuPopup, MF_STRING | MF_DISABLED | MF_GRAYED, cmd, label);
+		::AppendMenuW(hmenuPopup, MF_STRING | MF_DISABLED | MF_GRAYED, cmd, text);
 }
 
 void ScintillaWin::ClaimSelection() {

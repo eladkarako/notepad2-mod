@@ -338,7 +338,7 @@ RECT RectFromMonitor(HMONITOR hMonitor) noexcept {
 		return mi.rcWork;
 	}
 	RECT rc = {0, 0, 0, 0};
-	if (::SystemParametersInfoA(SPI_GETWORKAREA, 0, &rc, 0) == 0) {
+	if (::SystemParametersInfoW(SPI_GETWORKAREA, 0, &rc, 0) == 0) {
 		rc.left = 0;
 		rc.top = 0;
 		rc.right = 0;
@@ -749,7 +749,14 @@ unsigned int Platform::DoubleClickTime() {
 }
 
 void Platform::DebugDisplay(const char *s) noexcept {
-	::OutputDebugStringA(s);
+	if (!s)
+		return;
+	const int cch = ::MultiByteToWideChar(CP_UTF8, 0, s, -1, nullptr, 0);
+	if (cch > 0) {
+		std::vector<wchar_t> wide(static_cast<size_t>(cch));
+		::MultiByteToWideChar(CP_UTF8, 0, s, -1, wide.data(), cch);
+		::OutputDebugStringW(wide.data());
+	}
 }
 
 //#define TRACE
@@ -778,7 +785,11 @@ void Platform::Assert(const char *c, const char *file, int line) noexcept {
 	char buffer[lengthDiagnostic] {};
 	snprintf(buffer, std::size(buffer), "Assertion [%s] failed at %s %d%s", c, file, line, assertionPopUps ? "" : "\r\n");
 	if (assertionPopUps) {
-		const int idButton = ::MessageBoxA({}, buffer, "Assertion failure",
+		wchar_t wideBuffer[lengthDiagnostic] {};
+		if (::MultiByteToWideChar(CP_UTF8, 0, buffer, -1, wideBuffer, lengthDiagnostic) == 0) {
+			::MultiByteToWideChar(CP_ACP, 0, buffer, -1, wideBuffer, lengthDiagnostic);
+		}
+		const int idButton = ::MessageBoxW({}, wideBuffer, L"Assertion failure",
 			MB_ABORTRETRYIGNORE|MB_ICONHAND|MB_SETFOREGROUND|MB_TASKMODAL);
 		if (idButton == IDRETRY) {
 			::DebugBreak();

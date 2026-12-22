@@ -39,6 +39,7 @@
 #include "SciCall.h"
 #include "ParallelIO.h"
 #include "Base64.h"
+#include "Worker.h"
 
 
 extern HWND  hwndMain;
@@ -72,6 +73,7 @@ extern BOOL bLoadNFOasOEM;
 extern int iSrcEncoding;
 extern int iWeakSrcEncoding;
 extern BOOL bRTL;
+extern ULONGLONG g_ullDocChangeSeq;
 
 int g_DOSEncoding;
 
@@ -2406,30 +2408,93 @@ void EditURLDecode(HWND hwnd)
 
 //=============================================================================
 //
-//  EditBase64Encode()
+//  Base64 commands
 //
-void EditBase64Encode(HWND hwnd)
+//  Small selections are transformed on the UI thread. Selections at least
+//  BASE64_ASYNC_THRESHOLD bytes large are transformed on the shared worker pool
+//  so a slow encode/decode never freezes the window; the UI thread snapshots
+//  the selection, the worker returns the result, and it is applied only when
+//  the document and selection still match. A new command while a job is running
+//  is ignored rather than stacking jobs, and shutdown joins the job.
+//
+#define BASE64_ASYNC_THRESHOLD (64 * 1024)
+
+typedef struct tagBASE64JOB
+{
+  HWND  hwndMain;
+  HWND  hwndEdit;
+  UINT  uId;
+  int   iSelStart;
+  int   iSelEnd;
+  int   iCurPos;
+  int   iAnchorPos;
+  BOOL  bDecode;
+  BOOL  bSuccess;
+  BOOL  bInvalid;
+  ULONGLONG ullChangeSeq;
+  char* pszIn;
+  size_t cbIn;
+  char* pszOut;
+  size_t cbOut;
+  LONG  bCancel;
+
+} BASE64JOB, *LPBASE64JOB;
+
+static LPBASE64JOB g_pBase64Job = NULL;
+static LONG g_lBase64JobId = 0;
+
+static BOOL Base64Transform(const char* pszIn,size_t cbIn,BOOL bDecode,
+                            char** ppszOut,size_t* pcbOut,BOOL* pbInvalid)
+{
+  size_t cbOut;
+  char* pszOut;
+
+  *pbInvalid = FALSE;
+  cbOut = bDecode ? Base64_DecodeSizeMax(cbIn) : Base64_EncodeSize(cbIn);
+  pszOut = LocalAlloc(LPTR,cbOut + 1);
+  if (pszOut == NULL)
+    return FALSE;
+
+  if (bDecode) {
+    if (!Base64_Decode(pszIn,cbIn,(unsigned char*)pszOut,cbOut,pcbOut)) {
+      LocalFree(pszOut);
+      *pbInvalid = TRUE;
+      return FALSE;
+    }
+  }
+  else {
+    *pcbOut = Base64_Encode((const unsigned char*)pszIn,cbIn,pszOut,cbOut);
+    if (*pcbOut == 0 && cbIn != 0) {
+      LocalFree(pszOut);
+      return FALSE;
+    }
+  }
+
+  *ppszOut = pszOut;
+  return TRUE;
+}
+
+static BOOL Base64ReadSelection(HWND hwnd,int* piCurPos,int* piAnchorPos,
+                                int* piSelStart,int* piSelEnd,
+                                char** ppszIn,size_t* pcbSel)
 {
   int iCurPos;
   int iAnchorPos;
   int iSelStart;
   int iSelEnd;
-  int cchOut;
   size_t cbSel;
-  size_t cbOut;
   char* pszIn;
-  char* pszOut;
   struct Sci_TextRange tr;
 
   if (SC_SEL_RECTANGLE == SendMessage(hwnd,SCI_GETSELECTIONMODE,0,0)) {
     MsgBox(MBWARN,IDS_SELRECT);
-    return;
+    return FALSE;
   }
 
   iCurPos    = (int)SendMessage(hwnd,SCI_GETCURRENTPOS,0,0);
   iAnchorPos = (int)SendMessage(hwnd,SCI_GETANCHOR,0,0);
   if (iCurPos == iAnchorPos)
-    return;
+    return FALSE;
 
   iSelStart = (int)SendMessage(hwnd,SCI_GETSELECTIONSTART,0,0);
   iSelEnd   = (int)SendMessage(hwnd,SCI_GETSELECTIONEND,0,0);
@@ -2437,25 +2502,26 @@ void EditBase64Encode(HWND hwnd)
 
   pszIn = LocalAlloc(LPTR,cbSel + 1);
   if (pszIn == NULL)
-    return;
+    return FALSE;
   tr.chrg.cpMin = iSelStart;
   tr.chrg.cpMax = iSelEnd;
   tr.lpstrText = pszIn;
   SendMessage(hwnd,SCI_GETTEXTRANGE,0,(LPARAM)&tr);
 
-  cbOut = Base64_EncodeSize(cbSel);
-  pszOut = LocalAlloc(LPTR,cbOut + 1);
-  if (pszOut == NULL) {
-    LocalFree(pszIn);
-    return;
-  }
+  *piCurPos = iCurPos;
+  *piAnchorPos = iAnchorPos;
+  *piSelStart = iSelStart;
+  *piSelEnd = iSelEnd;
+  *ppszIn = pszIn;
+  *pcbSel = cbSel;
+  return TRUE;
+}
 
-  cchOut = (int)Base64_Encode((const unsigned char*)pszIn,cbSel,pszOut,cbOut);
-  if (cchOut == 0 && cbSel != 0) {
-    LocalFree(pszIn);
-    LocalFree(pszOut);
-    return;
-  }
+static void Base64Apply(HWND hwnd,int iSelStart,int iSelEnd,
+                        int iCurPos,int iAnchorPos,
+                        const char* pszOut,size_t cbOut)
+{
+  int cchOut = (int)cbOut;
 
   if (iCurPos < iAnchorPos)
     iAnchorPos = iSelStart + cchOut;
@@ -2468,9 +2534,156 @@ void EditBase64Encode(HWND hwnd)
   SendMessage(hwnd,SCI_REPLACETARGET,(WPARAM)cchOut,(LPARAM)pszOut);
   SendMessage(hwnd,SCI_SETSEL,(WPARAM)iAnchorPos,(LPARAM)iCurPos);
   SendMessage(hwnd,SCI_ENDUNDOACTION,0,0);
+}
 
+static void Base64Run(void* pvContext)
+{
+  LPBASE64JOB pJob = (LPBASE64JOB)pvContext;
+
+  if (InterlockedCompareExchange(&pJob->bCancel,0,0) == 0) {
+    pJob->bSuccess = Base64Transform(pJob->pszIn,pJob->cbIn,pJob->bDecode,
+                                     &pJob->pszOut,&pJob->cbOut,&pJob->bInvalid);
+  }
+
+  PostMessage(pJob->hwndMain,WM_BASE64DONE,(WPARAM)pJob->uId,0);
+}
+
+static BOOL Base64StartAsync(HWND hwnd,BOOL bDecode,
+                             int iCurPos,int iAnchorPos,
+                             int iSelStart,int iSelEnd,
+                             char* pszIn,size_t cbSel)
+{
+  LPBASE64JOB pJob;
+
+  if (g_pBase64Job != NULL) {
+    LocalFree(pszIn);
+    return TRUE;
+  }
+
+  pJob = (LPBASE64JOB)HeapAlloc(GetProcessHeap(),HEAP_ZERO_MEMORY,sizeof(BASE64JOB));
+  if (pJob == NULL)
+    return FALSE;
+
+  pJob->hwndMain = hwndMain;
+  pJob->hwndEdit = hwnd;
+  pJob->uId = (UINT)InterlockedIncrement(&g_lBase64JobId);
+  pJob->iSelStart = iSelStart;
+  pJob->iSelEnd = iSelEnd;
+  pJob->iCurPos = iCurPos;
+  pJob->iAnchorPos = iAnchorPos;
+  pJob->bDecode = bDecode;
+  pJob->ullChangeSeq = g_ullDocChangeSeq;
+  pJob->pszIn = pszIn;
+  pJob->cbIn = cbSel;
+
+  if (!WorkerPool_Submit(WorkerPool_GetShared(),Base64Run,pJob)) {
+    HeapFree(GetProcessHeap(),0,pJob);
+    return FALSE;
+  }
+
+  g_pBase64Job = pJob;
+  BeginWaitCursor();
+  return TRUE;
+}
+
+static BOOL Base64ApplyIfUnchanged(HWND hwnd,LPBASE64JOB pJob)
+{
+  if (pJob->ullChangeSeq != g_ullDocChangeSeq)
+    return FALSE;
+  if ((int)SendMessage(hwnd,SCI_GETSELECTIONSTART,0,0) != pJob->iSelStart ||
+      (int)SendMessage(hwnd,SCI_GETSELECTIONEND,0,0) != pJob->iSelEnd ||
+      (int)SendMessage(hwnd,SCI_GETCURRENTPOS,0,0) != pJob->iCurPos ||
+      (int)SendMessage(hwnd,SCI_GETANCHOR,0,0) != pJob->iAnchorPos)
+    return FALSE;
+  return TRUE;
+}
+
+static void Base64FreeJob(LPBASE64JOB pJob)
+{
+  if (pJob->pszIn != NULL)
+    LocalFree(pJob->pszIn);
+  if (pJob->pszOut != NULL)
+    LocalFree(pJob->pszOut);
+  HeapFree(GetProcessHeap(),0,pJob);
+}
+
+LRESULT EditBase64Done(WPARAM wParam)
+{
+  LPBASE64JOB pJob = g_pBase64Job;
+
+  if (pJob == NULL || (UINT)wParam != pJob->uId)
+    return 0;
+
+  g_pBase64Job = NULL;
+  EndWaitCursor();
+
+  if (Base64ApplyIfUnchanged(pJob->hwndEdit,pJob)) {
+    if (pJob->bSuccess)
+      Base64Apply(pJob->hwndEdit,pJob->iSelStart,pJob->iSelEnd,
+                  pJob->iCurPos,pJob->iAnchorPos,pJob->pszOut,pJob->cbOut);
+    else if (pJob->bInvalid)
+      MsgBox(MBWARN,IDS_ERR_BASE64DECODE);
+  }
+
+  Base64FreeJob(pJob);
+  return 0;
+}
+
+void EditBase64Cancel(void)
+{
+  LPBASE64JOB pJob = g_pBase64Job;
+
+  if (pJob == NULL)
+    return;
+
+  g_pBase64Job = NULL;
+  InterlockedExchange(&pJob->bCancel,1);
+  WorkerPool_Wait(WorkerPool_GetShared());
+  EndWaitCursor();
+  Base64FreeJob(pJob);
+}
+
+static void EditBase64Command(HWND hwnd,BOOL bDecode)
+{
+  int iCurPos;
+  int iAnchorPos;
+  int iSelStart;
+  int iSelEnd;
+  size_t cbSel;
+  char* pszIn;
+  char* pszOut = NULL;
+  size_t cbOut = 0;
+  BOOL bInvalid = FALSE;
+
+  if (!Base64ReadSelection(hwnd,&iCurPos,&iAnchorPos,&iSelStart,&iSelEnd,
+                           &pszIn,&cbSel))
+    return;
+
+  if (cbSel >= BASE64_ASYNC_THRESHOLD &&
+      Base64StartAsync(hwnd,bDecode,iCurPos,iAnchorPos,iSelStart,iSelEnd,
+                       pszIn,cbSel))
+    return;
+
+  BeginWaitCursor();
+  if (Base64Transform(pszIn,cbSel,bDecode,&pszOut,&cbOut,&bInvalid)) {
+    Base64Apply(hwnd,iSelStart,iSelEnd,iCurPos,iAnchorPos,pszOut,cbOut);
+    LocalFree(pszOut);
+  }
   LocalFree(pszIn);
-  LocalFree(pszOut);
+  EndWaitCursor();
+
+  if (bInvalid)
+    MsgBox(MBWARN,IDS_ERR_BASE64DECODE);
+}
+
+
+//=============================================================================
+//
+//  EditBase64Encode()
+//
+void EditBase64Encode(HWND hwnd)
+{
+  EditBase64Command(hwnd,FALSE);
 }
 
 
@@ -2480,68 +2693,7 @@ void EditBase64Encode(HWND hwnd)
 //
 void EditBase64Decode(HWND hwnd)
 {
-  int iCurPos;
-  int iAnchorPos;
-  int iSelStart;
-  int iSelEnd;
-  int cchOut;
-  size_t cbSel;
-  size_t cbOut;
-  char* pszIn;
-  char* pszOut;
-  struct Sci_TextRange tr;
-
-  if (SC_SEL_RECTANGLE == SendMessage(hwnd,SCI_GETSELECTIONMODE,0,0)) {
-    MsgBox(MBWARN,IDS_SELRECT);
-    return;
-  }
-
-  iCurPos    = (int)SendMessage(hwnd,SCI_GETCURRENTPOS,0,0);
-  iAnchorPos = (int)SendMessage(hwnd,SCI_GETANCHOR,0,0);
-  if (iCurPos == iAnchorPos)
-    return;
-
-  iSelStart = (int)SendMessage(hwnd,SCI_GETSELECTIONSTART,0,0);
-  iSelEnd   = (int)SendMessage(hwnd,SCI_GETSELECTIONEND,0,0);
-  cbSel = (size_t)(iSelEnd - iSelStart);
-
-  pszIn = LocalAlloc(LPTR,cbSel + 1);
-  if (pszIn == NULL)
-    return;
-  tr.chrg.cpMin = iSelStart;
-  tr.chrg.cpMax = iSelEnd;
-  tr.lpstrText = pszIn;
-  SendMessage(hwnd,SCI_GETTEXTRANGE,0,(LPARAM)&tr);
-
-  cbOut = Base64_DecodeSizeMax(cbSel);
-  pszOut = LocalAlloc(LPTR,cbOut + 1);
-  if (pszOut == NULL) {
-    LocalFree(pszIn);
-    return;
-  }
-
-  if (!Base64_Decode(pszIn,cbSel,(unsigned char*)pszOut,cbOut,&cbOut)) {
-    LocalFree(pszIn);
-    LocalFree(pszOut);
-    MsgBox(MBWARN,IDS_ERR_BASE64DECODE);
-    return;
-  }
-
-  cchOut = (int)cbOut;
-  if (iCurPos < iAnchorPos)
-    iAnchorPos = iSelStart + cchOut;
-  else
-    iCurPos = iSelStart + cchOut;
-
-  SendMessage(hwnd,SCI_BEGINUNDOACTION,0,0);
-  SendMessage(hwnd,SCI_SETTARGETSTART,(WPARAM)iSelStart,0);
-  SendMessage(hwnd,SCI_SETTARGETEND,(WPARAM)iSelEnd,0);
-  SendMessage(hwnd,SCI_REPLACETARGET,(WPARAM)cchOut,(LPARAM)pszOut);
-  SendMessage(hwnd,SCI_SETSEL,(WPARAM)iAnchorPos,(LPARAM)iCurPos);
-  SendMessage(hwnd,SCI_ENDUNDOACTION,0,0);
-
-  LocalFree(pszIn);
-  LocalFree(pszOut);
+  EditBase64Command(hwnd,TRUE);
 }
 
 

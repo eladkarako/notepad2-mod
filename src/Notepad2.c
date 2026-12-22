@@ -91,7 +91,7 @@ static BOOL    FileSaveEx(BOOL,BOOL,BOOL,BOOL,BOOL);
 static LRESULT HandleFileSaved(HWND,WPARAM);
 static BOOL    AsyncFileSave_Join(BOOL);
 static BOOL    IsLogFileDocument(void);
-static ULONGLONG g_ullDocChangeSeq = 0;
+ULONGLONG g_ullDocChangeSeq = 0;
 
 HWND      hwndStatus;
 HWND      hwndToolbar;
@@ -1315,8 +1315,10 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 
     case WM_DESTROY:
     case WM_ENDSESSION:
-      // A background save must finish (the data is on its way to disk) and a
-      // background load must not outlive the window its result is posted to.
+      // A background save must finish (the data is on its way to disk), and a
+      // background load or Base64 transform must not outlive the window its
+      // result is posted to.
+      EditBase64Cancel();
       AsyncFileSave_Join(FALSE);
       AsyncFileLoad_Cancel();
 
@@ -1412,6 +1414,11 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
     // A document that was written on the worker pool is on disk.
     case WM_FILESAVED:
       return HandleFileSaved(hwnd,wParam);
+
+
+    // A large selection finished Base64 encode/decode on the worker pool.
+    case WM_BASE64DONE:
+      return EditBase64Done(wParam);
 
 
     // Reinitialize theme-dependent values and resize windows
@@ -3991,16 +3998,12 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
 
     case IDM_EDIT_BASE64ENCODE:
-      BeginWaitCursor();
       EditBase64Encode(hwndEdit);
-      EndWaitCursor();
       break;
 
 
     case IDM_EDIT_BASE64DECODE:
-      BeginWaitCursor();
       EditBase64Decode(hwndEdit);
-      EndWaitCursor();
       break;
 
 
