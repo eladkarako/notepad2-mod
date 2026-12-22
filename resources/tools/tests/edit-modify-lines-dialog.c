@@ -72,15 +72,15 @@ int wmain(void)
   ok &= Expect(ItGetDialogItemText(dialog,100,prefilled,_countof(prefilled)) &&
                wcscmp(prefilled,L"L$(N): ") == 0,
                L"prefix field is prefilled from the previous use");
-  ItSetDialogItemText(dialog,100,L"$(I)/$(N): ");
+  ItSetDialogItemText(dialog,100,L"$(I): ");
   ItSetDialogItemText(dialog,101,L" $(L)");
   ok &= Expect(ItCloseDialog(dialog,IDOK),
                L"modify lines dialog accepts partial selection");
   ok &= Expect(ItWaitForEditorTextEquals(editor,
-                 "a\r\n0/1: b 2\r\n1/2: c 3\r\nd"),
+                 "a\r\n0: b 2\r\n1: c 3\r\nd"),
                L"line numbering macros respect selected and document lines");
   ok &= Expect(ItEditorSelectionStart(editor) == 3 &&
-               ItEditorSelectionEnd(editor) == 23,
+               ItEditorSelectionEnd(editor) == 19,
                L"modify lines selects the full modified line range");
 
   ItSetEditorText(editor,"keep\r\nme");

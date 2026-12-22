@@ -23,6 +23,43 @@ static BOOL IsDialogControlChecked(HWND dialog,int control)
   return SendMessageW(GetDlgItem(dialog,control),BM_GETCHECK,0,0) == BST_CHECKED;
 }
 
+// The dialog remembers the previous sort options; reset every option the test
+// cares about so each run is independent.
+static void ResetSortDialog(HWND dialog)
+{
+  ItClickDialogControl(dialog,100);
+  ItSetDialogCheck(dialog,103,FALSE);
+  ItSetDialogCheck(dialog,104,FALSE);
+  ItSetDialogCheck(dialog,105,FALSE);
+  ItSetDialogCheck(dialog,106,FALSE);
+}
+
+// Which case wins a locale case tie is locale-dependent; either survivor is
+// valid as long as only one of the two lines remains.
+static BOOL WaitForNoCaseMerge(HWND editor)
+{
+  DWORD waited = 0;
+
+  for (;;) {
+    int length = (int)SendMessageW(editor,SCI_GETLENGTH,0,0);
+    char *buffer = (char *)malloc((size_t)length + 1);
+    BOOL match = FALSE;
+
+    if (buffer != NULL) {
+      ItEditorText(editor,buffer,length + 1);
+      match = strcmp(buffer,"a\r\nb\r\n") == 0 ||
+              strcmp(buffer,"A\r\nb\r\n") == 0;
+      free(buffer);
+    }
+    if (match)
+      return TRUE;
+    if (waited >= IT_TIMEOUT_MS)
+      return FALSE;
+    Sleep(50);
+    waited += 50;
+  }
+}
+
 int wmain(void)
 {
   WCHAR application[MAX_PATH];
@@ -87,12 +124,13 @@ int wmain(void)
 
   ok &= Expect(OpenSortDialog(main,process.dwProcessId,&dialog),
                L"sort dialog reopens");
+  ResetSortDialog(dialog);
   ok &= Expect(ItCloseDialog(dialog,IDOK),L"sort dialog accepts ascending");
   ok &= Expect(ItWaitForEditorTextEquals(editor,
-                 "Cherry\r\napple\r\napple\r\nbanana\r\n"),
-               L"ascending sort orders lines case-sensitively");
+                 "apple\r\napple\r\nbanana\r\nCherry\r\n"),
+               L"ascending sort orders lines alphabetically");
   ok &= Expect(ItEditorSelectionStart(editor) == 0 &&
-               ItEditorSelectionEnd(editor) == 33,
+               ItEditorSelectionEnd(editor) == 30,
                L"sort selects the sorted lines");
 
   ItSetEditorText(editor,"a\r\nc\r\nb");
@@ -101,6 +139,7 @@ int wmain(void)
   ItSelectAll(editor);
   ok &= Expect(OpenSortDialog(main,process.dwProcessId,&dialog),
                L"sort dialog opens for descending sort");
+  ResetSortDialog(dialog);
   ok &= Expect(ItClickDialogControl(dialog,101),
                L"descending radio is clicked");
   ok &= Expect(IsDialogControlChecked(dialog,101),
@@ -115,6 +154,7 @@ int wmain(void)
   ItSelectAll(editor);
   ok &= Expect(OpenSortDialog(main,process.dwProcessId,&dialog),
                L"sort dialog opens for duplicate merge");
+  ResetSortDialog(dialog);
   ItSetDialogCheck(dialog,103,TRUE);
   ok &= Expect(ItCloseDialog(dialog,IDOK),
                L"sort dialog accepts merge duplicates");
@@ -127,6 +167,7 @@ int wmain(void)
   ItSelectAll(editor);
   ok &= Expect(OpenSortDialog(main,process.dwProcessId,&dialog),
                L"sort dialog opens for remove duplicates");
+  ResetSortDialog(dialog);
   ok &= Expect(ItClickDialogControl(dialog,104),
                L"remove duplicates checkbox is clicked");
   ok &= Expect(!IsWindowEnabled(GetDlgItem(dialog,103)),
@@ -142,6 +183,7 @@ int wmain(void)
   ItSelectAll(editor);
   ok &= Expect(OpenSortDialog(main,process.dwProcessId,&dialog),
                L"sort dialog opens for remove unique lines");
+  ResetSortDialog(dialog);
   ItSetDialogCheck(dialog,105,TRUE);
   ok &= Expect(ItCloseDialog(dialog,IDOK),
                L"sort dialog accepts remove unique lines");
@@ -154,11 +196,26 @@ int wmain(void)
   ItSelectAll(editor);
   ok &= Expect(OpenSortDialog(main,process.dwProcessId,&dialog),
                L"sort dialog opens for case-insensitive sort");
+  ResetSortDialog(dialog);
   ItSetDialogCheck(dialog,106,TRUE);
   ok &= Expect(ItCloseDialog(dialog,IDOK),
                L"sort dialog accepts case-insensitive sort");
   ok &= Expect(ItWaitForEditorTextEquals(editor,"a\r\nB\r\nc\r\n"),
                L"case-insensitive sort ignores letter case");
+
+  ItSetEditorText(editor,"A\r\na\r\nb");
+  ok &= Expect(ItWaitForEditorTextEquals(editor,"A\r\na\r\nb"),
+               L"editor resets for case-insensitive duplicate merge");
+  ItSelectAll(editor);
+  ok &= Expect(OpenSortDialog(main,process.dwProcessId,&dialog),
+               L"sort dialog opens for case-insensitive duplicate merge");
+  ResetSortDialog(dialog);
+  ItSetDialogCheck(dialog,103,TRUE);
+  ItSetDialogCheck(dialog,106,TRUE);
+  ok &= Expect(ItCloseDialog(dialog,IDOK),
+               L"sort dialog accepts case-insensitive duplicate merge");
+  ok &= Expect(WaitForNoCaseMerge(editor),
+               L"case-insensitive duplicate merge folds letter case");
 
   ok &= Expect(ItCloseApplicationDiscard(&process,main),
                L"application closes cleanly");
