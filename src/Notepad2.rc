@@ -249,6 +249,9 @@ BEGIN
             MENUITEM "URL &Encode\tCtrl+Shift+E",   IDM_EDIT_URLENCODE
             MENUITEM "URL &Decode\tCtrl+Shift+R",   IDM_EDIT_URLDECODE
             MENUITEM SEPARATOR
+            MENUITEM "Base64 &Encode\tCtrl+Alt+B",  IDM_EDIT_BASE64ENCODE
+            MENUITEM "Base64 &Decode\tCtrl+Alt+D",  IDM_EDIT_BASE64DECODE
+            MENUITEM SEPARATOR
             MENUITEM "Esca&pe C Chars\tCtrl+Alt+E", IDM_EDIT_ESCAPECCHARS
             MENUITEM "&Unescape C Chars\tCtrl+Alt+R",
                                                     IDM_EDIT_UNESCAPECCHARS
@@ -342,6 +345,8 @@ BEGIN
     BEGIN
         MENUITEM "Insert Tabs as &Spaces",      IDM_VIEW_TABSASSPACES
         MENUITEM "&Tab Settings...\tCtrl+T",    IDM_VIEW_TABSETTINGS
+        MENUITEM "Date-Time &Format...",         IDM_VIEW_DATETIMEFORMAT
+        MENUITEM "&DPI Scaling...",             IDM_VIEW_DPISCALE
         MENUITEM "&Word Wrap Settings...",      IDM_VIEW_WORDWRAPSETTINGS
         MENUITEM "&Long Line Settings...",      IDM_VIEW_LONGLINESETTINGS
         MENUITEM "Auto In&dent Text",           IDM_VIEW_AUTOINDENTTEXT
@@ -454,6 +459,7 @@ BEGIN
                                                     NOINVERT
     "B",            IDM_EDIT_FINDMATCHINGBRACE, VIRTKEY, CONTROL, NOINVERT
     "B",            IDM_EDIT_PADWITHSPACES, VIRTKEY, ALT, NOINVERT
+    "B",            IDM_EDIT_BASE64ENCODE,  VIRTKEY, CONTROL, ALT, NOINVERT
     "B",            IDM_EDIT_SELTOMATCHINGBRACE, VIRTKEY, SHIFT, CONTROL,
                                                     NOINVERT
     "C",            IDM_EDIT_COPY,          VIRTKEY, CONTROL, NOINVERT
@@ -463,6 +469,7 @@ BEGIN
                                                     NOINVERT
     "D",            IDM_EDIT_DUPLICATELINE, VIRTKEY, CONTROL, NOINVERT
     "D",            IDM_EDIT_SELECTIONDUPLICATE, VIRTKEY, ALT, NOINVERT
+    "D",            IDM_EDIT_BASE64DECODE,  VIRTKEY, CONTROL, ALT, NOINVERT
     "D",            IDM_EDIT_DELETELINE,    VIRTKEY, SHIFT, CONTROL,
                                                     NOINVERT
     "E",            IDM_EDIT_COPYADD,       VIRTKEY, CONTROL, NOINVERT
@@ -660,26 +667,39 @@ END
 // Dialog
 //
 
-IDD_ABOUT DIALOGEX 0, 0, 255, 130
+IDD_ABOUT DIALOGEX 0, 0, 255, 162
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | DS_NOFAILCREATE | WS_POPUP |
     WS_CAPTION | WS_SYSMENU
 CAPTION MY_APPNAME
 FONT 8, "MS Shell Dlg", 0, 0, 0x0
 BEGIN
-    DEFPUSHBUTTON   "OK",IDOK,195,107,50,14
+    DEFPUSHBUTTON   "OK",IDOK,195,139,50,14
     ICON            IDR_MAINWND,IDC_STATIC,7,7,21,20
     LTEXT           "",IDC_VERSION,45,7,200,8
     LTEXT           "Compiled with: ",IDC_COMPILER2,45,19,200,8
     LTEXT           "",IDC_COMPILER,96,19,200,8
     LTEXT           "",IDC_COPYRIGHT,45,35,200,8
-    LTEXT           "",IDC_WEBPAGE2,45,44,200,8,NOT WS_VISIBLE | WS_DISABLED
-    CONTROL         "",IDC_WEBPAGE,"SysLink",WS_TABSTOP,45,44,200,10
-    LTEXT           "Visit Notepad2-mod's website:",IDC_STATIC,45,60,200,8
-    LTEXT           "",IDC_MOD_PAGE2,45,69,200,8,NOT WS_VISIBLE | WS_DISABLED
-    CONTROL         "",IDC_MOD_PAGE,"SysLink",WS_TABSTOP,45,69,200,10
-    LTEXT           "Contact Florian Balmer:",IDC_STATIC,45,85,200,8
-    LTEXT           "",IDC_EMAIL2,45,94,200,8,NOT WS_VISIBLE | WS_DISABLED
-    CONTROL         "",IDC_EMAIL,"SysLink",WS_TABSTOP,45,94,200,10
+    LTEXT           "Fork maintained by:",IDC_STATIC,45,49,200,8
+    CONTROL         "",IDC_AUTHORNAME,"Static",SS_LEFT | SS_NOTIFY,45,58,200,8
+    LTEXT           "",IDC_AUTHORLINK2,45,67,200,8,NOT WS_VISIBLE | WS_DISABLED
+    CONTROL         "",IDC_AUTHORLINK,"SysLink",WS_TABSTOP,45,67,200,10
+    LTEXT           "Visit Notepad2-mod's website:",IDC_STATIC,45,83,200,8
+    LTEXT           "",IDC_MOD_PAGE2,45,92,200,8,NOT WS_VISIBLE | WS_DISABLED
+    CONTROL         "",IDC_MOD_PAGE,"SysLink",WS_TABSTOP,45,92,200,10
+    LTEXT           "Contact Florian Balmer:",IDC_STATIC,45,108,200,8
+    LTEXT           "",IDC_EMAIL2,45,117,200,8,NOT WS_VISIBLE | WS_DISABLED
+    CONTROL         "",IDC_EMAIL,"SysLink",WS_TABSTOP,45,117,200,10
+END
+
+IDD_GAME DIALOGEX 0, 0, 200, 100
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | DS_NOFAILCREATE | WS_POPUP |
+    WS_CAPTION | WS_SYSMENU
+CAPTION "Catch the o"
+FONT 8, "MS Shell Dlg", 0, 0, 0x0
+BEGIN
+    LTEXT           "Click the moving o five times to win.",IDC_GAMEHINT,7,7,145,8
+    RTEXT           "0 / 5",IDC_GAMESCORE,154,7,39,8
+    DEFPUSHBUTTON   "Close",IDCANCEL,143,80,50,14
 END
 
 IDD_FIND DIALOGEX 0, 0, 272, 101
@@ -964,6 +984,42 @@ BEGIN
                     BS_AUTOCHECKBOX | WS_TABSTOP,7,71,137,10
     DEFPUSHBUTTON   "OK",IDOK,117,7,50,14
     PUSHBUTTON      "Cancel",IDCANCEL,117,24,50,14
+END
+
+IDD_DATETIMEFORMAT DIALOGEX 0, 0, 320, 148
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION |
+    WS_SYSMENU
+CAPTION "Date-Time Format"
+FONT 8, "MS Shell Dlg", 0, 0, 0x0
+BEGIN
+    LTEXT           "&Short date/time format:",IDC_STATIC,7,7,120,8
+    EDITTEXT        100,7,18,306,14,ES_AUTOHSCROLL
+    LTEXT           "Preview: ",101,7,36,306,10
+    LTEXT           "&Long date/time format:",IDC_STATIC,7,51,120,8
+    EDITTEXT        102,7,62,306,14,ES_AUTOHSCROLL
+    LTEXT           "Preview: ",103,7,80,306,10
+    LTEXT           "Format codes: d, dd, ddd, dddd (day); M, MM, MMM, MMMM (month); y, yy, yyyy (year); h, hh, H, HH (hour); m, mm (minute); s, ss (second); t, tt (AM/PM).",
+                    IDC_STATIC,7,98,306,10
+    LTEXT           "Use single quotes for literal text, for example 'Week' yyyyMMdd. Leave empty or unchanged to use the locale default.",
+                    IDC_STATIC,7,110,306,10
+    DEFPUSHBUTTON   "OK",IDOK,263,124,50,14
+    PUSHBUTTON      "Cancel",IDCANCEL,207,124,50,14
+END
+
+IDD_DPISCALE DIALOGEX 0, 0, 220, 78
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION |
+    WS_SYSMENU
+CAPTION "DPI Scaling"
+FONT 8, "MS Shell Dlg", 0, 0, 0x0
+BEGIN
+    LTEXT           "Program &DPI scaling (%):",IDC_STATIC,7,10,100,8
+    EDITTEXT        100,112,7,40,14,ES_AUTOHSCROLL | ES_NUMBER
+    CONTROL         "",101,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT |
+                    UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_HOTTRACK,142,7,11,14
+    LTEXT           "Adjusts the interface scale relative to the current display DPI. The default is 100%; allowed values are 50 to 300.",
+                    IDC_STATIC,7,32,206,18
+    DEFPUSHBUTTON   "OK",IDOK,109,56,50,14
+    PUSHBUTTON      "Cancel",IDCANCEL,163,56,50,14
 END
 
 IDD_LONGLINES DIALOGEX 0, 0, 184, 55
@@ -1288,7 +1344,7 @@ BEGIN
         RIGHTMARGIN, 245
         VERTGUIDE, 45
         TOPMARGIN, 7
-        BOTTOMMARGIN, 121
+        BOTTOMMARGIN, 153
     END
 
     IDD_FIND, DIALOG
@@ -1379,6 +1435,22 @@ BEGIN
         RIGHTMARGIN, 167
         TOPMARGIN, 7
         BOTTOMMARGIN, 83
+    END
+
+    IDD_DATETIMEFORMAT, DIALOG
+    BEGIN
+        LEFTMARGIN, 7
+        RIGHTMARGIN, 313
+        TOPMARGIN, 7
+        BOTTOMMARGIN, 138
+    END
+
+    IDD_DPISCALE, DIALOG
+    BEGIN
+        LEFTMARGIN, 7
+        RIGHTMARGIN, 213
+        TOPMARGIN, 7
+        BOTTOMMARGIN, 70
     END
 
     IDD_LONGLINES, DIALOG
@@ -1617,7 +1689,7 @@ END
 
 STRINGTABLE
 BEGIN
-    IDS_CMDLINEHELP         "Command Line Help\n\nfile\tMust be the last argument, no quoted spaces by default.\n+\tAccept multiple file arguments (with quoted spaces).\n-\tAccept single file argument (without quoted spaces).\n.\tEncoding (/ansi, /unicode, /unicodebe, /utf8, /utf8sig).\n.\tLine ending mode (/crlf, /lf, /cr).\n/e\tFile source encoding.\n/g\tJump to specified position (/g -1 end of file).\n/m\tMatch specified text (/m- last, /mr regex, /mb backslash).\n/l\tAuto-reload modified files.\n/q\tForce creation of new files without prompt.\n/s\tSelect specified syntax scheme.\n/d\tSelect default text scheme.\n/h\tSelect Web Source Code scheme.\n/x\tSelect XML Document scheme.\n/c\tOpen new window and paste clipboard contents.\n/b\tOpen new paste board to collect clipboard entries.\n/n\tAlways open a new window (/ns single file instance).\n/r\tReuse window (/rs single file instance).\n/p\tSet window position and size (/p0, /ps, /pf,l,t,r,b,m).\n/t\tSet window title.\n/i\tStart as tray icon.\n/o\tKeep window on top.\n/f\tSpecify ini-file (/f0 no ini-file).\n/u\tLaunch with elevated privileges.\n/z\tSkip next (usable for registry-based Notepad replacement)."
+    IDS_CMDLINEHELP         "Command Line Help\n\nfile\tMust be the last argument, no quoted spaces by default.\n+\tAccept multiple file arguments (with quoted spaces).\n-\tAccept single file argument (without quoted spaces).\n.\tEncoding (/ansi, /unicode, /unicodebe, /utf8, /utf8sig).\n.\tLine ending mode (/crlf, /lf, /cr).\n/e\tFile source encoding.\n/g\tJump to specified position (/g -1 end of file).\n/m\tMatch specified text (/m- last, /mr regex, /mb backslash).\n/l\tAuto-reload modified files.\n/q\tForce creation of new files without prompt.\n/s\tSelect specified syntax scheme.\n/d\tSelect default text scheme.\n/h\tSelect Web Source Code scheme.\n/x\tSelect XML Document scheme.\n/c\tOpen new window and paste clipboard contents.\n/b\tOpen new paste board to collect clipboard entries.\n/n\tAlways open a new window (/ns single file instance).\n/r\tReuse window (/rs single file instance).\n/p\tSet window position and size (/p0, /ps, /pf,l,t,r,b,m).\n/t\tSet window title.\n/i\tStart as tray icon.\n/o\tKeep window on top.\n/f\tSpecify ini-file (/f0 no ini-file).\n/u\tLaunch with elevated privileges.\n/z\tSkip next (usable for registry-based Notepad replacement).\n\nFork maintained by Elad Karako - https://github.com/eladkarako/notepad2-mod"
 END
 
 STRINGTABLE
@@ -1651,6 +1723,7 @@ BEGIN
     IDS_WRITEINI_FAIL       "Error writing settings to configuration file."
     IDS_SETTINGSNOTSAVED    "No existing configuration file was found.\nTo keep your style modifications, save settings now (F7) or go back to scheme configuration (Ctrl+F12) and export your styles."
     IDS_EXPORT_FAIL         "Error exporting style settings to ""%s""."
+    IDS_ERR_BASE64DECODE    "The selected text is not valid Base64 data."
 END
 
 STRINGTABLE

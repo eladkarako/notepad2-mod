@@ -44,6 +44,10 @@
 #include "MenuScroll.h"
 #include "Worker.h"
 
+#ifndef WM_DPICHANGED
+#define WM_DPICHANGED 0x02E0
+#endif
+
 
 
 /******************************************************************************
@@ -97,6 +101,8 @@ HWND      hwndEditFrame;
 HWND      hwndMain;
 HWND      hwndNextCBChain = NULL;
 HWND      hDlgFindReplace = NULL;
+static HFONT hFontStatusBar = NULL;
+static void DestroyStatusBarFont(void);
 
 #define NUMTOOLBITMAPS  25
 #define NUMINITIALTOOLS 24
@@ -146,6 +152,8 @@ WCHAR      tchOpenWithDir[MAX_PATH_LONG];
 WCHAR      tchFavoritesDir[MAX_PATH_LONG];
 WCHAR      tchDefaultDir[MAX_PATH_LONG];
 WCHAR      tchDefaultExtension[64];
+WCHAR      tchDateTimeShort[256] = L"";
+WCHAR      tchDateTimeLong[256] = L"";
 WCHAR      tchFileDlgFilters[5*1024];
 WCHAR      tchToolbarButtons[512];
 WCHAR      tchToolbarBitmap[MAX_PATH_LONG];
@@ -186,6 +194,7 @@ BOOL      bAutoCompleteWords;
 BOOL      bShowCodeFolding;
 BOOL      bViewWhiteSpace;
 BOOL      bViewEOLs;
+BOOL      bRTL;
 int       iDefaultEncoding;
 BOOL      bSkipUnicodeDetection;
 BOOL      bLoadASCIIasUTF8;
@@ -609,6 +618,36 @@ void __stdcall FoldAltArrow( int key, int mode )
 
 //=============================================================================
 //
+//  HandleRTLShortcut() - Ctrl (either) + left/right Shift switches the editor
+//  layout when the RTL setting is enabled.
+//
+static BOOL HandleRTLShortcut(const MSG *msg)
+{
+  if (!bRTL ||
+      msg->message != WM_KEYDOWN ||
+      msg->hwnd != hwndEdit ||
+      msg->wParam != VK_SHIFT)
+    return FALSE;
+
+  if (!(GetKeyState(VK_CONTROL) & 0x8000) ||
+      (GetKeyState(VK_MENU) & 0x8000))
+    return FALSE;
+
+  switch ((msg->lParam >> 16) & 0xFF) {
+    case 0x36:  // right Shift
+      EditSetRTL(hwndEdit,TRUE);
+      return TRUE;
+    case 0x2A:  // left Shift
+      EditSetRTL(hwndEdit,FALSE);
+      return TRUE;
+    default:
+      return FALSE;
+  }
+}
+
+
+//=============================================================================
+//
 //  WinMain()
 //
 //
@@ -740,6 +779,9 @@ int WINAPI WinMain(HINSTANCE hInstance,HINSTANCE hPrevInst,LPSTR lpCmdLine,int n
     if (IsWindow(hDlgFindReplace) && (msg.hwnd == hDlgFindReplace || IsChild(hDlgFindReplace,msg.hwnd)))
       if (TranslateAccelerator(hDlgFindReplace,hAccFindReplace,&msg) || IsDialogMessage(hDlgFindReplace,&msg))
         continue;
+
+    if (HandleRTLShortcut(&msg))
+      continue;
 
     if (!TranslateAccelerator(hwnd,hAccMain,&msg)) {
       TranslateMessage(&msg);
@@ -1340,6 +1382,7 @@ LRESULT CALLBACK MainWndProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 
         MenuIcons_Cleanup(hwnd);
         MenuScroll_Cleanup(hwnd);
+        DestroyStatusBarFont();
 
         bShutdownOK = TRUE;
       }
@@ -1735,7 +1778,7 @@ LRESULT MsgCreate(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
   // Margins
   SendMessage(hwndEdit,SCI_SETMARGINWIDTHN,2,0);
-  SendMessage(hwndEdit,SCI_SETMARGINWIDTHN,1,(bShowSelectionMargin)?16:0);
+  SendMessage(hwndEdit,SCI_SETMARGINWIDTHN,1,(bShowSelectionMargin)?ScaleDpi(16):0);
   UpdateLineNumberWidth();
   //SendMessage(hwndEdit,SCI_SETMARGINWIDTHN,0,
   //  (bShowLineNumbers)?SendMessage(hwndEdit,SCI_TEXTWIDTH,STYLE_LINENUMBER,(LPARAM)L"_999999_"):0);
@@ -1743,7 +1786,7 @@ LRESULT MsgCreate(HWND hwnd,WPARAM wParam,LPARAM lParam)
   // Code folding
   SciCall_SetMarginType(MARGIN_FOLD_INDEX, SC_MARGIN_SYMBOL);
   SciCall_SetMarginMask(MARGIN_FOLD_INDEX, SC_MASK_FOLDERS);
-  SciCall_SetMarginWidth(MARGIN_FOLD_INDEX, (bShowCodeFolding) ? 11 : 0);
+  SciCall_SetMarginWidth(MARGIN_FOLD_INDEX, (bShowCodeFolding) ? ScaleDpi(11) : 0);
   SciCall_SetMarginSensitive(MARGIN_FOLD_INDEX, TRUE);
   SciCall_MarkerDefine(SC_MARKNUM_FOLDEROPEN, SC_MARK_BOXMINUS);
   SciCall_MarkerDefine(SC_MARKNUM_FOLDER, SC_MARK_BOXPLUS);
@@ -1854,6 +1897,114 @@ LRESULT MsgCreate(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
 //=============================================================================
 //
+//  ScaleToolbarBitmap()
+//  Scale a toolbar bitmap when a custom program-wide DPI scale is active.
+//
+static HBITMAP ScaleToolbarBitmap(HBITMAP hbmpSrc,int iPercent)
+{
+  BITMAP bm;
+  BITMAPINFO bmi;
+  HDC hdc;
+  BYTE *pSrc;
+  void *pDstBits = NULL;
+  HBITMAP hbmpDst = NULL;
+  int cx,cy,x,y;
+
+  if (!hbmpSrc || iPercent == DPI_SCALE_DEFAULT)
+    return CopyImage(hbmpSrc,IMAGE_BITMAP,0,0,LR_CREATEDIBSECTION);
+
+  if (!GetObject(hbmpSrc,sizeof(bm),&bm))
+    return NULL;
+
+  cx = max(1,MulDiv(bm.bmWidth/NUMTOOLBITMAPS,iPercent,DPI_SCALE_DEFAULT)) * NUMTOOLBITMAPS;
+  cy = max(1,MulDiv(bm.bmHeight,iPercent,DPI_SCALE_DEFAULT));
+
+  hdc = GetDC(NULL);
+  if (!hdc)
+    return NULL;
+
+  ZeroMemory(&bmi,sizeof(bmi));
+  bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+  bmi.bmiHeader.biWidth = bm.bmWidth;
+  bmi.bmiHeader.biHeight = -bm.bmHeight;
+  bmi.bmiHeader.biPlanes = 1;
+  bmi.bmiHeader.biBitCount = 32;
+  bmi.bmiHeader.biCompression = BI_RGB;
+
+  pSrc = LocalAlloc(LPTR,(size_t)bm.bmWidth * bm.bmHeight * 4);
+  if (pSrc && GetDIBits(hdc,hbmpSrc,0,(UINT)bm.bmHeight,pSrc,&bmi,DIB_RGB_COLORS) == bm.bmHeight) {
+    BITMAPINFO bmiDst = bmi;
+    bmiDst.bmiHeader.biWidth = cx;
+    bmiDst.bmiHeader.biHeight = -cy;
+    hbmpDst = CreateDIBSection(hdc,&bmiDst,DIB_RGB_COLORS,&pDstBits,NULL,0);
+    if (hbmpDst && pDstBits) {
+      for (y = 0; y < cy; y++) {
+        int sy = MulDiv(y,bm.bmHeight,cy);
+        for (x = 0; x < cx; x++) {
+          int sx = MulDiv(x,bm.bmWidth,cx);
+          const BYTE *src = pSrc + ((size_t)sy * bm.bmWidth + sx) * 4;
+          BYTE *dst = (BYTE*)pDstBits + ((size_t)y * cx + x) * 4;
+          dst[0] = src[0];
+          dst[1] = src[1];
+          dst[2] = src[2];
+          dst[3] = (bm.bmBitsPixel == 32) ? src[3] : 0xFF;
+        }
+      }
+    }
+  }
+
+  if (pSrc)
+    LocalFree(pSrc);
+  ReleaseDC(NULL,hdc);
+
+  return hbmpDst;
+}
+
+
+//=============================================================================
+//
+//  Status bar font and DPI helpers
+//
+static void DestroyStatusBarFont(void)
+{
+  if (hFontStatusBar) {
+    DeleteObject(hFontStatusBar);
+    hFontStatusBar = NULL;
+  }
+}
+
+static void ApplyStatusBarDpiFont(HWND hwnd)
+{
+  HFONT hFont;
+  LOGFONT lf;
+
+  DestroyStatusBarFont();
+  if (GetDpiScale() == DPI_SCALE_DEFAULT)
+    return;
+
+  hFont = (HFONT)SendMessage(hwnd,WM_GETFONT,0,0);
+  if (hFont == NULL)
+    hFont = (HFONT)GetStockObject(DEFAULT_GUI_FONT);
+  if (hFont && GetObject(hFont,sizeof(lf),&lf)) {
+    lf.lfHeight = MulDiv(lf.lfHeight,GetDpiScale(),DPI_SCALE_DEFAULT);
+    if (lf.lfHeight == 0)
+      lf.lfHeight = -MulDiv(9,GetDpiScale(),DPI_SCALE_DEFAULT);
+    hFontStatusBar = CreateFontIndirect(&lf);
+    if (hFontStatusBar)
+      SendMessage(hwnd,WM_SETFONT,(WPARAM)hFontStatusBar,TRUE);
+  }
+}
+
+static void ApplyDpiMargins(HWND hwnd)
+{
+  SendMessage(hwnd,SCI_SETMARGINWIDTHN,1,(bShowSelectionMargin)?ScaleDpi(16):0);
+  SciCall_SetMarginWidth(MARGIN_FOLD_INDEX,(bShowCodeFolding)?ScaleDpi(11):0);
+  UpdateLineNumberWidth();
+}
+
+
+//=============================================================================
+//
 //  CreateBars() - Create Toolbar and Statusbar
 //
 //
@@ -1875,6 +2026,7 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
   DWORD dwReBarStyle = WS_REBAR;
 
   BOOL bIsAppThemed = PrivateIsAppThemed();
+  int iDpiScale = GetDpiScale();
 
   int i,n;
   WCHAR tchDesc[256];
@@ -1882,6 +2034,8 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
 
   WCHAR *pIniSection = NULL;
   int   cchIniSection = 0;
+
+  DestroyStatusBarFont();
 
   if (bShowToolbar)
     dwReBarStyle |= WS_VISIBLE;
@@ -1901,11 +2055,27 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
   }
   if (hbmp)
     bExternalBitmap = TRUE;
-  else {
+  else
     hbmp = LoadImage(hInstance,MAKEINTRESOURCE(IDR_MAINWND),IMAGE_BITMAP,0,0,LR_CREATEDIBSECTION);
-    hbmpCopy = CopyImage(hbmp,IMAGE_BITMAP,0,0,LR_CREATEDIBSECTION);
+
+  if (hbmp && iDpiScale != DPI_SCALE_DEFAULT) {
+    HBITMAP hbmpScaled = ScaleToolbarBitmap(hbmp,iDpiScale);
+    if (hbmpScaled) {
+      DeleteObject(hbmp);
+      hbmp = hbmpScaled;
+    }
   }
+  if (!bExternalBitmap)
+    hbmpCopy = CopyImage(hbmp,IMAGE_BITMAP,0,0,LR_CREATEDIBSECTION);
+
   GetObject(hbmp,sizeof(BITMAP),&bmp);
+  if (iDpiScale != DPI_SCALE_DEFAULT) {
+    int cxIcon = bmp.bmWidth/NUMTOOLBITMAPS;
+    int cyIcon = bmp.bmHeight;
+    SendMessage(hwndToolbar,TB_SETBITMAPSIZE,0,MAKELONG(cxIcon,cyIcon));
+    SendMessage(hwndToolbar,TB_SETBUTTONSIZE,0,
+      MAKELONG(cxIcon + ScaleDpi(7),cyIcon + ScaleDpi(6)));
+  }
   if (!IsXP())
     BitmapMergeAlpha(hbmp,GetSysColor(COLOR_3DFACE));
   himl = ImageList_Create(bmp.bmWidth/NUMTOOLBITMAPS,bmp.bmHeight,ILC_COLOR32|ILC_MASK,0,0);
@@ -1921,6 +2091,13 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
       StrCpyN(szTmp,tchToolbarBitmapHot,COUNTOF(szTmp));
     if (hbmp = LoadImage(NULL,szTmp,IMAGE_BITMAP,0,0,LR_CREATEDIBSECTION|LR_LOADFROMFILE))
     {
+      if (iDpiScale != DPI_SCALE_DEFAULT) {
+        HBITMAP hbmpScaled = ScaleToolbarBitmap(hbmp,iDpiScale);
+        if (hbmpScaled) {
+          DeleteObject(hbmp);
+          hbmp = hbmpScaled;
+        }
+      }
       GetObject(hbmp,sizeof(BITMAP),&bmp);
       himl = ImageList_Create(bmp.bmWidth/NUMTOOLBITMAPS,bmp.bmHeight,ILC_COLOR32|ILC_MASK,0,0);
       ImageList_AddMasked(himl,hbmp,CLR_DEFAULT);
@@ -1937,6 +2114,13 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
       StrCpyN(szTmp,tchToolbarBitmapDisabled,COUNTOF(szTmp));
     if (hbmp = LoadImage(NULL,szTmp,IMAGE_BITMAP,0,0,LR_CREATEDIBSECTION|LR_LOADFROMFILE))
     {
+      if (iDpiScale != DPI_SCALE_DEFAULT) {
+        HBITMAP hbmpScaled = ScaleToolbarBitmap(hbmp,iDpiScale);
+        if (hbmpScaled) {
+          DeleteObject(hbmp);
+          hbmp = hbmpScaled;
+        }
+      }
       GetObject(hbmp,sizeof(BITMAP),&bmp);
       himl = ImageList_Create(bmp.bmWidth/NUMTOOLBITMAPS,bmp.bmHeight,ILC_COLOR32|ILC_MASK,0,0);
       ImageList_AddMasked(himl,hbmp,CLR_DEFAULT);
@@ -1998,6 +2182,7 @@ void CreateBars(HWND hwnd,HINSTANCE hInstance)
     dwStatusbarStyle |= WS_VISIBLE;
 
   hwndStatus = CreateStatusWindow(dwStatusbarStyle,NULL,hwnd,IDC_STATUSBAR);
+  ApplyStatusBarDpiFont(hwndStatus);
 
   // Create ReBar and add Toolbar
   hwndReBar = CreateWindowEx(WS_EX_TOOLWINDOW,REBARCLASSNAME,NULL,dwReBarStyle,
@@ -2090,6 +2275,45 @@ void MsgThemeChanged(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
 //=============================================================================
 //
+//  RefreshDpiScale() - Reapply a changed program-wide DPI scale to the
+//  editor, toolbar, statusbar and menus.
+//
+static void RefreshDpiScale(HWND hwnd)
+{
+  RECT rc;
+  HINSTANCE hInstance = (HINSTANCE)(INT_PTR)GetWindowLongPtr(hwnd,GWLP_HINSTANCE);
+
+  Toolbar_GetButtons(hwndToolbar,IDT_FILE_NEW,tchToolbarButtons,COUNTOF(tchToolbarButtons));
+
+  DestroyWindow(hwndToolbar);
+  DestroyWindow(hwndReBar);
+  DestroyWindow(hwndStatus);
+  DestroyStatusBarFont();
+
+  // Scintilla reads the new DpiForWindow() value and drops its cached fonts.
+  SendMessage(hwndEdit,WM_DPICHANGED,0,0);
+  ApplyDpiMargins(hwndEdit);
+
+  MenuIcons_NotifyThemeChanged(hwnd);
+  if (bScrollMenus) {
+    MenuScroll_SetEnabled(hwnd,FALSE);
+    MenuScroll_SetEnabled(hwnd,TRUE);
+  }
+
+  CreateBars(hwnd,hInstance);
+  UpdateToolbar();
+
+  GetClientRect(hwnd,&rc);
+  SendMessage(hwnd,WM_SIZE,SIZE_RESTORED,MAKELONG(rc.right,rc.bottom));
+  UpdateStatusbar();
+
+  InvalidateRect(hwndEdit,NULL,TRUE);
+  UpdateWindow(hwndEdit);
+}
+
+
+//=============================================================================
+//
 //  MsgSize() - Handles WM_SIZE
 //
 //
@@ -2150,7 +2374,7 @@ void MsgSize(HWND hwnd,WPARAM wParam,LPARAM lParam)
   EndDeferWindowPos(hdwp);
 
   // Statusbar width
-  aWidth[0] = max(120,min(cx/3,StatusCalcPaneWidth(hwndStatus,L"Ln 9'999'999 : 9'999'999   Col 9'999'999 : 999   Sel 9'999'999")));
+  aWidth[0] = max(ScaleDpi(120),min(cx/3,StatusCalcPaneWidth(hwndStatus,L"Ln 9'999'999 : 9'999'999   Col 9'999'999 : 999   Sel 9'999'999")));
   aWidth[1] = aWidth[0] + StatusCalcPaneWidth(hwndStatus,L"9'999'999 Bytes");
   aWidth[2] = aWidth[1] + StatusCalcPaneWidth(hwndStatus,L"Unicode BE BOM");
   aWidth[3] = aWidth[2] + StatusCalcPaneWidth(hwndStatus,L"CR+LF");
@@ -2282,6 +2506,8 @@ void MsgInitMenu(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
   EnableCmd(hmenu,IDM_EDIT_URLENCODE,i /*&& !bReadOnly*/);
   EnableCmd(hmenu,IDM_EDIT_URLDECODE,i /*&& !bReadOnly*/);
+  EnableCmd(hmenu,IDM_EDIT_BASE64ENCODE,i /*&& !bReadOnly*/);
+  EnableCmd(hmenu,IDM_EDIT_BASE64DECODE,i /*&& !bReadOnly*/);
 
   EnableCmd(hmenu,IDM_EDIT_ESCAPECCHARS,i /*&& !bReadOnly*/);
   EnableCmd(hmenu,IDM_EDIT_UNESCAPECCHARS,i /*&& !bReadOnly*/);
@@ -3609,46 +3835,22 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
     case IDM_EDIT_INSERT_SHORTDATE:
     case IDM_EDIT_INSERT_LONGDATE:
       {
-        WCHAR tchDate[128];
-        WCHAR tchTime[128];
-        WCHAR tchDateTime[256];
-        WCHAR tchTemplate[256];
+        WCHAR tchDateTime[512];
         SYSTEMTIME st;
-        char  mszBuf[256*3];
+        char  mszBuf[2048];
         UINT  uCP;
-        //int   iSelStart;
+        BOOL  bLong = (LOWORD(wParam) == IDM_EDIT_INSERT_LONGDATE);
+        LPCWSTR pszFormat = bLong ? tchDateTimeLong : tchDateTimeShort;
 
         GetLocalTime(&st);
 
-        if (IniGetString(L"Settings2",
-              (LOWORD(wParam) == IDM_EDIT_INSERT_SHORTDATE) ? L"DateTimeShort" : L"DateTimeLong",
-              L"",tchTemplate,COUNTOF(tchTemplate))) {
-          struct tm sst;
-          sst.tm_isdst       = -1;
-          sst.tm_sec         = (int)st.wSecond;
-          sst.tm_min         = (int)st.wMinute;
-          sst.tm_hour        = (int)st.wHour;
-          sst.tm_mday        = (int)st.wDay;
-          sst.tm_mon         = (int)st.wMonth - 1;
-          sst.tm_year        = (int)st.wYear - 1900;
-          sst.tm_wday        = (int)st.wDayOfWeek;
-          mktime(&sst);
-          wcsftime(tchDateTime,COUNTOF(tchDateTime),tchTemplate,&sst);
-        }
-        else {
-          GetDateFormat(LOCALE_USER_DEFAULT,(
-            LOWORD(wParam) == IDM_EDIT_INSERT_SHORTDATE) ? DATE_SHORTDATE : DATE_LONGDATE,
-            &st,NULL,tchDate,COUNTOF(tchDate));
-          GetTimeFormat(LOCALE_USER_DEFAULT,TIME_NOSECONDS,&st,NULL,tchTime,COUNTOF(tchTime));
-
-          wsprintf(tchDateTime,L"%s %s",tchTime,tchDate);
-        }
+        if (!FormatDateTime(&st,pszFormat,bLong,
+              tchDateTime,COUNTOF(tchDateTime)))
+          FormatDateTime(&st,NULL,bLong,tchDateTime,COUNTOF(tchDateTime));
 
         uCP = (SendMessage(hwndEdit,SCI_GETCODEPAGE,0,0) == SC_CP_UTF8) ? CP_UTF8 : CP_ACP;
         WideCharToMultiByte(uCP,0,tchDateTime,-1,mszBuf,COUNTOF(mszBuf),NULL,NULL);
-        //iSelStart = SendMessage(hwndEdit,SCI_GETSELECTIONSTART,0,0);
         SendMessage(hwndEdit,SCI_REPLACESEL,0,(LPARAM)mszBuf);
-        //SendMessage(hwndEdit,SCI_SETANCHOR,(WPARAM)iSelStart,0);
       }
       break;
 
@@ -3784,6 +3986,20 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
     case IDM_EDIT_URLDECODE:
       BeginWaitCursor();
       EditURLDecode(hwndEdit);
+      EndWaitCursor();
+      break;
+
+
+    case IDM_EDIT_BASE64ENCODE:
+      BeginWaitCursor();
+      EditBase64Encode(hwndEdit);
+      EndWaitCursor();
+      break;
+
+
+    case IDM_EDIT_BASE64DECODE:
+      BeginWaitCursor();
+      EditBase64Decode(hwndEdit);
       EndWaitCursor();
       break;
 
@@ -4178,6 +4394,28 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
       break;
 
 
+    case IDM_VIEW_DATETIMEFORMAT:
+      DateTimeFormatDlg(hwnd,IDD_DATETIMEFORMAT,
+        tchDateTimeShort,COUNTOF(tchDateTimeShort),
+        tchDateTimeLong,COUNTOF(tchDateTimeLong));
+      break;
+
+
+    case IDM_VIEW_DPISCALE:
+      {
+        int iScale = GetDpiScale();
+
+        if (DpiScaleDlg(hwnd,IDD_DPISCALE,&iScale) && iScale != GetDpiScale()) {
+          SetDpiScale(iScale);
+          Scintilla_SetDpiScalePercent(iScale);
+          MenuIcons_SetDpiScale(iScale);
+          MenuScroll_SetDpiScale(iScale);
+          RefreshDpiScale(hwnd);
+        }
+      }
+      break;
+
+
     case IDM_VIEW_TABSETTINGS:
       if (TabSettingsDlg(hwnd,IDD_TABSETTINGS,NULL))
       {
@@ -4227,7 +4465,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
     case IDM_VIEW_MARGIN:
       bShowSelectionMargin = (bShowSelectionMargin) ? FALSE : TRUE;
-      SendMessage(hwndEdit,SCI_SETMARGINWIDTHN,1,(bShowSelectionMargin)?16:0);
+      SendMessage(hwndEdit,SCI_SETMARGINWIDTHN,1,(bShowSelectionMargin)?ScaleDpi(16):0);
 
 #ifdef BOOKMARK_EDITION
         //Depending on if the margin is visible or not, choose different bookmark indication
@@ -4290,7 +4528,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
     case IDM_VIEW_FOLDING:
       bShowCodeFolding = (bShowCodeFolding) ? FALSE : TRUE;
-      SciCall_SetMarginWidth(MARGIN_FOLD_INDEX, (bShowCodeFolding) ? 11 : 0);
+      SciCall_SetMarginWidth(MARGIN_FOLD_INDEX, (bShowCodeFolding) ? ScaleDpi(11) : 0);
       UpdateToolbar();
       if (!bShowCodeFolding)
         FoldToggleAll(EXPAND);
@@ -5813,6 +6051,9 @@ void LoadSettings()
   bViewEOLs = IniSectionGetInt(pIniSection,L"ViewEOLs",0);
   if (bViewEOLs) bViewEOLs = 1;
 
+  bRTL = IniSectionGetInt(pIniSection,L"RTL",0);
+  if (bRTL) bRTL = 1;
+
   iDefaultEncoding = IniSectionGetInt(pIniSection,L"DefaultEncoding",0);
   iDefaultEncoding = Encoding_MapIniSetting(TRUE,iDefaultEncoding);
   if (!Encoding_IsValid(iDefaultEncoding)) iDefaultEncoding = CPI_UTF8;
@@ -5939,6 +6180,23 @@ void LoadSettings()
 
   bStickyWinPos = IniSectionGetInt(pIniSection,L"StickyWindowPosition",0);
   if (bStickyWinPos) bStickyWinPos = 1;
+
+  IniSectionGetString(pIniSection,L"DateTimeShort",L"",
+    tchDateTimeShort,COUNTOF(tchDateTimeShort));
+  IniSectionGetString(pIniSection,L"DateTimeLong",L"",
+    tchDateTimeLong,COUNTOF(tchDateTimeLong));
+
+  {
+    int iScale = IniSectionGetInt(pIniSection,L"DpiScale",DPI_SCALE_DEFAULT);
+    if (iScale < DPI_SCALE_MIN)
+      iScale = DPI_SCALE_MIN;
+    else if (iScale > DPI_SCALE_MAX)
+      iScale = DPI_SCALE_MAX;
+    SetDpiScale(iScale);
+    Scintilla_SetDpiScalePercent(iScale);
+    MenuIcons_SetDpiScale(iScale);
+    MenuScroll_SetDpiScale(iScale);
+  }
 
   IniSectionGetString(pIniSection,L"DefaultExtension",L"txt",
     tchDefaultExtension,COUNTOF(tchDefaultExtension));
@@ -6070,6 +6328,7 @@ void SaveSettings(BOOL bSaveSettingsNow)
   IniSectionSetInt(pIniSection,L"MarkOccurrencesMatchWholeWords",bMarkOccurrencesMatchWords);
   IniSectionSetInt(pIniSection,L"ViewWhiteSpace",bViewWhiteSpace);
   IniSectionSetInt(pIniSection,L"ViewEOLs",bViewEOLs);
+  IniSectionSetInt(pIniSection,L"RTL",bRTL);
   IniSectionSetInt(pIniSection,L"DefaultEncoding",Encoding_MapIniSetting(FALSE,iDefaultEncoding));
   IniSectionSetInt(pIniSection,L"SkipUnicodeDetection",bSkipUnicodeDetection);
   IniSectionSetInt(pIniSection,L"LoadASCIIasUTF8",bLoadASCIIasUTF8);
@@ -6114,6 +6373,11 @@ void SaveSettings(BOOL bSaveSettingsNow)
 
   SaveIniSection(L"Settings",pIniSection);
   LocalFree(pIniSection);
+
+  // Custom date/time formats live in [Settings2]; empty means locale default.
+  IniSetString(L"Settings2",L"DateTimeShort",tchDateTimeShort);
+  IniSetString(L"Settings2",L"DateTimeLong",tchDateTimeLong);
+  IniSetInt(L"Settings2",L"DpiScale",GetDpiScale());
 
   /*
     SaveSettingsNow(): query Window Dimensions

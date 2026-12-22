@@ -29,6 +29,8 @@
 #include <uxtheme.h>
 #include <stdio.h>
 #include <string.h>
+#include <wchar.h>
+#include <time.h>
 #include "scintilla.h"
 #include "helpers.h"
 #include "IniFile.h"
@@ -890,7 +892,7 @@ int StatusCalcPaneWidth(HWND hwnd,LPCWSTR lpsz)
   SelectObject(hdc,hfold);
   ReleaseDC(hwnd,hdc);
 
-  return(size.cx + 9);
+  return(size.cx + ScaleDpi(9));
 }
 
 
@@ -997,6 +999,223 @@ int FormatString(LPWSTR lpOutput,int nOutput,UINT uIdFormat,...)
 
   return lstrlen(lpOutput);
 
+}
+
+
+//=============================================================================
+//
+//  Date/time format helpers
+//
+//  Custom formats use the Windows date/time picture string syntax, where each
+//  token is expanded by GetDateFormat or GetTimeFormat. The token is looked up
+//  by the helper so a single format can mix date and time fields. A format
+//  containing '%' is treated as a legacy strftime template.
+//
+#ifndef LOCALE_SSHORTTIME
+#define LOCALE_SSHORTTIME 0x00000079
+#endif
+
+typedef struct _DATETIMEFORMATTOKEN
+{
+  LPCWSTR pszToken;
+  BOOL bTime;
+} DATETIMEFORMATTOKEN;
+
+static const DATETIMEFORMATTOKEN DateTimeFormatTokens[] = {
+  { L"dddd", FALSE }, { L"MMMM", FALSE }, { L"yyyy", FALSE },
+  { L"ddd", FALSE }, { L"MMM", FALSE },
+  { L"dd", FALSE }, { L"MM", FALSE }, { L"yy", FALSE }, { L"gg", FALSE },
+  { L"d", FALSE }, { L"M", FALSE }, { L"y", FALSE }, { L"g", FALSE },
+  { L"HH", TRUE }, { L"hh", TRUE },
+  { L"mm", TRUE }, { L"ss", TRUE }, { L"tt", TRUE },
+  { L"H", TRUE }, { L"h", TRUE }, { L"m", TRUE }, { L"s", TRUE }, { L"t", TRUE }
+};
+
+static BOOL DateTimeTokenMatch(LPCWSTR pszText,LPCWSTR pszToken)
+{
+  while (*pszToken) {
+    if (*pszText != *pszToken)
+      return FALSE;
+    pszText++;
+    pszToken++;
+  }
+  return TRUE;
+}
+
+static BOOL DateTimeAppend(WCHAR *pszOut,int cchOut,int *pcch,LPCWSTR pszText)
+{
+  int cchText = lstrlen(pszText);
+
+  if (*pcch + cchText >= cchOut)
+    return FALSE;
+  memcpy(pszOut + *pcch,pszText,(size_t)cchText * sizeof(WCHAR));
+  *pcch += cchText;
+  pszOut[*pcch] = L'\0';
+  return TRUE;
+}
+
+static BOOL DateTimeAppendChar(WCHAR *pszOut,int cchOut,int *pcch,WCHAR ch)
+{
+  if (*pcch + 1 >= cchOut)
+    return FALSE;
+  pszOut[(*pcch)++] = ch;
+  pszOut[*pcch] = L'\0';
+  return TRUE;
+}
+
+void GetDateTimeDefaultFormat(BOOL bLongFormat,LPWSTR pszFormat,int cchFormat)
+{
+  WCHAR szTime[128];
+  WCHAR szDate[128];
+  int cchTime;
+  int cchDate;
+
+  if (cchFormat <= 0)
+    return;
+
+  pszFormat[0] = L'\0';
+
+  if (GetLocaleInfo(LOCALE_USER_DEFAULT,LOCALE_SSHORTTIME,
+        szTime,COUNTOF(szTime)) == 0) {
+    if (GetLocaleInfo(LOCALE_USER_DEFAULT,LOCALE_STIMEFORMAT,
+          szTime,COUNTOF(szTime)) == 0) {
+      lstrcpy(szTime,L"HH:mm");
+    }
+    else {
+      WCHAR *p = StrStrIW(szTime,L"ss");
+      if (p != NULL) {
+        WCHAR *pSep = p;
+        if (pSep > szTime &&
+            (pSep[-1] == L':' || pSep[-1] == L'.' || pSep[-1] == L','))
+          pSep--;
+        memmove(pSep,p + 2,(size_t)(lstrlen(p + 2) + 1) * sizeof(WCHAR));
+      }
+    }
+  }
+
+  if (GetLocaleInfo(LOCALE_USER_DEFAULT,
+        bLongFormat ? LOCALE_SLONGDATE : LOCALE_SSHORTDATE,
+        szDate,COUNTOF(szDate)) == 0)
+    lstrcpy(szDate,bLongFormat ? L"dddd, MMMM d, yyyy" : L"M/d/yyyy");
+
+  cchTime = lstrlen(szTime);
+  if (cchTime >= cchFormat)
+    cchTime = cchFormat - 1;
+  memcpy(pszFormat,szTime,(size_t)cchTime * sizeof(WCHAR));
+  if (cchTime < cchFormat - 1)
+    pszFormat[cchTime++] = L' ';
+
+  cchDate = lstrlen(szDate);
+  if (cchTime + cchDate >= cchFormat)
+    cchDate = cchFormat - cchTime - 1;
+  if (cchDate > 0) {
+    memcpy(pszFormat + cchTime,szDate,(size_t)cchDate * sizeof(WCHAR));
+    cchTime += cchDate;
+  }
+  pszFormat[cchTime] = L'\0';
+}
+
+BOOL FormatDateTime(LPSYSTEMTIME pst,LPCWSTR pszFormat,BOOL bLongFormat,
+                    LPWSTR pszOut,int cchOut)
+{
+  const WCHAR *p;
+  int cch = 0;
+  BOOL bInQuote = FALSE;
+
+  if (pszOut == NULL || cchOut <= 0)
+    return FALSE;
+  pszOut[0] = L'\0';
+
+  if (pszFormat == NULL || pszFormat[0] == L'\0') {
+    WCHAR szDate[128];
+    WCHAR szTime[128];
+    DWORD dwFlags = bLongFormat ? DATE_LONGDATE : DATE_SHORTDATE;
+
+    if (GetDateFormat(LOCALE_USER_DEFAULT,dwFlags,pst,NULL,
+          szDate,COUNTOF(szDate)) == 0)
+      return FALSE;
+    if (GetTimeFormat(LOCALE_USER_DEFAULT,TIME_NOSECONDS,pst,NULL,
+          szTime,COUNTOF(szTime)) == 0)
+      return FALSE;
+    if (!DateTimeAppend(pszOut,cchOut,&cch,szTime))
+      return FALSE;
+    if (!DateTimeAppendChar(pszOut,cchOut,&cch,L' '))
+      return FALSE;
+    return DateTimeAppend(pszOut,cchOut,&cch,szDate);
+  }
+
+  p = pszFormat;
+  while (*p != L'\0' && *p != L'%')
+    p++;
+  if (*p == L'%') {
+    struct tm sst;
+    sst.tm_isdst = -1;
+    sst.tm_sec = (int)pst->wSecond;
+    sst.tm_min = (int)pst->wMinute;
+    sst.tm_hour = (int)pst->wHour;
+    sst.tm_mday = (int)pst->wDay;
+    sst.tm_mon = (int)pst->wMonth - 1;
+    sst.tm_year = (int)pst->wYear - 1900;
+    sst.tm_wday = (int)pst->wDayOfWeek;
+    mktime(&sst);
+    return wcsftime(pszOut,(size_t)cchOut,pszFormat,&sst) > 0;
+  }
+
+  p = pszFormat;
+  while (*p != L'\0') {
+    if (*p == L'\'') {
+      if (p[1] == L'\'') {
+        if (!DateTimeAppendChar(pszOut,cchOut,&cch,L'\''))
+          return FALSE;
+        p += 2;
+        continue;
+      }
+      bInQuote = !bInQuote;
+      p++;
+      continue;
+    }
+
+    if (bInQuote) {
+      if (!DateTimeAppendChar(pszOut,cchOut,&cch,*p))
+        return FALSE;
+      p++;
+      continue;
+    }
+
+    {
+      int i;
+      BOOL bMatched = FALSE;
+      for (i = 0; i < (int)COUNTOF(DateTimeFormatTokens); i++) {
+        if (DateTimeTokenMatch(p,DateTimeFormatTokens[i].pszToken)) {
+          WCHAR szToken[256];
+          DWORD cchToken;
+
+          if (DateTimeFormatTokens[i].bTime)
+            cchToken = GetTimeFormat(LOCALE_USER_DEFAULT,0,pst,
+                         DateTimeFormatTokens[i].pszToken,
+                         szToken,COUNTOF(szToken));
+          else
+            cchToken = GetDateFormat(LOCALE_USER_DEFAULT,0,pst,
+                         DateTimeFormatTokens[i].pszToken,
+                         szToken,COUNTOF(szToken));
+          if (cchToken == 0)
+            return FALSE;
+          if (!DateTimeAppend(pszOut,cchOut,&cch,szToken))
+            return FALSE;
+          p += lstrlen(DateTimeFormatTokens[i].pszToken);
+          bMatched = TRUE;
+          break;
+        }
+      }
+      if (!bMatched) {
+        if (!DateTimeAppendChar(pszOut,cchOut,&cch,*p))
+          return FALSE;
+        p++;
+      }
+    }
+  }
+
+  return TRUE;
 }
 
 
@@ -1936,6 +2155,29 @@ BOOL MRU_MergeSave(LPMRULIST pmru,BOOL bAddFiles,BOOL bRelativePath,BOOL bUnexpa
 
 */
 
+static int g_iDpiScale = DPI_SCALE_DEFAULT;
+
+int GetDpiScale(void)
+{
+  return(g_iDpiScale);
+}
+
+void SetDpiScale(int iPercent)
+{
+  if (iPercent < DPI_SCALE_MIN)
+    iPercent = DPI_SCALE_MIN;
+  else if (iPercent > DPI_SCALE_MAX)
+    iPercent = DPI_SCALE_MAX;
+  g_iDpiScale = iPercent;
+}
+
+int ScaleDpi(int iValue)
+{
+  if (g_iDpiScale == DPI_SCALE_DEFAULT)
+    return(iValue);
+  return(MulDiv(iValue,g_iDpiScale,DPI_SCALE_DEFAULT));
+}
+
 BOOL GetThemedDialogFont(LPWSTR lpFaceName,WORD* wSize)
 {
   HDC hDC;
@@ -1959,6 +2201,12 @@ BOOL GetThemedDialogFont(LPWSTR lpFaceName,WORD* wSize)
           *wSize = (WORD)MulDiv(lf.lfHeight,72,iLogPixelsY);
           if (*wSize == 0)
             *wSize = 8;
+          if (g_iDpiScale != DPI_SCALE_DEFAULT) {
+            int iScaledSize = MulDiv(*wSize,g_iDpiScale,DPI_SCALE_DEFAULT);
+            if (iScaledSize < 1)
+              iScaledSize = 1;
+            *wSize = (WORD)iScaledSize;
+          }
           StrCpyN(lpFaceName,lf.lfFaceName,LF_FACESIZE);
           bSucceed = TRUE;
         }

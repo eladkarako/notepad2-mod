@@ -61,7 +61,6 @@
 #define IDC_FINDSTART                   104
 #define IDB_PICK                        104
 #define IDC_STYLEBACK                   104
-#define IDC_AUTHORNAME                  104
 #define IDD_RECODE                      105
 #define IDC_FINDREGEXP                  105
 #define IDC_STYLEFONT                   105
@@ -107,6 +106,9 @@
 #define IDD_INFOBOX                     126
 #define IDD_INFOBOX2                    127
 #define IDD_INFOBOX3                    128
+#define IDD_DATETIMEFORMAT              129
+#define IDD_GAME                        130
+#define IDD_DPISCALE                    131
 #define IDC_BACKSLASHHELP               151
 #define IDC_REGEXPHELP                  152
 #define IDC_WILDCARDHELP                153
@@ -126,6 +128,11 @@
 #define IDC_COMPILER2                   302
 #define IDR_DEFAULTINI                  303
 #define IDR_MENUICONS                   304
+#define IDC_AUTHORNAME                  305
+#define IDC_AUTHORLINK                  306
+#define IDC_AUTHORLINK2                 307
+#define IDC_GAMEHINT                    308
+#define IDC_GAMESCORE                   309
 #define IDS_APPTITLE                    10000
 #define IDS_APPTITLE_ELEVATED           10001
 #define IDS_APPTITLE_PASTEBOARD         10002
@@ -300,6 +307,8 @@
 #define IDM_EDIT_SELTONEXT              40371
 #define IDM_EDIT_SELTOPREV              40372
 #define IDM_EDIT_COMPLETEWORD           40373
+#define IDM_EDIT_BASE64ENCODE           40374
+#define IDM_EDIT_BASE64DECODE           40375
 #define IDM_VIEW_SCHEME                 40400
 #define IDM_VIEW_USE2NDDEFAULT          40401
 #define IDM_VIEW_SCHEMECONFIG           40402
@@ -371,6 +380,8 @@
 #define IDM_VIEW_TITLEDISPLAY_MENU      40468
 #define IDM_VIEW_ESCFUNCTION_MENU       40469
 #define IDM_VIEW_SCROLLMENUS            40470
+#define IDM_VIEW_DATETIMEFORMAT         40471
+#define IDM_VIEW_DPISCALE               40472
 #define IDM_HELP_ABOUT                  40500
 #define IDM_CMDLINE_HELP                40501
 #define IDM_TRAY_RESTORE                40600
@@ -443,6 +454,7 @@
 #define IDS_WRITEINI_FAIL               50038
 #define IDS_SETTINGSNOTSAVED            50039
 #define IDS_EXPORT_FAIL                 50040
+#define IDS_ERR_BASE64DECODE            50041
 #define IDS_CMDLINEHELP                 60000
 
 // Next default values for new objects

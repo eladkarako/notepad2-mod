@@ -16,6 +16,7 @@
 #include <windows.h>
 
 void MenuIcons_SetEnabled(HWND,BOOL);
+void MenuIcons_SetDpiScale(int);
 void MenuIcons_ApplyMenu(HWND,HMENU);
 void MenuIcons_NotifyThemeChanged(HWND);
 void MenuIcons_Cleanup(HWND);

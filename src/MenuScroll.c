@@ -24,6 +24,7 @@
 #define MENUSCROLL_MIN_HEIGHT   120
 
 static BOOL g_bEnabled = FALSE;
+static int  g_iDpiScalePercent = 100;
 
 
 static UINT GetWindowDpi(HWND hwnd)
@@ -114,6 +115,8 @@ static int GetMenuMaxHeight(HWND hwndOwner,HMENU hMenu)
     iMaxHeight = 1;
 
   dpi = (int)GetWindowDpi(hwndOwner);
+  if (g_iDpiScalePercent != 100)
+    dpi = MulDiv(dpi,g_iDpiScalePercent,100);
   iMinHeight = MulDiv(MENUSCROLL_MIN_HEIGHT,dpi,96);
   if (iMinHeight > iMaxHeight)
     iMinHeight = iMaxHeight;
@@ -200,6 +203,20 @@ void MenuScroll_SetEnabled(HWND hwndOwner,BOOL bEnable)
 
   if (!g_bEnabled && bWasEnabled && hwndOwner)
     ClearMenuRecursive(GetMenu(hwndOwner));
+}
+
+
+//=============================================================================
+//
+//  MenuScroll_SetDpiScale()
+//
+void MenuScroll_SetDpiScale(int iPercent)
+{
+  if (iPercent < 50)
+    iPercent = 50;
+  else if (iPercent > 300)
+    iPercent = 300;
+  g_iDpiScalePercent = iPercent;
 }
 
 

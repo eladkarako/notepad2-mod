@@ -26,6 +26,7 @@
 #include <shellapi.h>
 #include <shlwapi.h>
 #include <commdlg.h>
+#include <stdlib.h>
 #include <string.h>
 #include "scintilla.h"
 #include "notepad2.h"
@@ -196,6 +197,202 @@ BOOL GetDirectory(HWND hwndParent,int iTitle,LPWSTR pszFolder,LPCWSTR pszBase,BO
 
 //=============================================================================
 //
+//  Catch the o - tiny About easter egg
+//
+static RECT g_rcGameField;
+static POINT g_ptGameO;
+static int g_iGameScore;
+static BOOL g_bGameWon;
+
+static void GameMoveO(void)
+{
+  int width = g_rcGameField.right - g_rcGameField.left;
+  int height = g_rcGameField.bottom - g_rcGameField.top;
+  int margin = 10;
+
+  if (width > margin * 2 + 4)
+    g_ptGameO.x = g_rcGameField.left + margin + rand() % (width - margin * 2);
+  else
+    g_ptGameO.x = (g_rcGameField.left + g_rcGameField.right) / 2;
+
+  if (height > margin * 2 + 4)
+    g_ptGameO.y = g_rcGameField.top + margin + rand() % (height - margin * 2);
+  else
+    g_ptGameO.y = (g_rcGameField.top + g_rcGameField.bottom) / 2;
+}
+
+static INT_PTR CALLBACK GameDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
+{
+  switch (umsg) {
+    case WM_INITDIALOG:
+      {
+        RECT rcHint;
+        RECT rcButton;
+        RECT rcClient;
+
+        g_iGameScore = 0;
+        g_bGameWon = FALSE;
+        srand(GetTickCount());
+
+        GetClientRect(hwnd,&rcClient);
+        GetWindowRect(GetDlgItem(hwnd,IDC_GAMEHINT),&rcHint);
+        MapWindowPoints(NULL,hwnd,(LPPOINT)&rcHint,2);
+        GetWindowRect(GetDlgItem(hwnd,IDCANCEL),&rcButton);
+        MapWindowPoints(NULL,hwnd,(LPPOINT)&rcButton,2);
+
+        g_rcGameField.left = 10;
+        g_rcGameField.right = rcClient.right - 10;
+        g_rcGameField.top = rcHint.bottom + 8;
+        g_rcGameField.bottom = rcButton.top - 8;
+        if (g_rcGameField.bottom <= g_rcGameField.top + 16) {
+          g_rcGameField.top = rcHint.bottom + 2;
+          g_rcGameField.bottom = rcButton.top - 2;
+        }
+
+        GameMoveO();
+        SetDlgItemText(hwnd,IDC_GAMESCORE,L"0 / 5");
+        SetTimer(hwnd,1,800,NULL);
+        CenterDlgInParent(hwnd);
+      }
+      return TRUE;
+
+    case WM_TIMER:
+      if (wParam == 1 && !g_bGameWon) {
+        GameMoveO();
+        InvalidateRect(hwnd,&g_rcGameField,FALSE);
+      }
+      return TRUE;
+
+    case WM_PAINT:
+      {
+        PAINTSTRUCT ps;
+        HDC hdc;
+        HBRUSH hbr;
+        RECT rcO;
+        HFONT hFont;
+        HFONT hOldFont;
+
+        hdc = BeginPaint(hwnd,&ps);
+        if (hdc != NULL) {
+          hbr = CreateSolidBrush(GetSysColor(COLOR_WINDOW));
+          if (hbr != NULL) {
+            FillRect(hdc,&g_rcGameField,hbr);
+            DeleteObject(hbr);
+          }
+          FrameRect(hdc,&g_rcGameField,(HBRUSH)GetStockObject(GRAY_BRUSH));
+          SetBkMode(hdc,TRANSPARENT);
+          SetTextColor(hdc,g_bGameWon ? GetSysColor(COLOR_GRAYTEXT) : GetSysColor(COLOR_WINDOWTEXT));
+          hFont = (HFONT)SendMessage(hwnd,WM_GETFONT,0,0);
+          if (hFont == NULL)
+            hFont = (HFONT)GetStockObject(DEFAULT_GUI_FONT);
+          hOldFont = (HFONT)SelectObject(hdc,hFont);
+          SetRect(&rcO,g_ptGameO.x - 10,g_ptGameO.y - 10,
+                  g_ptGameO.x + 10,g_ptGameO.y + 10);
+          DrawTextW(hdc,L"o",1,&rcO,DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+          SelectObject(hdc,hOldFont);
+        }
+        EndPaint(hwnd,&ps);
+      }
+      return TRUE;
+
+    case WM_LBUTTONDOWN:
+      {
+        int x = (int)(short)LOWORD(lParam);
+        int y = (int)(short)HIWORD(lParam);
+        WCHAR scoreText[32];
+
+        if (!g_bGameWon &&
+            x >= g_ptGameO.x - 12 && x <= g_ptGameO.x + 12 &&
+            y >= g_ptGameO.y - 12 && y <= g_ptGameO.y + 12) {
+          g_iGameScore++;
+          if (g_iGameScore >= 5) {
+            g_bGameWon = TRUE;
+            KillTimer(hwnd,1);
+            SetDlgItemText(hwnd,IDC_GAMEHINT,L"You caught all five o's!");
+          }
+          else {
+            GameMoveO();
+          }
+          wsprintf(scoreText,L"%d / 5",g_iGameScore);
+          SetDlgItemText(hwnd,IDC_GAMESCORE,scoreText);
+          InvalidateRect(hwnd,&g_rcGameField,FALSE);
+        }
+      }
+      return TRUE;
+
+    case WM_COMMAND:
+      if (LOWORD(wParam) == IDOK || LOWORD(wParam) == IDCANCEL)
+        EndDialog(hwnd,IDOK);
+      return TRUE;
+
+    case WM_DESTROY:
+      KillTimer(hwnd,1);
+      return TRUE;
+  }
+  return FALSE;
+}
+
+
+//=============================================================================
+//
+//  AboutAuthorOClicked()
+//
+static BOOL AboutAuthorOClicked(HWND hwnd)
+{
+  HWND hwndAuthor = GetDlgItem(hwnd,IDC_AUTHORNAME);
+  WCHAR szName[64];
+  int iLength;
+  int iIndex;
+  POINT pt;
+  RECT rc;
+  HDC hdc;
+  HFONT hFont;
+  HFONT hOldFont;
+  SIZE szPrefix;
+  SIZE szChar;
+  BOOL bHit = FALSE;
+
+  if (hwndAuthor == NULL)
+    return FALSE;
+
+  iLength = GetWindowTextW(hwndAuthor,szName,COUNTOF(szName));
+  if (iLength <= 0)
+    return FALSE;
+
+  iIndex = iLength - 1;
+  while (iIndex >= 0 && szName[iIndex] != L'o' && szName[iIndex] != L'O')
+    iIndex--;
+  if (iIndex < 0)
+    return FALSE;
+
+  GetCursorPos(&pt);
+  ScreenToClient(hwndAuthor,&pt);
+  GetClientRect(hwndAuthor,&rc);
+  if (!PtInRect(&rc,pt))
+    return FALSE;
+
+  hdc = GetDC(hwndAuthor);
+  if (hdc == NULL)
+    return FALSE;
+  hFont = (HFONT)SendMessage(hwndAuthor,WM_GETFONT,0,0);
+  if (hFont == NULL)
+    hFont = (HFONT)GetStockObject(DEFAULT_GUI_FONT);
+  hOldFont = (HFONT)SelectObject(hdc,hFont);
+  GetTextExtentPoint32W(hdc,szName,iIndex,&szPrefix);
+  GetTextExtentPoint32W(hdc,szName,iIndex + 1,&szChar);
+  SelectObject(hdc,hOldFont);
+  ReleaseDC(hwndAuthor,hdc);
+
+  if (pt.x >= szPrefix.cx - 1 && pt.x <= szChar.cx + 1 &&
+      pt.y >= 0 && pt.y <= szChar.cy + 1)
+    bHit = TRUE;
+
+  return bHit;
+}
+
+
+//=============================================================================
+//
 //  AboutDlgProc()
 //
 INT_PTR CALLBACK AboutDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
@@ -212,8 +409,17 @@ INT_PTR CALLBACK AboutDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 
         SetDlgItemText(hwnd,IDC_VERSION,VERSION_FILEVERSION_LONG);
         SetDlgItemText(hwnd,IDC_COPYRIGHT,VERSION_LEGALCOPYRIGHT_SHORT);
-        SetDlgItemText(hwnd,IDC_AUTHORNAME,VERSION_AUTHORNAME);
+        SetDlgItemText(hwnd,IDC_AUTHORNAME,VERSION_FORKAUTHORNAME);
         SetDlgItemText(hwnd,IDC_COMPILER,VERSION_COMPILER);
+
+        if (GetDlgItem(hwnd,IDC_AUTHORLINK) == NULL) {
+          SetDlgItemText(hwnd,IDC_AUTHORLINK2,VERSION_FORKREPODISPLAY);
+          ShowWindow(GetDlgItem(hwnd,IDC_AUTHORLINK2),SW_SHOWNORMAL);
+        }
+        else {
+          wsprintf(wch,L"<A>%s</A>",VERSION_FORKREPODISPLAY);
+          SetDlgItemText(hwnd,IDC_AUTHORLINK,wch);
+        }
 
         if (hFontTitle)
           DeleteObject(hFontTitle);
@@ -273,6 +479,9 @@ INT_PTR CALLBACK AboutDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
               else if (pnmhdr->idFrom == IDC_MOD_PAGE) {
                 ShellExecute(hwnd,L"open",L"https://xhmikosr.github.io/notepad2-mod/",NULL,NULL,SW_SHOWNORMAL);
               }
+              else if (pnmhdr->idFrom == IDC_AUTHORLINK) {
+                ShellExecute(hwnd,L"open",VERSION_FORKREPOURL,NULL,NULL,SW_SHOWNORMAL);
+              }
             }
             break;
         }
@@ -283,6 +492,11 @@ INT_PTR CALLBACK AboutDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 
       switch(LOWORD(wParam))
       {
+        case IDC_AUTHORNAME:
+          if (AboutAuthorOClicked(hwnd))
+            ThemedDialogBox(g_hInstance,MAKEINTRESOURCE(IDD_GAME),hwnd,GameDlgProc);
+          break;
+
         case IDOK:
         case IDCANCEL:
           EndDialog(hwnd,IDOK);
@@ -1946,6 +2160,244 @@ BOOL TabSettingsDlg(HWND hwnd,UINT uidDlg,int *iNumber)
 
 //=============================================================================
 //
+//  DateTimeFormatDlgProc()
+//
+//  Controls: 100 Short format edit
+//            101 Short format preview
+//            102 Long format edit
+//            103 Long format preview
+//
+typedef struct _DATETIMEFORMATDLG
+{
+  LPWSTR pszShort;
+  int    cchShort;
+  LPWSTR pszLong;
+  int    cchLong;
+  WCHAR  szDefaultShort[256];
+  WCHAR  szDefaultLong[256];
+} DATETIMEFORMATDLG, *PDATETIMEFORMATDLG;
+
+static void DateTimeFormatUpdatePreview(HWND hwnd,int iEdit,int iPreview,
+                                        BOOL bLongFormat)
+{
+  WCHAR szFormat[256];
+  WCHAR szValue[512];
+  WCHAR szPreview[600];
+  SYSTEMTIME st;
+
+  GetDlgItemText(hwnd,iEdit,szFormat,COUNTOF(szFormat));
+  GetLocalTime(&st);
+  if (FormatDateTime(&st,szFormat,bLongFormat,szValue,COUNTOF(szValue)))
+    wsprintf(szPreview,L"Preview: %s",szValue);
+  else
+    lstrcpy(szPreview,L"Preview: (invalid format)");
+  SetDlgItemText(hwnd,iPreview,szPreview);
+}
+
+INT_PTR CALLBACK DateTimeFormatDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
+{
+  PDATETIMEFORMATDLG pDlg;
+
+  switch(umsg)
+  {
+    case WM_INITDIALOG:
+      {
+        pDlg = (PDATETIMEFORMATDLG)lParam;
+        SetWindowLongPtr(hwnd,DWLP_USER,(LONG_PTR)pDlg);
+
+        GetDateTimeDefaultFormat(FALSE,pDlg->szDefaultShort,
+          COUNTOF(pDlg->szDefaultShort));
+        GetDateTimeDefaultFormat(TRUE,pDlg->szDefaultLong,
+          COUNTOF(pDlg->szDefaultLong));
+
+        SetDlgItemText(hwnd,100,
+          pDlg->pszShort[0] ? pDlg->pszShort : pDlg->szDefaultShort);
+        SetDlgItemText(hwnd,102,
+          pDlg->pszLong[0] ? pDlg->pszLong : pDlg->szDefaultLong);
+        SendDlgItemMessage(hwnd,100,EM_LIMITTEXT,255,0);
+        SendDlgItemMessage(hwnd,102,EM_LIMITTEXT,255,0);
+
+        DateTimeFormatUpdatePreview(hwnd,100,101,FALSE);
+        DateTimeFormatUpdatePreview(hwnd,102,103,TRUE);
+        CenterDlgInParent(hwnd);
+      }
+      return TRUE;
+
+    case WM_COMMAND:
+      pDlg = (PDATETIMEFORMATDLG)GetWindowLongPtr(hwnd,DWLP_USER);
+      if (pDlg == NULL)
+        break;
+
+      switch(LOWORD(wParam))
+      {
+        case 100:
+          if (HIWORD(wParam) == EN_CHANGE)
+            DateTimeFormatUpdatePreview(hwnd,100,101,FALSE);
+          break;
+
+        case 102:
+          if (HIWORD(wParam) == EN_CHANGE)
+            DateTimeFormatUpdatePreview(hwnd,102,103,TRUE);
+          break;
+
+        case IDOK:
+          {
+            WCHAR szText[256];
+
+            GetDlgItemText(hwnd,100,szText,COUNTOF(szText));
+            if (lstrcmp(szText,pDlg->szDefaultShort) == 0)
+              szText[0] = L'\0';
+            lstrcpyn(pDlg->pszShort,szText,pDlg->cchShort);
+
+            GetDlgItemText(hwnd,102,szText,COUNTOF(szText));
+            if (lstrcmp(szText,pDlg->szDefaultLong) == 0)
+              szText[0] = L'\0';
+            lstrcpyn(pDlg->pszLong,szText,pDlg->cchLong);
+
+            EndDialog(hwnd,IDOK);
+          }
+          break;
+
+        case IDCANCEL:
+          EndDialog(hwnd,IDCANCEL);
+          break;
+      }
+      return TRUE;
+  }
+
+  return FALSE;
+}
+
+BOOL DateTimeFormatDlg(HWND hwnd,UINT uidDlg,LPWSTR pszShort,int cchShort,
+                       LPWSTR pszLong,int cchLong)
+{
+  DATETIMEFORMATDLG dlg;
+  INT_PTR iResult;
+
+  dlg.pszShort = pszShort;
+  dlg.cchShort = cchShort;
+  dlg.pszLong = pszLong;
+  dlg.cchLong = cchLong;
+
+  iResult = ThemedDialogBoxParam(
+              g_hInstance,
+              MAKEINTRESOURCE(uidDlg),
+              hwnd,
+              DateTimeFormatDlgProc,(LPARAM)&dlg);
+
+  return (iResult == IDOK) ? TRUE : FALSE;
+}
+
+
+//=============================================================================
+//
+//  DpiScaleDlgProc()
+//
+//  Controls: 100 scale percent edit
+//            101 scale percent spin control
+//
+typedef struct _DPISCALEDLG
+{
+  int *piScale;
+} DPISCALEDLG, *PDPISCALEDLG;
+
+INT_PTR CALLBACK DpiScaleDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
+{
+  PDPISCALEDLG pDlg;
+
+  switch(umsg)
+  {
+    case WM_INITDIALOG:
+      {
+        pDlg = (PDPISCALEDLG)lParam;
+        SetWindowLongPtr(hwnd,DWLP_USER,(LONG_PTR)pDlg);
+
+        SendDlgItemMessage(hwnd,101,UDM_SETRANGE,0,
+          MAKELPARAM(DPI_SCALE_MAX,DPI_SCALE_MIN));
+        SetDlgItemInt(hwnd,100,(UINT)*pDlg->piScale,FALSE);
+        SendDlgItemMessage(hwnd,101,UDM_SETPOS32,0,(LPARAM)*pDlg->piScale);
+        CenterDlgInParent(hwnd);
+      }
+      return TRUE;
+
+    case WM_COMMAND:
+      pDlg = (PDPISCALEDLG)GetWindowLongPtr(hwnd,DWLP_USER);
+      if (pDlg == NULL)
+        break;
+
+      switch(LOWORD(wParam))
+      {
+        case IDOK:
+          {
+            BOOL fTranslated = FALSE;
+            int iNewScale = (int)GetDlgItemInt(hwnd,100,&fTranslated,FALSE);
+
+            if (fTranslated && iNewScale >= DPI_SCALE_MIN && iNewScale <= DPI_SCALE_MAX) {
+              *pDlg->piScale = iNewScale;
+              EndDialog(hwnd,IDOK);
+            }
+            else {
+              MessageBeep(MB_ICONWARNING);
+              SendDlgItemMessage(hwnd,100,EM_SETSEL,0,-1);
+              SetFocus(GetDlgItem(hwnd,100));
+            }
+          }
+          break;
+
+        case IDCANCEL:
+          EndDialog(hwnd,IDCANCEL);
+          break;
+      }
+      return TRUE;
+  }
+
+  return FALSE;
+}
+
+BOOL DpiScaleDlg(HWND hwnd,UINT uidDlg,int *piScale)
+{
+  DPISCALEDLG dlg;
+  INT_PTR iResult;
+
+  dlg.piScale = piScale;
+
+  iResult = ThemedDialogBoxParam(
+              g_hInstance,
+              MAKEINTRESOURCE(uidDlg),
+              hwnd,
+              DpiScaleDlgProc,(LPARAM)&dlg);
+
+  return (iResult == IDOK) ? TRUE : FALSE;
+}
+
+
+//=============================================================================
+//
+//  ScaleEncodingBitmap() - Scale the encoding icon strip with the program DPI.
+//
+static HBITMAP ScaleEncodingBitmap(HBITMAP hbmp,int iPercent)
+{
+  BITMAP bm;
+  HBITMAP hbmpScaled;
+
+  if (!hbmp || iPercent == DPI_SCALE_DEFAULT)
+    return hbmp;
+
+  if (GetObject(hbmp,sizeof(bm),&bm)) {
+    hbmpScaled = (HBITMAP)CopyImage(hbmp,IMAGE_BITMAP,
+      MulDiv(bm.bmWidth,iPercent,DPI_SCALE_DEFAULT),
+      MulDiv(bm.bmHeight,iPercent,DPI_SCALE_DEFAULT),0);
+    if (hbmpScaled) {
+      DeleteObject(hbmp);
+      return hbmpScaled;
+    }
+  }
+  return hbmp;
+}
+
+
+//=============================================================================
+//
 //  SelectDefEncodingDlgProc()
 //
 //
@@ -1970,7 +2422,8 @@ INT_PTR CALLBACK SelectDefEncodingDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPAR
         pdd = (PENCODEDLG)lParam;
 
         hbmp = LoadImage(g_hInstance,MAKEINTRESOURCE(IDB_ENCODING),IMAGE_BITMAP,0,0,LR_CREATEDIBSECTION);
-        himl = ImageList_Create(16,16,ILC_COLOR32|ILC_MASK,0,0);
+        hbmp = ScaleEncodingBitmap(hbmp,GetDpiScale());
+        himl = ImageList_Create(ScaleDpi(16),ScaleDpi(16),ILC_COLOR32|ILC_MASK,0,0);
         ImageList_AddMasked(himl,hbmp,CLR_DEFAULT);
         DeleteObject(hbmp);
         SendDlgItemMessage(hwnd,IDC_ENCODINGLIST,CBEM_SETIMAGELIST,0,(LPARAM)himl);
@@ -2078,7 +2531,8 @@ INT_PTR CALLBACK SelectEncodingDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM 
         hwndLV = GetDlgItem(hwnd,IDC_ENCODINGLIST);
 
         hbmp = LoadImage(g_hInstance,MAKEINTRESOURCE(IDB_ENCODING),IMAGE_BITMAP,0,0,LR_CREATEDIBSECTION);
-        himl = ImageList_Create(16,16,ILC_COLOR32|ILC_MASK,0,0);
+        hbmp = ScaleEncodingBitmap(hbmp,GetDpiScale());
+        himl = ImageList_Create(ScaleDpi(16),ScaleDpi(16),ILC_COLOR32|ILC_MASK,0,0);
         ImageList_AddMasked(himl,hbmp,CLR_DEFAULT);
         DeleteObject(hbmp);
         ListView_SetImageList(GetDlgItem(hwnd,IDC_ENCODINGLIST),himl,LVSIL_SMALL);

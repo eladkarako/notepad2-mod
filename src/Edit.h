@@ -23,6 +23,7 @@
 // extern "C" declarations of Scintilla functions
 BOOL Scintilla_RegisterClasses(void*);
 BOOL Scintilla_ReleaseResources();
+void Scintilla_SetDpiScalePercent(int);
 void Notepad2_RegisterCustomLexers(void);
 
 
@@ -71,6 +72,8 @@ typedef struct _editfindreplace
 
 
 HWND  EditCreate(HWND);
+BOOL  EditIsRTL(HWND);
+void  EditSetRTL(HWND,BOOL);
 void  EditSetNewText(HWND,char*,DWORD);
 BOOL  EditConvertText(HWND,UINT,UINT,BOOL);
 BOOL  EditSetNewEncoding(HWND,int,int,BOOL,BOOL);
@@ -86,6 +89,8 @@ void  EditSentenceCase(HWND);
 
 void  EditURLEncode(HWND);
 void  EditURLDecode(HWND);
+void  EditBase64Encode(HWND);
+void  EditBase64Decode(HWND);
 void  EditEscapeCChars(HWND);
 void  EditUnescapeCChars(HWND);
 void  EditChar2Hex(HWND);

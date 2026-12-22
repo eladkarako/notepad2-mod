@@ -3947,6 +3947,7 @@ BOOL Style_SelectFont(HWND hwnd,LPWSTR lpszStyle,int cchStyle,BOOL bDefaultStyle
   LOGFONT lf;
   WCHAR szNewStyle[512];
   int  iValue;
+  int  iPointSize;
   WCHAR tch[32];
   HDC hdc;
 
@@ -3960,7 +3961,7 @@ BOOL Style_SelectFont(HWND hwnd,LPWSTR lpszStyle,int cchStyle,BOOL bDefaultStyle
     lf.lfCharSet = iValue;
   if (Style_StrGetSize(lpszStyle,&iValue)) {
     hdc = GetDC(hwnd);
-    lf.lfHeight = -MulDiv(iValue,GetDeviceCaps(hdc,LOGPIXELSY),72);
+    lf.lfHeight = -MulDiv(ScaleDpi(iValue),GetDeviceCaps(hdc,LOGPIXELSY),72);
     ReleaseDC(hwnd,hdc);
   }
   lf.lfWeight = (StrStrI(lpszStyle,L"bold")) ? FW_BOLD : FW_NORMAL;
@@ -3995,7 +3996,12 @@ BOOL Style_SelectFont(HWND hwnd,LPWSTR lpszStyle,int cchStyle,BOOL bDefaultStyle
     lstrcat(szNewStyle,tch);
   }
   lstrcat(szNewStyle,L"; size:");
-  wsprintf(tch,L"%i",cf.iPointSize/10);
+  iPointSize = cf.iPointSize/10;
+  if (GetDpiScale() != DPI_SCALE_DEFAULT)
+    iPointSize = MulDiv(iPointSize,DPI_SCALE_DEFAULT,GetDpiScale());
+  if (iPointSize < 1)
+    iPointSize = 1;
+  wsprintf(tch,L"%i",iPointSize);
   lstrcat(szNewStyle,tch);
   if (cf.nFontType & BOLD_FONTTYPE)
     lstrcat(szNewStyle,L"; bold");

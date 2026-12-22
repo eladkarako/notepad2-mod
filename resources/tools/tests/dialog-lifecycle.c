@@ -49,6 +49,8 @@ static const DialogCase g_cases[] = {
   { 40419, L"Word Wrap Settings",           CLOSE_CANCEL },
   { 40420, L"Long Line Settings",           CLOSE_CANCEL },
   { 40429, L"Change Notify",                CLOSE_CANCEL },
+  { 40471, L"Date-Time Format",             CLOSE_CANCEL },
+  { 40471, L"Date-Time Format (OK)",        CLOSE_OK },
 };
 
 typedef struct {

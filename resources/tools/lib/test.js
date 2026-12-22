@@ -91,6 +91,7 @@ async function runTest(info, testFile) {
     `cl /nologo /W4 /WX /MT /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS ` +
     `/I ${quotes(paths.src)} ` +
     `/I ${quotes(path.join(paths.scintilla, 'include'))} ` +
+    `/I ${quotes(path.join(paths.lexilla, 'include'))} ` +
     `/I ${quotes(path.join(paths.mimalloc, 'include'))} ` +
     `${sources.map(quotes).join(' ')} ` +
     `/Fe:${quotes(exe)}`;

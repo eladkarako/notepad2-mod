@@ -17,6 +17,10 @@
       <Configuration>Release</Configuration>
       <Platform>x64</Platform>
     </ProjectConfiguration>
+    <ProjectConfiguration Include="ReleaseV4|x64">
+      <Configuration>ReleaseV4</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
     <ProjectConfiguration Include="Debug|ARM64">
       <Configuration>Debug</Configuration>
       <Platform>ARM64</Platform>
@@ -44,7 +48,7 @@
   <PropertyGroup Condition="'$(Configuration)'=='Debug'" Label="Configuration">
     <UseDebugLibraries>true</UseDebugLibraries>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)'=='Release'" Label="Configuration">
+  <PropertyGroup Condition="'$(Configuration)'=='Release' or '$(Configuration)'=='ReleaseV4'" Label="Configuration">
     <UseDebugLibraries>false</UseDebugLibraries>
     <WholeProgramOptimization>true</WholeProgramOptimization>
   </PropertyGroup>
@@ -65,7 +69,7 @@
     <!-- The manifest is embedded through Notepad2.rc (RT_MANIFEST). -->
     <GenerateManifest>false</GenerateManifest>
     <LinkIncremental Condition="'$(Configuration)'=='Debug'">true</LinkIncremental>
-    <LinkIncremental Condition="'$(Configuration)'=='Release'">false</LinkIncremental>
+    <LinkIncremental Condition="'$(Configuration)'=='Release' or '$(Configuration)'=='ReleaseV4'">false</LinkIncremental>
   </PropertyGroup>
 
   <!-- Common compiler settings -->
@@ -126,7 +130,7 @@
   </ItemDefinitionGroup>
 
   <!-- Release configuration: fast, lean, static, hardened -->
-  <ItemDefinitionGroup Condition="'$(Configuration)'=='Release'">
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Release' or '$(Configuration)'=='ReleaseV4'">
     <ClCompile>
       <Optimization>MaxSpeed</Optimization>
       <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
@@ -148,8 +152,17 @@
     </Link>
   </ItemDefinitionGroup>
 
+  <!-- x86-64-v4 (AVX-512) Release variant: same aggressive Release profile
+       plus the wider instruction set and global data optimization. -->
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='ReleaseV4'">
+    <ClCompile>
+      <EnableEnhancedInstructionSet>AdvancedVectorExtensions512</EnableEnhancedInstructionSet>
+      <AdditionalOptions>/Gw %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+
   <!-- Release is a production build: never link incrementally. -->
-  <PropertyGroup Condition="'$(Configuration)'=='Release'">
+  <PropertyGroup Condition="'$(Configuration)'=='Release' or '$(Configuration)'=='ReleaseV4'">
     <LinkIncremental>false</LinkIncremental>
   </PropertyGroup>
 
@@ -161,6 +174,7 @@
   </ItemDefinitionGroup>
 
   <ItemGroup>
+    <ClCompile Include="Base64.c" />
     <ClCompile Include="Dialogs.c" />
     <ClCompile Include="Dlapi.c" />
     <ClCompile Include="Edit.c" />
@@ -176,11 +190,12 @@
     <ClCompile Include="ScintillaBridge.cpp" />
     <ClCompile Include="Styles.c" />
     <ClCompile Include="Worker.c" />
-    <ClCompile Include="..\mimalloc\NP2Mimalloc.c" Condition="'$(Configuration)'=='Release'">
+    <ClCompile Include="..\mimalloc\NP2Mimalloc.c" Condition="'$(Configuration)'=='Release' or '$(Configuration)'=='ReleaseV4'">
       <CompileAs>CompileAsCpp</CompileAs>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Base64.h" />
     <ClInclude Include="Dialogs.h" />
     <ClInclude Include="Dlapi.h" />
     <ClInclude Include="Edit.h" />

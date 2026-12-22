@@ -20,6 +20,7 @@ extern "C" {
 #endif
 
 void MenuScroll_SetEnabled(HWND hwndOwner,BOOL bEnable);
+void MenuScroll_SetDpiScale(int iPercent);
 void MenuScroll_ApplyMenu(HWND hwndOwner,HMENU hMenu);
 void MenuScroll_Cleanup(HWND hwndOwner);
 

@@ -14,3 +14,5 @@
 *.user
 .vs/
 *.vcxproj.user
+
+/session-*

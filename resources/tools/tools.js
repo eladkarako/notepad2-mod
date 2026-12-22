@@ -46,7 +46,7 @@ function parseBuildOptions(args) {
       options.target = buildLib.normalizeTarget(arg || 'build');
     } else if (['x86', 'x64', 'arm64', 'all'].includes(lower)) {
       options.archs = buildLib.normalizeArch(lower);
-    } else if (['debug', 'release'].includes(lower)) {
+    } else if (['debug', 'release', 'releasev4', 'v4', 'x86-64-v4'].includes(lower)) {
       options.configs = buildLib.normalizeConfig(lower);
     } else if (['build', 'clean', 'rebuild'].includes(lower)) {
       options.target = buildLib.normalizeTarget(lower);
@@ -158,11 +158,12 @@ function printHelp() {
     '  help                                Show this help',
     '',
     'Architectures: x86, x64, arm64, all',
-    'Configurations: Debug, Release, all',
+    'Configurations: Debug, Release, ReleaseV4 (x64), all',
     'Targets: build, clean, rebuild',
     '',
     'Examples:',
     '  node tools.js build x64 release',
+    '  node tools.js build x64 releasev4',
     '  node tools.js build --arch=all --config=release --verbose',
     '  node tools.js clean --arch=x86',
     '  node tools.js test',

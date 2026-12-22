@@ -83,6 +83,7 @@ static const MENUPOPUPCOMMAND g_PopupCommands[] = {
 };
 
 static BOOL             g_bEnabled = FALSE;
+static int              g_iDpiScalePercent = 100;
 static const BYTE      *g_pData = NULL;
 static DWORD            g_cbData = 0;
 static WORD             g_wSizeCount = 0;
@@ -770,6 +771,24 @@ static void ApplyMenuRecursive(HMENU hMenu,int iSize)
 
 //=============================================================================
 //
+//  MenuIcons_SetDpiScale()
+//
+void MenuIcons_SetDpiScale(int iPercent)
+{
+  if (iPercent < 50)
+    iPercent = 50;
+  else if (iPercent > 300)
+    iPercent = 300;
+
+  if (g_iDpiScalePercent != iPercent) {
+    g_iDpiScalePercent = iPercent;
+    g_iIconSize = 0;
+  }
+}
+
+
+//=============================================================================
+//
 //  MenuIcons_SetEnabled()
 //
 void MenuIcons_SetEnabled(HWND hwndOwner,BOOL bEnable)
@@ -801,6 +820,8 @@ void MenuIcons_ApplyMenu(HWND hwndOwner,HMENU hMenu)
     return;
 
   dpi = GetWindowDpi(hwndOwner);
+  if (g_iDpiScalePercent != 100)
+    dpi = (UINT)MulDiv((int)dpi,g_iDpiScalePercent,100);
   iSize = MulDiv(16,(int)dpi,96);
   if (iSize < 8)
     iSize = 8;

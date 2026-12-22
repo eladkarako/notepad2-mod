@@ -89,6 +89,9 @@ namespace {
 // system DPI, same for all monitor.
 UINT uSystemDPI = USER_DEFAULT_SCREEN_DPI;
 
+// Notepad2 program-wide DPI scaling percentage (default 100 = monitor DPI).
+int g_iDpiScalePercent = 100;
+
 using GetDpiForWindowSig = UINT(WINAPI *)(HWND hwnd);
 GetDpiForWindowSig fnGetDpiForWindow = nullptr;
 
@@ -143,6 +146,15 @@ void LoadDpiForWindow() noexcept {
 
 }
 
+void SetDpiScalePercent(int percent) noexcept {
+	if (percent < 50) {
+		percent = 50;
+	} else if (percent > 300) {
+		percent = 300;
+	}
+	g_iDpiScalePercent = percent;
+}
+
 HMONITOR MonitorFromWindowHandleScaling(HWND hWnd) noexcept {
 	constexpr DWORD monitorFlags = MONITOR_DEFAULTTONEAREST;
 
@@ -177,18 +189,21 @@ float GetDeviceScaleFactorWhenGdiScalingActive(HWND hWnd) noexcept {
 }
 
 UINT DpiForWindow(WindowID wid) noexcept {
+	UINT dpi = uSystemDPI;
 	if (fnGetDpiForWindow) {
-		return fnGetDpiForWindow(HwndFromWindowID(wid));
-	}
-	if (fnGetDpiForMonitor) {
+		dpi = fnGetDpiForWindow(HwndFromWindowID(wid));
+	} else if (fnGetDpiForMonitor) {
 		HMONITOR hMonitor = ::MonitorFromWindow(HwndFromWindowID(wid), MONITOR_DEFAULTTONEAREST);
 		UINT dpiX = 0;
 		UINT dpiY = 0;
 		if (fnGetDpiForMonitor(hMonitor, 0 /*MDT_EFFECTIVE_DPI*/, &dpiX, &dpiY) == S_OK) {
-			return dpiY;
+			dpi = dpiY;
 		}
 	}
-	return uSystemDPI;
+	if (g_iDpiScalePercent != 100) {
+		dpi = static_cast<UINT>(::MulDiv(static_cast<int>(dpi), g_iDpiScalePercent, 100));
+	}
+	return dpi;
 }
 
 int SystemMetricsForDpi(int nIndex, UINT dpi) noexcept {
@@ -795,4 +810,9 @@ void Platform_Finalise(bool fromDllMain) noexcept {
 	ListBoxX_Unregister();
 }
 
+}
+
+// Called by the Notepad2 host after loading or changing its DPI scale setting.
+extern "C" void Scintilla_SetDpiScalePercent(int percent) noexcept {
+	Scintilla::Internal::SetDpiScalePercent(percent);
 }

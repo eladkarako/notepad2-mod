@@ -69,6 +69,9 @@
 #define VERSION_EMAILDISPLAY         L"florian.balmer@gmail.com"
 #define VERSION_COMPANYNAME          L"Florian Balmer et al."
 #define VERSION_MODPAGEDISPLAY       L"https://xhmikosr.github.io/notepad2-mod/"
+#define VERSION_FORKAUTHORNAME       L"Elad Karako"
+#define VERSION_FORKREPOURL          L"https://github.com/eladkarako/notepad2-mod"
+#define VERSION_FORKREPODISPLAY      L"https://github.com/eladkarako/notepad2-mod"
 
 #if defined(_WIN64)
    #define VERSION_FILEVERSION_LONG  L"Notepad2-mod (64-bit) " VERSION_DATE

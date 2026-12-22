@@ -142,6 +142,10 @@ BOOL IsCmdEnabled(HWND, UINT);
 
 int FormatString(LPWSTR,int,UINT,...);
 
+void GetDateTimeDefaultFormat(BOOL bLongFormat,LPWSTR pszFormat,int cchFormat);
+BOOL FormatDateTime(LPSYSTEMTIME pst,LPCWSTR pszFormat,BOOL bLongFormat,
+                    LPWSTR pszOut,int cchOut);
+
 
 void PathRelativeToApp(LPWSTR,LPWSTR,int,BOOL,BOOL,BOOL);
 void PathAbsoluteFromApp(LPWSTR,LPWSTR,int,BOOL);
@@ -236,6 +240,14 @@ DLGTEMPLATE* LoadThemedDialogTemplate(LPCTSTR,HINSTANCE);
   ThemedDialogBoxParam(hInstance,lpTemplate,hWndParent,lpDialogFunc,0)
 INT_PTR ThemedDialogBoxParam(HINSTANCE,LPCTSTR,HWND,DLGPROC,LPARAM);
 HWND    CreateThemedDialogParam(HINSTANCE,LPCTSTR,HWND,DLGPROC,LPARAM);
+
+// Program-wide DPI scale, as a percentage of the monitor/system DPI.
+#define DPI_SCALE_DEFAULT 100
+#define DPI_SCALE_MIN      50
+#define DPI_SCALE_MAX     300
+int  GetDpiScale(void);
+void SetDpiScale(int);
+int  ScaleDpi(int);
 
 
 //==== UnSlash Functions ======================================================

@@ -1,0 +1,20 @@
+Hello world - English LTR
+שלום עולם - Hebrew
+مرحبا بالعالم - Arabic
+مُحَمَّد - Arabic with combining marks
+Mixed: English 123 العربية עברית
+A long line to exercise the horizontal scrollbar: ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789
+Line 7
+Line 8
+Line 9
+Line 10
+Line 11
+Line 12
+Line 13
+Line 14
+Line 15
+Line 16
+Line 17
+Line 18
+Line 19
+Line 20

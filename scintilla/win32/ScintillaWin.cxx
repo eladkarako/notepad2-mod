@@ -2397,7 +2397,7 @@ sptr_t ScintillaWin::WndProc(Message iMessage, uptr_t wParam, sptr_t lParam) {
 			break;
 
 		case WM_DPICHANGED:
-			dpi = HIWORD(wParam);
+			dpi = DpiForWindow(wMain.GetID());
 			reverseArrowCursor.Invalidate();
 			InvalidateStyleRedraw();
 			break;

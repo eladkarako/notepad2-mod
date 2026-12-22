@@ -40,6 +40,8 @@ BOOL ColumnWrapDlg(HWND,UINT,int *);
 BOOL WordWrapSettingsDlg(HWND,UINT,int *);
 BOOL LongLineSettingsDlg(HWND,UINT,int *);
 BOOL TabSettingsDlg(HWND,UINT,int *);
+BOOL DateTimeFormatDlg(HWND,UINT,LPWSTR,int,LPWSTR,int);
+BOOL DpiScaleDlg(HWND,UINT,int*);
 BOOL SelectDefEncodingDlg(HWND,int *);
 BOOL SelectEncodingDlg(HWND,int *);
 BOOL RecodeDlg(HWND,int *);

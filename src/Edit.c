@@ -38,6 +38,7 @@
 #include "resource.h"
 #include "SciCall.h"
 #include "ParallelIO.h"
+#include "Base64.h"
 
 
 extern HWND  hwndMain;
@@ -70,6 +71,7 @@ extern BOOL bLoadASCIIasUTF8;
 extern BOOL bLoadNFOasOEM;
 extern int iSrcEncoding;
 extern int iWeakSrcEncoding;
+extern BOOL bRTL;
 
 int g_DOSEncoding;
 
@@ -233,7 +235,7 @@ HWND EditCreate(HWND hwndParent)
   HWND hwnd;
 
   hwnd = CreateWindowEx(
-           WS_EX_CLIENTEDGE,
+           WS_EX_CLIENTEDGE | ((bRTL) ? WS_EX_LAYOUTRTL : 0),
            L"Scintilla",
            NULL,
            WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS,
@@ -276,6 +278,48 @@ HWND EditCreate(HWND hwndParent)
 
   return(hwnd);
 
+}
+
+
+//=============================================================================
+//
+//  EditIsRTL()
+//
+BOOL EditIsRTL(HWND hwnd)
+{
+  return (GetWindowLongPtr(hwnd,GWL_EXSTYLE) & WS_EX_LAYOUTRTL) != 0;
+}
+
+
+//=============================================================================
+//
+//  EditSetRTL()
+//
+void EditSetRTL(HWND hwnd,BOOL bRTLEnabled)
+{
+  LONG_PTR exStyle = GetWindowLongPtr(hwnd,GWL_EXSTYLE);
+  BOOL bRTLNow = (exStyle & WS_EX_LAYOUTRTL) != 0;
+
+  if (bRTLNow == (bRTLEnabled != FALSE))
+    return;
+
+  if (bRTLEnabled)
+    exStyle |= WS_EX_LAYOUTRTL;
+  else
+    exStyle &= ~WS_EX_LAYOUTRTL;
+
+  SetWindowLongPtr(hwnd,GWL_EXSTYLE,exStyle);
+  SetWindowPos(hwnd,NULL,0,0,0,0,SWP_NOZORDER|SWP_NOMOVE|SWP_NOSIZE|SWP_FRAMECHANGED);
+
+  // Recreate Scintilla's back buffers for the new device layout and repaint.
+  {
+    RECT rc;
+    GetClientRect(hwnd,&rc);
+    SendMessage(hwnd,WM_SIZE,SIZE_RESTORED,
+                MAKELONG((WORD)rc.right,(WORD)rc.bottom));
+    RedrawWindow(hwnd,NULL,NULL,
+                 RDW_INVALIDATE|RDW_ERASE|RDW_FRAME|RDW_UPDATENOW|RDW_ALLCHILDREN);
+  }
 }
 
 
@@ -2357,6 +2401,147 @@ void EditURLDecode(HWND hwnd)
     else
       MsgBox(MBWARN,IDS_SELRECT);
   }
+}
+
+
+//=============================================================================
+//
+//  EditBase64Encode()
+//
+void EditBase64Encode(HWND hwnd)
+{
+  int iCurPos;
+  int iAnchorPos;
+  int iSelStart;
+  int iSelEnd;
+  int cchOut;
+  size_t cbSel;
+  size_t cbOut;
+  char* pszIn;
+  char* pszOut;
+  struct Sci_TextRange tr;
+
+  if (SC_SEL_RECTANGLE == SendMessage(hwnd,SCI_GETSELECTIONMODE,0,0)) {
+    MsgBox(MBWARN,IDS_SELRECT);
+    return;
+  }
+
+  iCurPos    = (int)SendMessage(hwnd,SCI_GETCURRENTPOS,0,0);
+  iAnchorPos = (int)SendMessage(hwnd,SCI_GETANCHOR,0,0);
+  if (iCurPos == iAnchorPos)
+    return;
+
+  iSelStart = (int)SendMessage(hwnd,SCI_GETSELECTIONSTART,0,0);
+  iSelEnd   = (int)SendMessage(hwnd,SCI_GETSELECTIONEND,0,0);
+  cbSel = (size_t)(iSelEnd - iSelStart);
+
+  pszIn = LocalAlloc(LPTR,cbSel + 1);
+  if (pszIn == NULL)
+    return;
+  tr.chrg.cpMin = iSelStart;
+  tr.chrg.cpMax = iSelEnd;
+  tr.lpstrText = pszIn;
+  SendMessage(hwnd,SCI_GETTEXTRANGE,0,(LPARAM)&tr);
+
+  cbOut = Base64_EncodeSize(cbSel);
+  pszOut = LocalAlloc(LPTR,cbOut + 1);
+  if (pszOut == NULL) {
+    LocalFree(pszIn);
+    return;
+  }
+
+  cchOut = (int)Base64_Encode((const unsigned char*)pszIn,cbSel,pszOut,cbOut);
+  if (cchOut == 0 && cbSel != 0) {
+    LocalFree(pszIn);
+    LocalFree(pszOut);
+    return;
+  }
+
+  if (iCurPos < iAnchorPos)
+    iAnchorPos = iSelStart + cchOut;
+  else
+    iCurPos = iSelStart + cchOut;
+
+  SendMessage(hwnd,SCI_BEGINUNDOACTION,0,0);
+  SendMessage(hwnd,SCI_SETTARGETSTART,(WPARAM)iSelStart,0);
+  SendMessage(hwnd,SCI_SETTARGETEND,(WPARAM)iSelEnd,0);
+  SendMessage(hwnd,SCI_REPLACETARGET,(WPARAM)cchOut,(LPARAM)pszOut);
+  SendMessage(hwnd,SCI_SETSEL,(WPARAM)iAnchorPos,(LPARAM)iCurPos);
+  SendMessage(hwnd,SCI_ENDUNDOACTION,0,0);
+
+  LocalFree(pszIn);
+  LocalFree(pszOut);
+}
+
+
+//=============================================================================
+//
+//  EditBase64Decode()
+//
+void EditBase64Decode(HWND hwnd)
+{
+  int iCurPos;
+  int iAnchorPos;
+  int iSelStart;
+  int iSelEnd;
+  int cchOut;
+  size_t cbSel;
+  size_t cbOut;
+  char* pszIn;
+  char* pszOut;
+  struct Sci_TextRange tr;
+
+  if (SC_SEL_RECTANGLE == SendMessage(hwnd,SCI_GETSELECTIONMODE,0,0)) {
+    MsgBox(MBWARN,IDS_SELRECT);
+    return;
+  }
+
+  iCurPos    = (int)SendMessage(hwnd,SCI_GETCURRENTPOS,0,0);
+  iAnchorPos = (int)SendMessage(hwnd,SCI_GETANCHOR,0,0);
+  if (iCurPos == iAnchorPos)
+    return;
+
+  iSelStart = (int)SendMessage(hwnd,SCI_GETSELECTIONSTART,0,0);
+  iSelEnd   = (int)SendMessage(hwnd,SCI_GETSELECTIONEND,0,0);
+  cbSel = (size_t)(iSelEnd - iSelStart);
+
+  pszIn = LocalAlloc(LPTR,cbSel + 1);
+  if (pszIn == NULL)
+    return;
+  tr.chrg.cpMin = iSelStart;
+  tr.chrg.cpMax = iSelEnd;
+  tr.lpstrText = pszIn;
+  SendMessage(hwnd,SCI_GETTEXTRANGE,0,(LPARAM)&tr);
+
+  cbOut = Base64_DecodeSizeMax(cbSel);
+  pszOut = LocalAlloc(LPTR,cbOut + 1);
+  if (pszOut == NULL) {
+    LocalFree(pszIn);
+    return;
+  }
+
+  if (!Base64_Decode(pszIn,cbSel,(unsigned char*)pszOut,cbOut,&cbOut)) {
+    LocalFree(pszIn);
+    LocalFree(pszOut);
+    MsgBox(MBWARN,IDS_ERR_BASE64DECODE);
+    return;
+  }
+
+  cchOut = (int)cbOut;
+  if (iCurPos < iAnchorPos)
+    iAnchorPos = iSelStart + cchOut;
+  else
+    iCurPos = iSelStart + cchOut;
+
+  SendMessage(hwnd,SCI_BEGINUNDOACTION,0,0);
+  SendMessage(hwnd,SCI_SETTARGETSTART,(WPARAM)iSelStart,0);
+  SendMessage(hwnd,SCI_SETTARGETEND,(WPARAM)iSelEnd,0);
+  SendMessage(hwnd,SCI_REPLACETARGET,(WPARAM)cchOut,(LPARAM)pszOut);
+  SendMessage(hwnd,SCI_SETSEL,(WPARAM)iAnchorPos,(LPARAM)iCurPos);
+  SendMessage(hwnd,SCI_ENDUNDOACTION,0,0);
+
+  LocalFree(pszIn);
+  LocalFree(pszOut);
 }
 
 

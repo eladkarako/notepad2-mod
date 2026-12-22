@@ -84,6 +84,8 @@ extern "C" BOOL EditPrint(HWND hwnd,LPCWSTR pszDocTitle,LPCWSTR pszPageFormat)
   int endPos;
 
   HDC hdc;
+  DWORD dwLayout;
+  BOOL bRTLPrint;
 
   RECT rectMargins;
   RECT rectPhysMargins;
@@ -152,6 +154,8 @@ extern "C" BOOL EditPrint(HWND hwnd,LPCWSTR pszDocTitle,LPCWSTR pszPageFormat)
   hDevNames = pdlg.hDevNames;
 
   hdc = pdlg.hDC;
+  dwLayout = GetLayout(hdc);
+  bRTLPrint = (GetWindowLongPtr(hwnd,GWL_EXSTYLE) & WS_EX_LAYOUTRTL) != 0;
 
   // Get printer resolution
   ptDpi.x = GetDeviceCaps(hdc, LOGPIXELSX);    // dpi in X direction
@@ -349,6 +353,11 @@ extern "C" BOOL EditPrint(HWND hwnd,LPCWSTR pszDocTitle,LPCWSTR pszPageFormat)
 
       StartPage(hdc);
 
+      // Mirror the whole page (header, document and footer) when the editor
+      // is in right-to-left layout, not just the body text.
+      if (bRTLPrint)
+        SetLayout(hdc, dwLayout | LAYOUT_RTL);
+
       SetTextColor(hdc, RGB(0,0,0));
       SetBkColor(hdc, RGB(255,255,255));
       SelectObject(hdc, fontHeader);
@@ -417,6 +426,9 @@ extern "C" BOOL EditPrint(HWND hwnd,LPCWSTR pszDocTitle,LPCWSTR pszPageFormat)
         SelectObject(hdc, penOld);
         DeleteObject(pen);
       }
+
+      if (bRTLPrint)
+        SetLayout(hdc, dwLayout);
 
       EndPage(hdc);
     }

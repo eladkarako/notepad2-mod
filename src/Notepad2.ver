@@ -43,7 +43,7 @@ BEGIN
   BEGIN
     BLOCK "040904b0"
     BEGIN
-      VALUE "Comments",         MY_APPNAME
+      VALUE "Comments",         "Notepad2-mod fork maintained by Elad Karako - https://github.com/eladkarako/notepad2-mod"
       VALUE "FileDescription",  MY_APPNAME
       VALUE "InternalName",     MY_APPNAME
       VALUE "ProductName",      MY_APPNAME
