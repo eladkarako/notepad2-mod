@@ -51,6 +51,8 @@ static const DialogCase g_cases[] = {
   { 40429, L"Change Notify",                CLOSE_CANCEL },
   { 40471, L"Date-Time Format",             CLOSE_CANCEL },
   { 40471, L"Date-Time Format (OK)",        CLOSE_OK },
+  { 40472, L"DPI Scaling",                  CLOSE_CANCEL },
+  { 40472, L"DPI Scaling (OK)",             CLOSE_OK },
 };
 
 typedef struct {
