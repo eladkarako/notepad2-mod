@@ -946,9 +946,6 @@ HWND InitInstance(HINSTANCE hInstance,LPSTR pszCmdLine,int nCmdShow)
   if (wi.max)
     nCmdShow = SW_SHOWMAXIMIZED;
 
-  if ((bAlwaysOnTop || flagAlwaysOnTop == 2) && flagAlwaysOnTop != 1)
-    SetWindowPos(hwndMain,HWND_TOPMOST,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE);
-
   if (bTransparentMode)
     SetWindowTransparentMode(hwndMain,TRUE);
 
@@ -1116,6 +1113,9 @@ HWND InitInstance(HINSTANCE hInstance,LPSTR pszCmdLine,int nCmdShow)
 
   UpdateToolbar();
   UpdateStatusbar();
+
+  if ((bAlwaysOnTop || flagAlwaysOnTop == 2) && flagAlwaysOnTop != 1)
+    SetWindowPos(hwndMain,HWND_TOPMOST,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE);
 
   MenuIcons_SetEnabled(hwndMain,bShowMenuIcons);
   MenuScroll_SetEnabled(hwndMain,bScrollMenus);
