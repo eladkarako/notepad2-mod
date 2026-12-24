@@ -553,7 +553,15 @@ void CenterDlgInParent(HWND hDlg)
   GetWindowRect(hDlg,&rcDlg);
 
   hParent = GetParent(hDlg);
-  GetWindowRect(hParent,&rcParent);
+  if (hParent == NULL || !GetWindowRect(hParent,&rcParent)) {
+    hMonitor = MonitorFromWindow(hDlg,MONITOR_DEFAULTTONEAREST);
+    mi.cbSize = sizeof(mi);
+    GetMonitorInfo(hMonitor,&mi);
+    x = mi.rcWork.left + ((mi.rcWork.right - mi.rcWork.left) - (rcDlg.right - rcDlg.left)) / 2;
+    y = mi.rcWork.top + ((mi.rcWork.bottom - mi.rcWork.top) - (rcDlg.bottom - rcDlg.top)) / 2;
+    SetWindowPos(hDlg,NULL,x,y,0,0,SWP_NOZORDER|SWP_NOSIZE);
+    return;
+  }
 
   hMonitor = MonitorFromRect(&rcParent,MONITOR_DEFAULTTONEAREST);
   mi.cbSize = sizeof(mi);

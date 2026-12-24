@@ -17,8 +17,8 @@
       <Configuration>Release</Configuration>
       <Platform>x64</Platform>
     </ProjectConfiguration>
-    <ProjectConfiguration Include="ReleaseV4|x64">
-      <Configuration>ReleaseV4</Configuration>
+    <ProjectConfiguration Include="ReleaseBaseline|x64">
+      <Configuration>ReleaseBaseline</Configuration>
       <Platform>x64</Platform>
     </ProjectConfiguration>
     <ProjectConfiguration Include="Debug|ARM64">
@@ -48,7 +48,7 @@
   <PropertyGroup Condition="'$(Configuration)'=='Debug'" Label="Configuration">
     <UseDebugLibraries>true</UseDebugLibraries>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)'=='Release' or '$(Configuration)'=='ReleaseV4'" Label="Configuration">
+  <PropertyGroup Condition="'$(Configuration)'=='Release' or '$(Configuration)'=='ReleaseBaseline'" Label="Configuration">
     <UseDebugLibraries>false</UseDebugLibraries>
     <WholeProgramOptimization>true</WholeProgramOptimization>
   </PropertyGroup>
@@ -66,10 +66,11 @@
     <OutDir>..\bin\$(Platform)\$(Configuration)\</OutDir>
     <IntDir>..\bin\$(Platform)\$(Configuration)\obj\</IntDir>
     <TargetName>notepad2</TargetName>
+    <TargetName Condition="'$(Configuration)'=='ReleaseBaseline' and '$(Platform)'=='x64'">notepad2_baseline</TargetName>
     <!-- The manifest is embedded through Notepad2.rc (RT_MANIFEST). -->
     <GenerateManifest>false</GenerateManifest>
     <LinkIncremental Condition="'$(Configuration)'=='Debug'">true</LinkIncremental>
-    <LinkIncremental Condition="'$(Configuration)'=='Release' or '$(Configuration)'=='ReleaseV4'">false</LinkIncremental>
+    <LinkIncremental Condition="'$(Configuration)'=='Release' or '$(Configuration)'=='ReleaseBaseline'">false</LinkIncremental>
   </PropertyGroup>
 
   <!-- Common compiler settings -->
@@ -130,7 +131,7 @@
   </ItemDefinitionGroup>
 
   <!-- Release configuration: fast, lean, static, hardened -->
-  <ItemDefinitionGroup Condition="'$(Configuration)'=='Release' or '$(Configuration)'=='ReleaseV4'">
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Release' or '$(Configuration)'=='ReleaseBaseline'">
     <ClCompile>
       <Optimization>MaxSpeed</Optimization>
       <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
@@ -152,9 +153,10 @@
     </Link>
   </ItemDefinitionGroup>
 
-  <!-- x86-64-v4 (AVX-512) Release variant: same aggressive Release profile
-       plus the wider instruction set and global data optimization. -->
-  <ItemDefinitionGroup Condition="'$(Configuration)'=='ReleaseV4'">
+  <!-- x64 Release is the optimized build for newer x64 CPUs: AVX-512 and
+       global data optimization on top of the aggressive Release profile.
+       ReleaseBaseline|x64 keeps the portable x64 baseline ISA. -->
+  <ItemDefinitionGroup Condition="'$(Configuration)'=='Release' and '$(Platform)'=='x64'">
     <ClCompile>
       <EnableEnhancedInstructionSet>AdvancedVectorExtensions512</EnableEnhancedInstructionSet>
       <AdditionalOptions>/Gw %(AdditionalOptions)</AdditionalOptions>
@@ -162,7 +164,7 @@
   </ItemDefinitionGroup>
 
   <!-- Release is a production build: never link incrementally. -->
-  <PropertyGroup Condition="'$(Configuration)'=='Release' or '$(Configuration)'=='ReleaseV4'">
+  <PropertyGroup Condition="'$(Configuration)'=='Release' or '$(Configuration)'=='ReleaseBaseline'">
     <LinkIncremental>false</LinkIncremental>
   </PropertyGroup>
 
@@ -190,7 +192,7 @@
     <ClCompile Include="ScintillaBridge.cpp" />
     <ClCompile Include="Styles.c" />
     <ClCompile Include="Worker.c" />
-    <ClCompile Include="..\mimalloc\NP2Mimalloc.c" Condition="'$(Configuration)'=='Release' or '$(Configuration)'=='ReleaseV4'">
+    <ClCompile Include="..\mimalloc\NP2Mimalloc.c" Condition="'$(Configuration)'=='Release' or '$(Configuration)'=='ReleaseBaseline'">
       <CompileAs>CompileAsCpp</CompileAs>
     </ClCompile>
   </ItemGroup>

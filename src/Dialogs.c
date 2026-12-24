@@ -109,30 +109,63 @@ int MsgBox(int iType,UINT uIdMsg,...)
 
 //=============================================================================
 //
+//  CmdLineHelpDlgProc()
+//
+static INT_PTR CALLBACK CmdLineHelpDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
+{
+  switch (umsg) {
+    case WM_INITDIALOG:
+      {
+        WCHAR szText[8192];
+        WCHAR szDisplay[8192];
+        int i;
+        int j = 0;
+        szText[0] = L'\0';
+        GetString(IDS_CMDLINEHELP,szText,COUNTOF(szText));
+        for (i = 0; szText[i] != L'\0' && j < COUNTOF(szDisplay) - 2; i++) {
+          if (szText[i] == L'\n' && (i == 0 || szText[i-1] != L'\r'))
+            szDisplay[j++] = L'\r';
+          szDisplay[j++] = szText[i];
+        }
+        szDisplay[j] = L'\0';
+        SetDlgItemText(hwnd,IDC_CMDLINEHELPTEXT,szDisplay);
+        SendDlgItemMessage(hwnd,IDC_CMDLINEHELPTEXT,WM_SETFONT,
+                           (WPARAM)GetStockObject(ANSI_FIXED_FONT),TRUE);
+        SendDlgItemMessage(hwnd,IDC_CMDLINEHELPTEXT,EM_SETSEL,0,0);
+        CenterDlgInParent(hwnd);
+      }
+      return TRUE;
+
+    case WM_COMMAND:
+      switch (LOWORD(wParam)) {
+        case IDC_CMDLINEHELPCOPY:
+          SendDlgItemMessage(hwnd,IDC_CMDLINEHELPTEXT,EM_SETSEL,0,-1);
+          SendDlgItemMessage(hwnd,IDC_CMDLINEHELPTEXT,WM_COPY,0,0);
+          SendDlgItemMessage(hwnd,IDC_CMDLINEHELPTEXT,EM_SETSEL,0,0);
+          return TRUE;
+        case IDOK:
+        case IDCANCEL:
+          EndDialog(hwnd,IDOK);
+          return TRUE;
+      }
+      return FALSE;
+
+    case WM_CLOSE:
+      EndDialog(hwnd,IDOK);
+      return TRUE;
+  }
+  return FALSE;
+}
+
+
+//=============================================================================
+//
 //  DisplayCmdLineHelp()
 //
 void DisplayCmdLineHelp(HWND hwnd)
 {
-  MSGBOXPARAMS mbp;
-
-  WCHAR szTitle[32];
-  WCHAR szText[2048];
-
-  GetString(IDS_APPTITLE,szTitle,COUNTOF(szTitle));
-  GetString(IDS_CMDLINEHELP,szText,COUNTOF(szText));
-
-  mbp.cbSize = sizeof(MSGBOXPARAMS);
-  mbp.hwndOwner = hwnd;
-  mbp.hInstance = g_hInstance;
-  mbp.lpszText = szText;
-  mbp.lpszCaption = szTitle;
-  mbp.dwStyle = MB_OK | MB_USERICON | MB_SETFOREGROUND;
-  mbp.lpszIcon = MAKEINTRESOURCE(IDR_MAINWND);
-  mbp.dwContextHelpId = 0;
-  mbp.lpfnMsgBoxCallback = NULL;
-  mbp.dwLanguageId = MAKELANGID(LANG_NEUTRAL,SUBLANG_NEUTRAL);
-
-  MessageBoxIndirect(&mbp);
+  ThemedDialogBox(g_hInstance,MAKEINTRESOURCE(IDD_CMDLINEHELP),
+                  hwnd,CmdLineHelpDlgProc);
 }
 
 
@@ -197,28 +230,160 @@ BOOL GetDirectory(HWND hwndParent,int iTitle,LPWSTR pszFolder,LPCWSTR pszBase,BO
 
 //=============================================================================
 //
-//  Catch the o - tiny About easter egg
+//  Snake - tiny About easter egg
 //
+#define GAME_SNAKE_MAX 1024
+#define GAME_CELL_SIZE 14
+#define GAME_TIMER_ID 1
+#define GAME_TIMER_MS 130
+#define GAME_HINT_START L"Arrow keys or WASD to move. Eat the food!"
+#define GAME_HINT_OVER L"Game over! Press Space or Enter to restart."
+
 static RECT g_rcGameField;
-static POINT g_ptGameO;
+static int g_iGameCellSize;
+static int g_iGameCols;
+static int g_iGameRows;
+static int g_iGameOriginX;
+static int g_iGameOriginY;
+static POINT g_ptGameSnake[GAME_SNAKE_MAX];
+static int g_iGameSnakeLength;
+static int g_iGameDirX;
+static int g_iGameDirY;
+static int g_iGameNextDirX;
+static int g_iGameNextDirY;
+static POINT g_ptGameFood;
 static int g_iGameScore;
+static BOOL g_bGameOver;
 static BOOL g_bGameWon;
 
-static void GameMoveO(void)
+static void GameUpdateScore(HWND hwnd)
 {
-  int width = g_rcGameField.right - g_rcGameField.left;
-  int height = g_rcGameField.bottom - g_rcGameField.top;
-  int margin = 10;
+  WCHAR scoreText[32];
+  wsprintf(scoreText,L"Score: %d",g_iGameScore);
+  SetDlgItemText(hwnd,IDC_GAMESCORE,scoreText);
+}
 
-  if (width > margin * 2 + 4)
-    g_ptGameO.x = g_rcGameField.left + margin + rand() % (width - margin * 2);
-  else
-    g_ptGameO.x = (g_rcGameField.left + g_rcGameField.right) / 2;
+static void GamePlaceFood(void)
+{
+  int attempts;
+  int maxAttempts = g_iGameCols * g_iGameRows * 4 + 16;
 
-  if (height > margin * 2 + 4)
-    g_ptGameO.y = g_rcGameField.top + margin + rand() % (height - margin * 2);
-  else
-    g_ptGameO.y = (g_rcGameField.top + g_rcGameField.bottom) / 2;
+  g_ptGameFood.x = 0;
+  g_ptGameFood.y = 0;
+  for (attempts = 0; attempts < maxAttempts; attempts++) {
+    int x = rand() % g_iGameCols;
+    int y = rand() % g_iGameRows;
+    int i;
+    BOOL bOccupied = FALSE;
+
+    for (i = 0; i < g_iGameSnakeLength; i++) {
+      if (g_ptGameSnake[i].x == x && g_ptGameSnake[i].y == y) {
+        bOccupied = TRUE;
+        break;
+      }
+    }
+    if (!bOccupied) {
+      g_ptGameFood.x = x;
+      g_ptGameFood.y = y;
+      return;
+    }
+  }
+
+  // No free cell left: the snake fills the field.
+  g_bGameWon = TRUE;
+}
+
+static void GameReset(HWND hwnd)
+{
+  int x = g_iGameCols / 2;
+  int y = g_iGameRows / 2;
+  int i;
+
+  g_iGameSnakeLength = 3;
+  for (i = 0; i < g_iGameSnakeLength; i++) {
+    g_ptGameSnake[i].x = x - i;
+    g_ptGameSnake[i].y = y;
+  }
+  g_iGameDirX = 1;
+  g_iGameDirY = 0;
+  g_iGameNextDirX = 1;
+  g_iGameNextDirY = 0;
+  g_iGameScore = 0;
+  g_bGameOver = FALSE;
+  g_bGameWon = FALSE;
+  GamePlaceFood();
+  GameUpdateScore(hwnd);
+  SetDlgItemText(hwnd,IDC_GAMEHINT,GAME_HINT_START);
+  KillTimer(hwnd,GAME_TIMER_ID);
+  SetTimer(hwnd,GAME_TIMER_ID,GAME_TIMER_MS,NULL);
+  InvalidateRect(hwnd,&g_rcGameField,FALSE);
+}
+
+static void GameStep(HWND hwnd)
+{
+  POINT newHead;
+  BOOL bEating;
+  int i;
+
+  if (g_bGameOver || g_bGameWon)
+    return;
+
+  g_iGameDirX = g_iGameNextDirX;
+  g_iGameDirY = g_iGameNextDirY;
+
+  newHead.x = g_ptGameSnake[0].x + g_iGameDirX;
+  newHead.y = g_ptGameSnake[0].y + g_iGameDirY;
+
+  if (newHead.x < 0 || newHead.x >= g_iGameCols ||
+      newHead.y < 0 || newHead.y >= g_iGameRows) {
+    g_bGameOver = TRUE;
+    KillTimer(hwnd,GAME_TIMER_ID);
+    SetDlgItemText(hwnd,IDC_GAMEHINT,GAME_HINT_OVER);
+    return;
+  }
+
+  bEating = (newHead.x == g_ptGameFood.x && newHead.y == g_ptGameFood.y);
+  for (i = 0; i < g_iGameSnakeLength - (bEating ? 0 : 1); i++) {
+    if (g_ptGameSnake[i].x == newHead.x &&
+        g_ptGameSnake[i].y == newHead.y) {
+      g_bGameOver = TRUE;
+      KillTimer(hwnd,GAME_TIMER_ID);
+      SetDlgItemText(hwnd,IDC_GAMEHINT,GAME_HINT_OVER);
+      return;
+    }
+  }
+
+  if (bEating) {
+    if (g_iGameSnakeLength < GAME_SNAKE_MAX) {
+      for (i = g_iGameSnakeLength; i > 0; i--)
+        g_ptGameSnake[i] = g_ptGameSnake[i-1];
+      g_iGameSnakeLength++;
+    }
+    else {
+      for (i = g_iGameSnakeLength - 1; i > 0; i--)
+        g_ptGameSnake[i] = g_ptGameSnake[i-1];
+    }
+    g_ptGameSnake[0] = newHead;
+    g_iGameScore++;
+    GameUpdateScore(hwnd);
+    if (g_iGameSnakeLength >= g_iGameCols * g_iGameRows) {
+      g_bGameWon = TRUE;
+      KillTimer(hwnd,GAME_TIMER_ID);
+      SetDlgItemText(hwnd,IDC_GAMEHINT,L"You win! Press Space or Enter to restart.");
+      return;
+    }
+    GamePlaceFood();
+    if (g_bGameWon) {
+      KillTimer(hwnd,GAME_TIMER_ID);
+      SetDlgItemText(hwnd,IDC_GAMEHINT,L"You win! Press Space or Enter to restart.");
+      return;
+    }
+  }
+  else {
+    for (i = g_iGameSnakeLength - 1; i > 0; i--)
+      g_ptGameSnake[i] = g_ptGameSnake[i-1];
+    g_ptGameSnake[0] = newHead;
+  }
 }
 
 static INT_PTR CALLBACK GameDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
@@ -229,9 +394,10 @@ static INT_PTR CALLBACK GameDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPa
         RECT rcHint;
         RECT rcButton;
         RECT rcClient;
+        int fieldWidth;
+        int fieldHeight;
+        int cell = GAME_CELL_SIZE;
 
-        g_iGameScore = 0;
-        g_bGameWon = FALSE;
         srand(GetTickCount());
 
         GetClientRect(hwnd,&rcClient);
@@ -248,17 +414,37 @@ static INT_PTR CALLBACK GameDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPa
           g_rcGameField.top = rcHint.bottom + 2;
           g_rcGameField.bottom = rcButton.top - 2;
         }
+        if (g_rcGameField.right <= g_rcGameField.left + 16) {
+          g_rcGameField.left = 4;
+          g_rcGameField.right = rcClient.right - 4;
+        }
 
-        GameMoveO();
-        SetDlgItemText(hwnd,IDC_GAMESCORE,L"0 / 5");
-        SetTimer(hwnd,1,800,NULL);
+        fieldWidth = g_rcGameField.right - g_rcGameField.left;
+        fieldHeight = g_rcGameField.bottom - g_rcGameField.top;
+        if (fieldWidth < cell * 10 || fieldHeight < cell * 8)
+          cell = 10;
+        g_iGameCellSize = cell;
+        g_iGameCols = fieldWidth / cell;
+        g_iGameRows = fieldHeight / cell;
+        if (g_iGameCols < 4)
+          g_iGameCols = 4;
+        if (g_iGameRows < 4)
+          g_iGameRows = 4;
+        g_iGameOriginX = g_rcGameField.left + (fieldWidth - g_iGameCols * cell) / 2;
+        g_iGameOriginY = g_rcGameField.top + (fieldHeight - g_iGameRows * cell) / 2;
+
+        GameReset(hwnd);
+        SetFocus(hwnd);
         CenterDlgInParent(hwnd);
       }
       return TRUE;
 
+    case WM_GETDLGCODE:
+      return DLGC_WANTARROWS | DLGC_WANTCHARS | DLGC_WANTALLKEYS;
+
     case WM_TIMER:
-      if (wParam == 1 && !g_bGameWon) {
-        GameMoveO();
+      if (wParam == GAME_TIMER_ID) {
+        GameStep(hwnd);
         InvalidateRect(hwnd,&g_rcGameField,FALSE);
       }
       return TRUE;
@@ -268,9 +454,8 @@ static INT_PTR CALLBACK GameDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPa
         PAINTSTRUCT ps;
         HDC hdc;
         HBRUSH hbr;
-        RECT rcO;
-        HFONT hFont;
-        HFONT hOldFont;
+        RECT rc;
+        int i;
 
         hdc = BeginPaint(hwnd,&ps);
         if (hdc != NULL) {
@@ -280,42 +465,67 @@ static INT_PTR CALLBACK GameDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPa
             DeleteObject(hbr);
           }
           FrameRect(hdc,&g_rcGameField,(HBRUSH)GetStockObject(GRAY_BRUSH));
-          SetBkMode(hdc,TRANSPARENT);
-          SetTextColor(hdc,g_bGameWon ? GetSysColor(COLOR_GRAYTEXT) : GetSysColor(COLOR_WINDOWTEXT));
-          hFont = (HFONT)SendMessage(hwnd,WM_GETFONT,0,0);
-          if (hFont == NULL)
-            hFont = (HFONT)GetStockObject(DEFAULT_GUI_FONT);
-          hOldFont = (HFONT)SelectObject(hdc,hFont);
-          SetRect(&rcO,g_ptGameO.x - 10,g_ptGameO.y - 10,
-                  g_ptGameO.x + 10,g_ptGameO.y + 10);
-          DrawTextW(hdc,L"o",1,&rcO,DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-          SelectObject(hdc,hOldFont);
+
+          SetRect(&rc,
+            g_iGameOriginX + g_ptGameFood.x * g_iGameCellSize + 2,
+            g_iGameOriginY + g_ptGameFood.y * g_iGameCellSize + 2,
+            g_iGameOriginX + (g_ptGameFood.x + 1) * g_iGameCellSize - 2,
+            g_iGameOriginY + (g_ptGameFood.y + 1) * g_iGameCellSize - 2);
+          hbr = CreateSolidBrush(RGB(200,48,48));
+          if (hbr != NULL) {
+            SelectObject(hdc,hbr);
+            Ellipse(hdc,rc.left,rc.top,rc.right,rc.bottom);
+            DeleteObject(hbr);
+          }
+
+          for (i = g_iGameSnakeLength - 1; i >= 0; i--) {
+            SetRect(&rc,
+              g_iGameOriginX + g_ptGameSnake[i].x * g_iGameCellSize + 1,
+              g_iGameOriginY + g_ptGameSnake[i].y * g_iGameCellSize + 1,
+              g_iGameOriginX + (g_ptGameSnake[i].x + 1) * g_iGameCellSize - 1,
+              g_iGameOriginY + (g_ptGameSnake[i].y + 1) * g_iGameCellSize - 1);
+            hbr = CreateSolidBrush(i == 0 ? RGB(32,128,48) : RGB(72,168,88));
+            if (hbr != NULL) {
+              FillRect(hdc,&rc,hbr);
+              DeleteObject(hbr);
+            }
+          }
         }
         EndPaint(hwnd,&ps);
       }
       return TRUE;
 
-    case WM_LBUTTONDOWN:
+    case WM_KEYDOWN:
       {
-        int x = (int)(short)LOWORD(lParam);
-        int y = (int)(short)HIWORD(lParam);
-        WCHAR scoreText[32];
+        BOOL bRestart = (wParam == VK_SPACE || wParam == VK_RETURN);
 
-        if (!g_bGameWon &&
-            x >= g_ptGameO.x - 12 && x <= g_ptGameO.x + 12 &&
-            y >= g_ptGameO.y - 12 && y <= g_ptGameO.y + 12) {
-          g_iGameScore++;
-          if (g_iGameScore >= 5) {
-            g_bGameWon = TRUE;
-            KillTimer(hwnd,1);
-            SetDlgItemText(hwnd,IDC_GAMEHINT,L"You caught all five o's!");
+        if (wParam == VK_ESCAPE) {
+          EndDialog(hwnd,IDOK);
+          return TRUE;
+        }
+        if (bRestart && (g_bGameOver || g_bGameWon)) {
+          GameReset(hwnd);
+          return TRUE;
+        }
+        if (!g_bGameOver && !g_bGameWon) {
+          switch (wParam) {
+            case VK_LEFT:
+            case L'A':
+              if (g_iGameDirX != 1) { g_iGameNextDirX = -1; g_iGameNextDirY = 0; }
+              break;
+            case VK_RIGHT:
+            case L'D':
+              if (g_iGameDirX != -1) { g_iGameNextDirX = 1; g_iGameNextDirY = 0; }
+              break;
+            case VK_UP:
+            case L'W':
+              if (g_iGameDirY != 1) { g_iGameNextDirX = 0; g_iGameNextDirY = -1; }
+              break;
+            case VK_DOWN:
+            case L'S':
+              if (g_iGameDirY != -1) { g_iGameNextDirX = 0; g_iGameNextDirY = 1; }
+              break;
           }
-          else {
-            GameMoveO();
-          }
-          wsprintf(scoreText,L"%d / 5",g_iGameScore);
-          SetDlgItemText(hwnd,IDC_GAMESCORE,scoreText);
-          InvalidateRect(hwnd,&g_rcGameField,FALSE);
         }
       }
       return TRUE;
@@ -326,7 +536,7 @@ static INT_PTR CALLBACK GameDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPa
       return TRUE;
 
     case WM_DESTROY:
-      KillTimer(hwnd,1);
+      KillTimer(hwnd,GAME_TIMER_ID);
       return TRUE;
   }
   return FALSE;

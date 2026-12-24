@@ -691,15 +691,28 @@ BEGIN
     CONTROL         "",IDC_EMAIL,"SysLink",WS_TABSTOP,45,117,200,10
 END
 
-IDD_GAME DIALOGEX 0, 0, 200, 100
+IDD_GAME DIALOGEX 0, 0, 260, 160
 STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | DS_NOFAILCREATE | WS_POPUP |
     WS_CAPTION | WS_SYSMENU
-CAPTION "Catch the o"
+CAPTION "Snake"
 FONT 8, "MS Shell Dlg", 0, 0, 0x0
 BEGIN
-    LTEXT           "Click the moving o five times to win.",IDC_GAMEHINT,7,7,145,8
-    RTEXT           "0 / 5",IDC_GAMESCORE,154,7,39,8
-    DEFPUSHBUTTON   "Close",IDCANCEL,143,80,50,14
+    LTEXT           "Arrow keys or WASD to move. Eat the food!",IDC_GAMEHINT,7,7,190,8
+    RTEXT           "Score: 0",IDC_GAMESCORE,200,7,53,8
+    DEFPUSHBUTTON   "Close",IDCANCEL,203,139,50,14
+END
+
+IDD_CMDLINEHELP DIALOGEX 0, 0, 360, 230
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | DS_NOFAILCREATE | WS_POPUP |
+    WS_CAPTION | WS_SYSMENU
+CAPTION "Command Line Help"
+FONT 8, "MS Shell Dlg", 0, 0, 0x0
+BEGIN
+    EDITTEXT        IDC_CMDLINEHELPTEXT,7,7,346,193,ES_MULTILINE | ES_READONLY |
+                    ES_AUTOVSCROLL | ES_AUTOHSCROLL | WS_VSCROLL | WS_HSCROLL |
+                    WS_TABSTOP
+    PUSHBUTTON      "&Copy",IDC_CMDLINEHELPCOPY,246,207,50,14
+    DEFPUSHBUTTON   "Close",IDCANCEL,302,207,50,14
 END
 
 IDD_FIND DIALOGEX 0, 0, 272, 101
@@ -1689,7 +1702,7 @@ END
 
 STRINGTABLE
 BEGIN
-    IDS_CMDLINEHELP         "Command Line Help\n\nfile\tMust be the last argument, no quoted spaces by default.\n+\tAccept multiple file arguments (with quoted spaces).\n-\tAccept single file argument (without quoted spaces).\n.\tEncoding (/ansi, /unicode, /unicodebe, /utf8, /utf8sig).\n.\tLine ending mode (/crlf, /lf, /cr).\n/e\tFile source encoding.\n/g\tJump to specified position (/g -1 end of file).\n/m\tMatch specified text (/m- last, /mr regex, /mb backslash).\n/l\tAuto-reload modified files.\n/q\tForce creation of new files without prompt.\n/s\tSelect specified syntax scheme.\n/d\tSelect default text scheme.\n/h\tSelect Web Source Code scheme.\n/x\tSelect XML Document scheme.\n/c\tOpen new window and paste clipboard contents.\n/b\tOpen new paste board to collect clipboard entries.\n/n\tAlways open a new window (/ns single file instance).\n/r\tReuse window (/rs single file instance).\n/p\tSet window position and size (/p0, /ps, /pf,l,t,r,b,m).\n/t\tSet window title.\n/i\tStart as tray icon.\n/o\tKeep window on top.\n/f\tSpecify ini-file (/f0 no ini-file).\n/u\tLaunch with elevated privileges.\n/z\tSkip next (usable for registry-based Notepad replacement).\n\nFork maintained by Elad Karako - https://github.com/eladkarako/notepad2-mod"
+    IDS_CMDLINEHELP         "Command Line Help\n\nShort options accept / or -; long options use --name (case-insensitive).\nValue options accept --name=value or --name value.\n\nfile       File to open; must be the last argument (quote paths with spaces).\n+          Accept multiple file arguments (with quoted spaces); --multi-file.\n-          Accept one file argument without quoted spaces; --single-file.\n/a /ansi   Encoding: ANSI (--ansi, --mbcs).\n/w /unicode  Encoding: Unicode (--unicode, --utf16).\n             Unicode BE: --unicodebe, --utf16be.\n             UTF-8: --utf8 (--utf-8).\n             UTF-8 with signature: --utf8sig (--utf8-signature).\n/crlf      Line ending mode: CR+LF (--crlf, --cr+lf).\n/lf        Line ending mode: LF (--lf).\n/cr        Line ending mode: CR (--cr).\n/e NAME    File source encoding; --encoding NAME.\n/g LINE[,COL]  Jump to position (-1 = end of file); --goto LINE[,COL].\n/m TEXT    Match specified text; --match TEXT.\n/m- TEXT   Match last/backward; --match-last TEXT (--match-up).\n/mr TEXT   Match with regular expressions; --match-regex TEXT.\n/mb TEXT   Match with backslash translation; --match-backslash TEXT.\n/l         Auto-reload modified files; --auto-reload, --no-auto-reload.\n/q         Create new files without prompt; --quiet.\n/s NAME    Select syntax scheme; --scheme NAME.\n/d         Select default text scheme; --default.\n/h         Select Web Source Code scheme; --html.\n/x         Select XML Document scheme; --xml.\n/c         Open new window and paste clipboard contents; --clipboard.\n/b         Open paste board to collect clipboard entries; --pasteboard.\n/n         Always open a new window; --new (--new-instance).\n/ns        Open a new single-file instance; --new-single.\n/r         Reuse window; --reuse.\n/rs        Reuse window with a single file instance; --reuse-single.\n/p ...     Set window position and size;\n           --position X,Y,CX,CY[,MAX] or --position default|left|right|FLTRBM,\n           --position-default, --position-left, --position-right.\n/t TEXT    Set window title; --title TEXT.\n/i         Start as tray icon; --tray.\n/o         Keep window on top; --always-on-top (--on-top), --no-always-on-top.\n/f FILE    Specify ini-file; --ini FILE; --no-ini disables the ini-file.\n/u         Launch with elevated privileges; --elevated (--admin).\n/z         Skip next argument (registry-based Notepad replacement); --skip-next.\n/appid=ID  Set application user model ID; --appid=ID (or --appid ID).\n/sysmru=1  Use system MRU list; --sysmru=1.\n/?         Show this help; --help.\n\nFork maintained by Elad Karako - https://github.com/eladkarako/notepad2-mod"
 END
 
 STRINGTABLE

@@ -109,6 +109,7 @@
 #define IDD_DATETIMEFORMAT              129
 #define IDD_GAME                        130
 #define IDD_DPISCALE                    131
+#define IDD_CMDLINEHELP                 132
 #define IDC_BACKSLASHHELP               151
 #define IDC_REGEXPHELP                  152
 #define IDC_WILDCARDHELP                153
@@ -133,6 +134,8 @@
 #define IDC_AUTHORLINK2                 307
 #define IDC_GAMEHINT                    308
 #define IDC_GAMESCORE                   309
+#define IDC_CMDLINEHELPTEXT             310
+#define IDC_CMDLINEHELPCOPY             311
 #define IDS_APPTITLE                    10000
 #define IDS_APPTITLE_ELEVATED           10001
 #define IDS_APPTITLE_PASTEBOARD         10002

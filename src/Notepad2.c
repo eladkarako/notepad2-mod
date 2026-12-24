@@ -6469,6 +6469,361 @@ void ParseCommandLine()
       bIsFileArg = TRUE;
     }
 
+    // long options: --name, --name=value or --name value
+    else if (!bIsFileArg && lp1[0] == L'-' && lp1[1] == L'-' && lp1[2] != L'\0')
+    {
+      LPWSTR lpOpt = lp1 + 2;
+      LPWSTR lpValue = StrChr(lpOpt,L'=');
+      LPWSTR lpArg = NULL;
+      BOOL bHasInlineValue = FALSE;
+
+      if (lpValue != NULL) {
+        *lpValue = L'\0';
+        lpValue++;
+        lpArg = lpValue;
+        bHasInlineValue = TRUE;
+      }
+
+      // Encoding
+      if (lstrcmpi(lpOpt,L"ansi") == 0 || lstrcmpi(lpOpt,L"mbcs") == 0)
+        flagSetEncoding = IDM_ENCODING_ANSI-IDM_ENCODING_ANSI + 1;
+      else if (lstrcmpi(lpOpt,L"unicode") == 0 || lstrcmpi(lpOpt,L"utf16") == 0 ||
+               lstrcmpi(lpOpt,L"utf-16") == 0)
+        flagSetEncoding = IDM_ENCODING_UNICODE-IDM_ENCODING_ANSI + 1;
+      else if (lstrcmpi(lpOpt,L"unicodebe") == 0 || lstrcmpi(lpOpt,L"unicode-be") == 0 ||
+               lstrcmpi(lpOpt,L"utf16be") == 0 || lstrcmpi(lpOpt,L"utf-16be") == 0)
+        flagSetEncoding = IDM_ENCODING_UNICODEREV-IDM_ENCODING_ANSI + 1;
+      else if (lstrcmpi(lpOpt,L"utf8") == 0 || lstrcmpi(lpOpt,L"utf-8") == 0)
+        flagSetEncoding = IDM_ENCODING_UTF8-IDM_ENCODING_ANSI + 1;
+      else if (lstrcmpi(lpOpt,L"utf8sig") == 0 || lstrcmpi(lpOpt,L"utf-8sig") == 0 ||
+               lstrcmpi(lpOpt,L"utf8signature") == 0 || lstrcmpi(lpOpt,L"utf-8signature") == 0 ||
+               lstrcmpi(lpOpt,L"utf8-signature") == 0 || lstrcmpi(lpOpt,L"utf-8-signature") == 0)
+        flagSetEncoding = IDM_ENCODING_UTF8SIGN-IDM_ENCODING_ANSI + 1;
+
+      // EOL mode
+      else if (lstrcmpi(lpOpt,L"crlf") == 0 || lstrcmpi(lpOpt,L"cr+lf") == 0)
+        flagSetEOLMode = IDM_LINEENDINGS_CRLF-IDM_LINEENDINGS_CRLF + 1;
+      else if (lstrcmpi(lpOpt,L"lf") == 0)
+        flagSetEOLMode = IDM_LINEENDINGS_LF-IDM_LINEENDINGS_CRLF + 1;
+      else if (lstrcmpi(lpOpt,L"cr") == 0)
+        flagSetEOLMode = IDM_LINEENDINGS_CR-IDM_LINEENDINGS_CRLF + 1;
+
+      // Shell integration
+      else if (lstrcmpi(lpOpt,L"appid") == 0) {
+        if (!bHasInlineValue && ExtractFirstArgument(lp2,lp1,lp2))
+          lpArg = lp1;
+        if (lpArg != NULL) {
+          StrCpyN(g_wchAppUserModelID,lpArg,COUNTOF(g_wchAppUserModelID));
+          StrTrim(g_wchAppUserModelID,L" ");
+          if (lstrlen(g_wchAppUserModelID) == 0)
+            lstrcpy(g_wchAppUserModelID,L"(default)");
+        }
+      }
+      else if (lstrcmpi(lpOpt,L"sysmru") == 0) {
+        WCHAR wch[8] = L"";
+        if (!bHasInlineValue && ExtractFirstArgument(lp2,lp1,lp2))
+          lpArg = lp1;
+        if (lpArg != NULL)
+          StrCpyN(wch,lpArg,COUNTOF(wch));
+        StrTrim(wch,L" ");
+        if (*wch == L'1')
+          flagUseSystemMRU = 2;
+        else
+          flagUseSystemMRU = 1;
+      }
+
+      // Window instance handling
+      else if (lstrcmpi(lpOpt,L"new") == 0 || lstrcmpi(lpOpt,L"new-instance") == 0) {
+        flagReuseWindow = 0;
+        flagNoReuseWindow = 1;
+        flagSingleFileInstance = 0;
+      }
+      else if (lstrcmpi(lpOpt,L"new-single") == 0) {
+        flagReuseWindow = 0;
+        flagNoReuseWindow = 1;
+        flagSingleFileInstance = 1;
+      }
+      else if (lstrcmpi(lpOpt,L"reuse") == 0) {
+        flagReuseWindow = 1;
+        flagNoReuseWindow = 0;
+        flagSingleFileInstance = 0;
+      }
+      else if (lstrcmpi(lpOpt,L"reuse-single") == 0) {
+        flagReuseWindow = 1;
+        flagNoReuseWindow = 0;
+        flagSingleFileInstance = 1;
+      }
+
+      // Settings file
+      else if (lstrcmpi(lpOpt,L"ini") == 0) {
+        if (!bHasInlineValue && ExtractFirstArgument(lp2,lp1,lp2))
+          lpArg = lp1;
+        if (lpArg != NULL) {
+          StrCpyN(szIniFile,lpArg,COUNTOF(szIniFile));
+          TrimString(szIniFile);
+          PathUnquoteSpacesLong(szIniFile);
+        }
+      }
+      else if (lstrcmpi(lpOpt,L"no-ini") == 0)
+        lstrcpy(szIniFile,L"*?");
+
+      // Window behaviour
+      else if (lstrcmpi(lpOpt,L"tray") == 0)
+        flagStartAsTrayIcon = 1;
+      else if (lstrcmpi(lpOpt,L"always-on-top") == 0 || lstrcmpi(lpOpt,L"on-top") == 0) {
+        if (bHasInlineValue && (lstrcmpi(lpValue,L"0") == 0 ||
+            lstrcmpi(lpValue,L"off") == 0 || lstrcmpi(lpValue,L"false") == 0))
+          flagAlwaysOnTop = 1;
+        else
+          flagAlwaysOnTop = 2;
+      }
+      else if (lstrcmpi(lpOpt,L"no-always-on-top") == 0)
+        flagAlwaysOnTop = 1;
+      else if (lstrcmpi(lpOpt,L"position-default") == 0) {
+        flagPosParam = 1;
+        flagDefaultPos = 1;
+      }
+      else if (lstrcmpi(lpOpt,L"position-right") == 0) {
+        flagPosParam = 1;
+        flagDefaultPos = 2;
+      }
+      else if (lstrcmpi(lpOpt,L"position-left") == 0) {
+        flagPosParam = 1;
+        flagDefaultPos = 3;
+      }
+      else if (lstrcmpi(lpOpt,L"position") == 0 || lstrcmpi(lpOpt,L"pos") == 0) {
+        if (!bHasInlineValue && ExtractFirstArgument(lp2,lp1,lp2))
+          lpArg = lp1;
+        if (lpArg != NULL && *lpArg != L'\0') {
+          if (lstrcmpi(lpArg,L"0") == 0 || lstrcmpi(lpArg,L"o") == 0) {
+            flagPosParam = 1;
+            flagDefaultPos = 1;
+          }
+          else if (lstrcmpi(lpArg,L"d") == 0 || lstrcmpi(lpArg,L"s") == 0 ||
+                   lstrcmpi(lpArg,L"default") == 0) {
+            flagPosParam = 1;
+            flagDefaultPos = 2;
+          }
+          else if (lstrcmpi(lpArg,L"left") == 0) {
+            flagPosParam = 1;
+            flagDefaultPos = 3;
+          }
+          else if (lstrcmpi(lpArg,L"right") == 0) {
+            flagPosParam = 1;
+            flagDefaultPos = 2;
+          }
+          else if (StrChr(lpArg,L',') != NULL || *lpArg == L'-' ||
+                   (*lpArg >= L'0' && *lpArg <= L'9')) {
+            int itok =
+              swscanf(lpArg,L"%i,%i,%i,%i,%i",&wi.x,&wi.y,&wi.cx,&wi.cy,&wi.max);
+            if (itok == 4 || itok == 5) { // scan successful
+              flagPosParam = 1;
+              flagDefaultPos = 0;
+              if (wi.cx < 1) wi.cx = CW_USEDEFAULT;
+              if (wi.cy < 1) wi.cy = CW_USEDEFAULT;
+              if (wi.max) wi.max = 1;
+              if (itok == 4) wi.max = 0;
+            }
+          }
+          else {
+            LPWSTR p = lpArg;
+            BOOL bAny = FALSE;
+            flagPosParam = 1;
+            flagDefaultPos = 0;
+            while (*p) {
+              switch (*CharUpper(p)) {
+                case L'F':
+                  flagDefaultPos &= ~(4|8|16|32);
+                  flagDefaultPos |= 64;
+                  bAny = TRUE;
+                  break;
+                case L'L':
+                  flagDefaultPos &= ~(8|64);
+                  flagDefaultPos |= 4;
+                  bAny = TRUE;
+                  break;
+                case L'R':
+                  flagDefaultPos &= ~(4|64);
+                  flagDefaultPos |= 8;
+                  bAny = TRUE;
+                  break;
+                case L'T':
+                  flagDefaultPos &= ~(32|64);
+                  flagDefaultPos |= 16;
+                  bAny = TRUE;
+                  break;
+                case L'B':
+                  flagDefaultPos &= ~(16|64);
+                  flagDefaultPos |= 32;
+                  bAny = TRUE;
+                  break;
+                case L'M':
+                  if (flagDefaultPos == 0)
+                    flagDefaultPos |= 64;
+                  flagDefaultPos |= 128;
+                  bAny = TRUE;
+                  break;
+              }
+              p = CharNext(p);
+            }
+            if (!bAny)
+              flagPosParam = 0;
+          }
+        }
+      }
+
+      // Title and clipboard
+      else if (lstrcmpi(lpOpt,L"title") == 0) {
+        if (!bHasInlineValue && ExtractFirstArgument(lp2,lp1,lp2))
+          lpArg = lp1;
+        if (lpArg != NULL) {
+          StrCpyN(szTitleExcerpt,lpArg,COUNTOF(szTitleExcerpt));
+          fKeepTitleExcerpt = 1;
+        }
+      }
+      else if (lstrcmpi(lpOpt,L"clipboard") == 0)
+        flagNewFromClipboard = 1;
+      else if (lstrcmpi(lpOpt,L"pasteboard") == 0 || lstrcmpi(lpOpt,L"paste-board") == 0)
+        flagPasteBoard = 1;
+
+      // Encoding and navigation
+      else if (lstrcmpi(lpOpt,L"encoding") == 0) {
+        if (!bHasInlineValue && ExtractFirstArgument(lp2,lp1,lp2))
+          lpArg = lp1;
+        if (lpArg != NULL) {
+          if (lpEncodingArg)
+            LocalFree(lpEncodingArg);
+          lpEncodingArg = StrDup(lpArg);
+        }
+      }
+      else if (lstrcmpi(lpOpt,L"goto") == 0 || lstrcmpi(lpOpt,L"goto-line") == 0) {
+        if (!bHasInlineValue && ExtractFirstArgument(lp2,lp1,lp2))
+          lpArg = lp1;
+        if (lpArg != NULL) {
+          int itok =
+            swscanf(lpArg,L"%i,%i",&iInitialLine,&iInitialColumn);
+          if (itok == 1 || itok == 2) { // scan successful
+            flagJumpTo = 1;
+          }
+        }
+      }
+      else if (StrCmpNI(lpOpt,L"match",CSTRLEN(L"match")) == 0 &&
+               (lpOpt[CSTRLEN(L"match")] == L'\0' || lpOpt[CSTRLEN(L"match")] == L'-')) {
+        BOOL bFindUp = FALSE;
+        BOOL bRegex = FALSE;
+        BOOL bTransBS = FALSE;
+        if (lstrcmpi(lpOpt,L"match-last") == 0 || lstrcmpi(lpOpt,L"match-up") == 0 ||
+            lstrcmpi(lpOpt,L"match-regex-last") == 0 ||
+            lstrcmpi(lpOpt,L"match-backslash-last") == 0 ||
+            lstrcmpi(lpOpt,L"match-regex-backslash-last") == 0 ||
+            lstrcmpi(lpOpt,L"match-backslash-regex-last") == 0)
+          bFindUp = TRUE;
+        if (lstrcmpi(lpOpt,L"match-regex") == 0 ||
+            lstrcmpi(lpOpt,L"match-regex-last") == 0 ||
+            lstrcmpi(lpOpt,L"match-regex-backslash") == 0 ||
+            lstrcmpi(lpOpt,L"match-regex-backslash-last") == 0 ||
+            lstrcmpi(lpOpt,L"match-backslash-regex") == 0 ||
+            lstrcmpi(lpOpt,L"match-backslash-regex-last") == 0)
+          bRegex = TRUE;
+        if (lstrcmpi(lpOpt,L"match-backslash") == 0 ||
+            lstrcmpi(lpOpt,L"match-backslash-last") == 0 ||
+            lstrcmpi(lpOpt,L"match-regex-backslash") == 0 ||
+            lstrcmpi(lpOpt,L"match-regex-backslash-last") == 0 ||
+            lstrcmpi(lpOpt,L"match-backslash-regex") == 0 ||
+            lstrcmpi(lpOpt,L"match-backslash-regex-last") == 0)
+          bTransBS = TRUE;
+        if (lstrcmpi(lpOpt,L"match") == 0 || bFindUp || bRegex || bTransBS) {
+          if (!bHasInlineValue && ExtractFirstArgument(lp2,lp1,lp2))
+            lpArg = lp1;
+          if (lpArg != NULL) {
+            if (lpMatchArg)
+              GlobalFree(lpMatchArg);
+            lpMatchArg = StrDup(lpArg);
+            flagMatchText = 1;
+            if (bFindUp)
+              flagMatchText |= 2;
+            if (bRegex) {
+              flagMatchText &= ~8;
+              flagMatchText |= 4;
+            }
+            if (bTransBS) {
+              flagMatchText &= ~4;
+              flagMatchText |= 8;
+            }
+          }
+        }
+      }
+
+      // Reload, creation and syntax scheme
+      else if (lstrcmpi(lpOpt,L"auto-reload") == 0 || lstrcmpi(lpOpt,L"reload") == 0) {
+        if (bHasInlineValue && (lstrcmpi(lpValue,L"0") == 0 ||
+            lstrcmpi(lpValue,L"off") == 0 || lstrcmpi(lpValue,L"false") == 0))
+          flagChangeNotify = 1;
+        else
+          flagChangeNotify = 2;
+      }
+      else if (lstrcmpi(lpOpt,L"no-auto-reload") == 0)
+        flagChangeNotify = 1;
+      else if (lstrcmpi(lpOpt,L"quiet") == 0)
+        flagQuietCreate = 1;
+      else if (lstrcmpi(lpOpt,L"scheme") == 0) {
+        if (!bHasInlineValue && ExtractFirstArgument(lp2,lp1,lp2))
+          lpArg = lp1;
+        if (lpArg != NULL) {
+          if (lpSchemeArg)
+            LocalFree(lpSchemeArg);
+          lpSchemeArg = StrDup(lpArg);
+          flagLexerSpecified = 1;
+        }
+      }
+      else if (lstrcmpi(lpOpt,L"default") == 0) {
+        if (lpSchemeArg) {
+          LocalFree(lpSchemeArg);
+          lpSchemeArg = NULL;
+        }
+        iInitialLexer = 0;
+        flagLexerSpecified = 1;
+      }
+      else if (lstrcmpi(lpOpt,L"html") == 0 || lstrcmpi(lpOpt,L"web") == 0) {
+        if (lpSchemeArg) {
+          LocalFree(lpSchemeArg);
+          lpSchemeArg = NULL;
+        }
+        iInitialLexer = 34;
+        flagLexerSpecified = 1;
+      }
+      else if (lstrcmpi(lpOpt,L"xml") == 0) {
+        if (lpSchemeArg) {
+          LocalFree(lpSchemeArg);
+          lpSchemeArg = NULL;
+        }
+        iInitialLexer = 35;
+        flagLexerSpecified = 1;
+      }
+
+      // Elevation, replacement and help
+      else if (lstrcmpi(lpOpt,L"elevated") == 0 || lstrcmpi(lpOpt,L"admin") == 0)
+        flagRelaunchElevated = 1;
+      else if (lstrcmpi(lpOpt,L"skip-next") == 0 ||
+               lstrcmpi(lpOpt,L"notepad-replacement") == 0) {
+        ExtractFirstArgument(lp2,lp1,lp2);
+        flagMultiFileArg = 1;
+        bIsNotepadReplacement = TRUE;
+      }
+      else if (lstrcmpi(lpOpt,L"help") == 0 || lstrcmpi(lpOpt,L"usage") == 0 ||
+               lstrcmpi(lpOpt,L"?") == 0)
+        flagDisplayHelp = 1;
+      else if (lstrcmpi(lpOpt,L"multi-file") == 0 || lstrcmpi(lpOpt,L"multi-file-args") == 0) {
+        flagMultiFileArg = 2;
+        bIsFileArg = TRUE;
+      }
+      else if (lstrcmpi(lpOpt,L"single-file") == 0 || lstrcmpi(lpOpt,L"single-file-arg") == 0) {
+        flagMultiFileArg = 1;
+        bIsFileArg = TRUE;
+      }
+
+    }
+
     else if (!bIsFileArg && ((*lp1 == L'/') || (*lp1 == L'-')))
     {
 

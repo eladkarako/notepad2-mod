@@ -7,7 +7,7 @@ const vs = require('./vs');
 const version = require('./version');
 
 const ALL_ARCHS = ['x86', 'x64', 'arm64'];
-const ALL_CONFIGS = ['Debug', 'Release', 'ReleaseV4'];
+const ALL_CONFIGS = ['Debug', 'Release', 'ReleaseBaseline'];
 
 function normalizeArch(value) {
   const key = String(value).toLowerCase();
@@ -25,10 +25,10 @@ function normalizeConfig(value) {
   if (raw === 'all') {
     return ALL_CONFIGS.slice();
   }
-  const key = (raw === 'v4' || raw === 'x86-64-v4' || raw === 'release-v4') ? 'releasev4' : raw;
+  const key = (raw === 'baseline' || raw === 'release-baseline') ? 'releasebaseline' : raw;
   const match = ALL_CONFIGS.find((config) => config.toLowerCase() === key);
   if (!match) {
-    throw new Error(`Unknown configuration "${value}" (expected Debug, Release, ReleaseV4 or all)`);
+    throw new Error(`Unknown configuration "${value}" (expected Debug, Release, ReleaseBaseline or all)`);
   }
   return [match];
 }
@@ -58,8 +58,8 @@ async function build({ target = 'Build', archs = ALL_ARCHS, configs = ['Release'
 
   for (const config of configs) {
     for (const arch of archs) {
-      if (config === 'ReleaseV4' && arch !== 'x64') {
-        throw new Error('ReleaseV4 is only available for x64');
+      if (config === 'ReleaseBaseline' && arch !== 'x64') {
+        throw new Error('ReleaseBaseline is only available for x64');
       }
       const platform = vs.msbuildPlatform(arch);
       const vcvars = vs.vcvarsArgument(arch);

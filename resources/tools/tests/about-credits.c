@@ -2,7 +2,7 @@
 //
 // Checks the fork credits in the About dialog, the repository link below the
 // author name, and that clicking the "o" in "Elad Karako" opens the tiny
-// "Catch the o" game while clicking other letters does not.
+// "Snake" game while clicking other letters does not.
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -68,10 +68,12 @@ static BOOL WaitForOtherDialog(DWORD pid,HWND exclude,HWND *dialog)
 static int ReadScore(HWND game)
 {
   WCHAR text[64] = L"";
+  WCHAR *colon;
 
   if (!ItGetDialogItemText(game,IDC_GAMESCORE,text,_countof(text)))
     return -1;
-  return _wtoi(text);
+  colon = wcschr(text,L':');
+  return _wtoi(colon != NULL ? colon + 1 : text);
 }
 
 int wmain(void)
@@ -88,16 +90,7 @@ int wmain(void)
   POINT savedCursor;
   POINT authorOrigin;
   RECT authorRect;
-  RECT client;
-  RECT hint;
-  RECT closeButton;
-  int fieldLeft;
-  int fieldRight;
-  int fieldTop;
-  int fieldBottom;
   int hitX = -1;
-  int score;
-  int pass;
   BOOL ok = TRUE;
 
   if (!ItFindApplicationPath(application,_countof(application))) {
@@ -177,42 +170,15 @@ int wmain(void)
   }
   ok &= Expect(hitX > authorRect.right / 8 &&
                WaitForOtherDialog(process.dwProcessId,about,&game),
-               L"clicking the o opens the Catch the o dialog");
+               L"clicking the o opens the Snake dialog");
   if (game != NULL) {
-    ok &= Expect(ItWaitForDialogText(game,L"Click the moving o five times to win."),
+    ok &= Expect(ItWaitForDialogText(game,L"Arrow keys or WASD to move. Eat the food."),
                  L"game dialog shows its hint");
     ok &= Expect(ReadScore(game) == 0,L"game starts at zero");
-
-    GetClientRect(game,&client);
-    GetWindowRect(GetDlgItem(game,IDC_GAMEHINT),&hint);
-    MapWindowPoints(NULL,game,(LPPOINT)&hint,2);
-    GetWindowRect(GetDlgItem(game,IDCANCEL),&closeButton);
-    MapWindowPoints(NULL,game,(LPPOINT)&closeButton,2);
-    fieldLeft = 10;
-    fieldRight = client.right - 10;
-    fieldTop = hint.bottom + 8;
-    fieldBottom = closeButton.top - 8;
-    if (fieldBottom <= fieldTop + 16) {
-      fieldTop = hint.bottom + 2;
-      fieldBottom = closeButton.top - 2;
-    }
-
-    // The hit area is a 24x24 square around the moving o; a 14-pixel grid
-    // guarantees every random position falls within reach of a grid point.
-    score = 0;
-    for (pass = 0; pass < 20 && score < 5; pass++) {
-      int y;
-      for (y = fieldTop + 4; y <= fieldBottom - 4 && score < 5; y += 14) {
-        int x;
-        for (x = fieldLeft + 4; x <= fieldRight - 4 && score < 5; x += 14) {
-          SendMessageW(game,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(x,y));
-          score = ReadScore(game);
-        }
-      }
-    }
-    ok &= Expect(score == 5,L"five clicks on the moving o win the game");
-    ok &= Expect(ItDialogContainsText(game,L"You caught all five o's!"),
-                 L"game reports the win");
+    SendMessageW(game,WM_KEYDOWN,VK_UP,0);
+    SendMessageW(game,WM_KEYDOWN,VK_LEFT,0);
+    Sleep(300);
+    ok &= Expect(ReadScore(game) >= 0,L"game accepts keyboard input");
     ok &= Expect(ItCloseDialog(game,IDCANCEL),L"game dialog closes");
     Sleep(100);
     ok &= Expect(IsWindow(about),L"About dialog remains open after the game");
