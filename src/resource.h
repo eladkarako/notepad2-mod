@@ -385,6 +385,12 @@
 #define IDM_VIEW_SCROLLMENUS            40470
 #define IDM_VIEW_DATETIMEFORMAT         40471
 #define IDM_VIEW_DPISCALE               40472
+#define IDM_VIEW_RTL                    40473
+#define IDM_VIEW_SIMPLEINDENTGUIDES     40474
+#define IDM_VIEW_NOHTMLGUESS            40475
+#define IDM_VIEW_NOCGIGUESS             40476
+#define IDM_VIEW_NOFILEVARIABLES        40477
+#define IDM_VIEW_SYSTEMMRU              40478
 #define IDM_HELP_ABOUT                  40500
 #define IDM_CMDLINE_HELP                40501
 #define IDM_TRAY_RESTORE                40600

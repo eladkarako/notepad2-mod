@@ -2580,6 +2580,11 @@ void MsgInitMenu(HWND hwnd,WPARAM wParam,LPARAM lParam)
   CheckCmd(hmenu,IDM_VIEW_LONGLINEMARKER,bMarkLongLines);
   CheckCmd(hmenu,IDM_VIEW_TABSASSPACES,bTabsAsSpaces);
   CheckCmd(hmenu,IDM_VIEW_SHOWINDENTGUIDES,bShowIndentGuides);
+  CheckCmd(hmenu,IDM_VIEW_SIMPLEINDENTGUIDES,flagSimpleIndentGuides);
+  CheckCmd(hmenu,IDM_VIEW_NOHTMLGUESS,fNoHTMLGuess);
+  CheckCmd(hmenu,IDM_VIEW_NOCGIGUESS,fNoCGIGuess);
+  CheckCmd(hmenu,IDM_VIEW_NOFILEVARIABLES,fNoFileVariables);
+  CheckCmd(hmenu,IDM_VIEW_RTL,bRTL);
   CheckCmd(hmenu,IDM_VIEW_AUTOINDENTTEXT,bAutoIndent);
   CheckCmd(hmenu,IDM_VIEW_LINENUMBERS,bShowLineNumbers);
   CheckCmd(hmenu,IDM_VIEW_MARGIN,bShowSelectionMargin);
@@ -2628,6 +2633,7 @@ void MsgInitMenu(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
   CheckCmd(hmenu,IDM_VIEW_NOSAVERECENT,bSaveRecentFiles);
   CheckCmd(hmenu,IDM_VIEW_NOSAVEFINDREPL,bSaveFindReplace);
+  CheckCmd(hmenu,IDM_VIEW_SYSTEMMRU,flagUseSystemMRU == 2);
   CheckCmd(hmenu,IDM_VIEW_SAVEBEFORERUNNINGTOOLS,bSaveBeforeRunningTools);
 
   CheckCmd(hmenu,IDM_VIEW_CHANGENOTIFY,iFileWatchingMode);
@@ -4458,6 +4464,37 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
       break;
 
 
+    case IDM_VIEW_SIMPLEINDENTGUIDES:
+      flagSimpleIndentGuides = flagSimpleIndentGuides ? 0 : 1;
+      IniSetInt(L"Settings2",L"SimpleIndentGuides",flagSimpleIndentGuides);
+      Style_SetIndentGuides(hwndEdit,bShowIndentGuides);
+      break;
+
+
+    case IDM_VIEW_NOHTMLGUESS:
+      fNoHTMLGuess = fNoHTMLGuess ? 0 : 1;
+      IniSetInt(L"Settings2",L"NoHTMLGuess",fNoHTMLGuess);
+      break;
+
+
+    case IDM_VIEW_NOCGIGUESS:
+      fNoCGIGuess = fNoCGIGuess ? 0 : 1;
+      IniSetInt(L"Settings2",L"NoCGIGuess",fNoCGIGuess);
+      break;
+
+
+    case IDM_VIEW_NOFILEVARIABLES:
+      fNoFileVariables = fNoFileVariables ? 0 : 1;
+      IniSetInt(L"Settings2",L"NoFileVariables",fNoFileVariables);
+      break;
+
+
+    case IDM_VIEW_RTL:
+      bRTL = bRTL ? 0 : 1;
+      EditSetRTL(hwndEdit,bRTL);
+      break;
+
+
     case IDM_VIEW_AUTOINDENTTEXT:
       bAutoIndent = (bAutoIndent) ? FALSE : TRUE;
       break;
@@ -4799,6 +4836,12 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 
     case IDM_VIEW_NOSAVEFINDREPL:
       bSaveFindReplace = (bSaveFindReplace) ? FALSE : TRUE;
+      break;
+
+
+    case IDM_VIEW_SYSTEMMRU:
+      flagUseSystemMRU = (flagUseSystemMRU == 2) ? 0 : 2;
+      IniSetInt(L"Settings2",L"ShellUseSystemMRU",flagUseSystemMRU == 2);
       break;
 
 

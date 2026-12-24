@@ -368,6 +368,11 @@ BEGIN
         MENUITEM "Auto Close &HTML/XML\tCtrl+Shift+H",
                                                 IDM_VIEW_AUTOCLOSETAGS
         MENUITEM "Auto Complete Wo&rds",        IDM_VIEW_AUTOCOMPLETEWORDS
+        MENUITEM "Simple Indent &Guides",       IDM_VIEW_SIMPLEINDENTGUIDES
+        MENUITEM "No HTML &Guess",              IDM_VIEW_NOHTMLGUESS
+        MENUITEM "No CGI &Guess",               IDM_VIEW_NOCGIGUESS
+        MENUITEM "Ignore File &Variables",      IDM_VIEW_NOFILEVARIABLES
+        MENUITEM "Right-to-Left &Editing",      IDM_VIEW_RTL
         MENUITEM SEPARATOR
         MENUITEM "&Reuse Window",               IDM_VIEW_REUSEWINDOW
         MENUITEM "Sticky Window &Position",     IDM_VIEW_STICKYWINPOS
@@ -402,6 +407,7 @@ BEGIN
 
         MENUITEM "Remember Recent F&iles",      IDM_VIEW_NOSAVERECENT
         MENUITEM "Remember S&earch Strings",    IDM_VIEW_NOSAVEFINDREPL
+        MENUITEM "Add to &System Recent Documents", IDM_VIEW_SYSTEMMRU
         MENUITEM SEPARATOR
         MENUITEM "Sh&ow Toolbar",               IDM_VIEW_TOOLBAR
         MENUITEM "C&ustomize Toolbar...",       IDM_VIEW_CUSTOMIZETB
