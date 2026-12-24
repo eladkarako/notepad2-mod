@@ -236,10 +236,12 @@ BOOL GetDirectory(HWND hwndParent,int iTitle,LPWSTR pszFolder,LPCWSTR pszBase,BO
 #define GAME_CELL_SIZE 14
 #define GAME_TIMER_ID 1
 #define GAME_TIMER_MS 130
+#define WM_GAMEFOCUS (WM_APP + 0x474D)
+#define GAME_FIELD_CLASS L"Notepad2SnakeField"
 #define GAME_HINT_START L"Arrow keys or WASD to move. Eat the food!"
 #define GAME_HINT_OVER L"Game over! Press Space or Enter to restart."
 
-static RECT g_rcGameField;
+static HWND g_hwndGameField = NULL;
 static int g_iGameCellSize;
 static int g_iGameCols;
 static int g_iGameRows;
@@ -316,7 +318,8 @@ static void GameReset(HWND hwnd)
   SetDlgItemText(hwnd,IDC_GAMEHINT,GAME_HINT_START);
   KillTimer(hwnd,GAME_TIMER_ID);
   SetTimer(hwnd,GAME_TIMER_ID,GAME_TIMER_MS,NULL);
-  InvalidateRect(hwnd,&g_rcGameField,FALSE);
+  if (g_hwndGameField != NULL)
+    InvalidateRect(g_hwndGameField,NULL,FALSE);
 }
 
 static void GameStep(HWND hwnd)
@@ -386,68 +389,56 @@ static void GameStep(HWND hwnd)
   }
 }
 
-static INT_PTR CALLBACK GameDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
+static void GameHandleKey(HWND hwnd,WPARAM wParam)
+{
+  BOOL bRestart = (wParam == VK_SPACE || wParam == VK_RETURN);
+
+  if (wParam == VK_ESCAPE) {
+    EndDialog(hwnd,IDOK);
+    return;
+  }
+  if (bRestart && (g_bGameOver || g_bGameWon)) {
+    GameReset(hwnd);
+    return;
+  }
+  if (!g_bGameOver && !g_bGameWon) {
+    switch (wParam) {
+      case VK_LEFT:
+      case L'A':
+        if (g_iGameDirX != 1) { g_iGameNextDirX = -1; g_iGameNextDirY = 0; }
+        break;
+      case VK_RIGHT:
+      case L'D':
+        if (g_iGameDirX != -1) { g_iGameNextDirX = 1; g_iGameNextDirY = 0; }
+        break;
+      case VK_UP:
+      case L'W':
+        if (g_iGameDirY != 1) { g_iGameNextDirX = 0; g_iGameNextDirY = -1; }
+        break;
+      case VK_DOWN:
+      case L'S':
+        if (g_iGameDirY != -1) { g_iGameNextDirX = 0; g_iGameNextDirY = 1; }
+        break;
+    }
+  }
+}
+
+static LRESULT CALLBACK GameFieldProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
 {
   switch (umsg) {
-    case WM_INITDIALOG:
-      {
-        RECT rcHint;
-        RECT rcButton;
-        RECT rcClient;
-        int fieldWidth;
-        int fieldHeight;
-        int cell = GAME_CELL_SIZE;
-
-        srand(GetTickCount());
-
-        GetClientRect(hwnd,&rcClient);
-        GetWindowRect(GetDlgItem(hwnd,IDC_GAMEHINT),&rcHint);
-        MapWindowPoints(NULL,hwnd,(LPPOINT)&rcHint,2);
-        GetWindowRect(GetDlgItem(hwnd,IDCANCEL),&rcButton);
-        MapWindowPoints(NULL,hwnd,(LPPOINT)&rcButton,2);
-
-        g_rcGameField.left = 10;
-        g_rcGameField.right = rcClient.right - 10;
-        g_rcGameField.top = rcHint.bottom + 8;
-        g_rcGameField.bottom = rcButton.top - 8;
-        if (g_rcGameField.bottom <= g_rcGameField.top + 16) {
-          g_rcGameField.top = rcHint.bottom + 2;
-          g_rcGameField.bottom = rcButton.top - 2;
-        }
-        if (g_rcGameField.right <= g_rcGameField.left + 16) {
-          g_rcGameField.left = 4;
-          g_rcGameField.right = rcClient.right - 4;
-        }
-
-        fieldWidth = g_rcGameField.right - g_rcGameField.left;
-        fieldHeight = g_rcGameField.bottom - g_rcGameField.top;
-        if (fieldWidth < cell * 10 || fieldHeight < cell * 8)
-          cell = 10;
-        g_iGameCellSize = cell;
-        g_iGameCols = fieldWidth / cell;
-        g_iGameRows = fieldHeight / cell;
-        if (g_iGameCols < 4)
-          g_iGameCols = 4;
-        if (g_iGameRows < 4)
-          g_iGameRows = 4;
-        g_iGameOriginX = g_rcGameField.left + (fieldWidth - g_iGameCols * cell) / 2;
-        g_iGameOriginY = g_rcGameField.top + (fieldHeight - g_iGameRows * cell) / 2;
-
-        GameReset(hwnd);
-        SetFocus(hwnd);
-        CenterDlgInParent(hwnd);
-      }
-      return TRUE;
-
     case WM_GETDLGCODE:
       return DLGC_WANTARROWS | DLGC_WANTCHARS | DLGC_WANTALLKEYS;
 
-    case WM_TIMER:
-      if (wParam == GAME_TIMER_ID) {
-        GameStep(hwnd);
-        InvalidateRect(hwnd,&g_rcGameField,FALSE);
-      }
-      return TRUE;
+    case WM_KEYDOWN:
+      GameHandleKey(GetParent(hwnd),wParam);
+      return 0;
+
+    case WM_CHAR:
+      return 0;
+
+    case WM_LBUTTONDOWN:
+      SetFocus(hwnd);
+      return 0;
 
     case WM_PAINT:
       {
@@ -455,16 +446,18 @@ static INT_PTR CALLBACK GameDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPa
         HDC hdc;
         HBRUSH hbr;
         RECT rc;
+        RECT rcClient;
         int i;
 
         hdc = BeginPaint(hwnd,&ps);
         if (hdc != NULL) {
+          GetClientRect(hwnd,&rcClient);
           hbr = CreateSolidBrush(GetSysColor(COLOR_WINDOW));
           if (hbr != NULL) {
-            FillRect(hdc,&g_rcGameField,hbr);
+            FillRect(hdc,&rcClient,hbr);
             DeleteObject(hbr);
           }
-          FrameRect(hdc,&g_rcGameField,(HBRUSH)GetStockObject(GRAY_BRUSH));
+          FrameRect(hdc,&rcClient,(HBRUSH)GetStockObject(GRAY_BRUSH));
 
           SetRect(&rc,
             g_iGameOriginX + g_ptGameFood.x * g_iGameCellSize + 2,
@@ -493,41 +486,115 @@ static INT_PTR CALLBACK GameDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPa
         }
         EndPaint(hwnd,&ps);
       }
+      return 0;
+  }
+  return DefWindowProcW(hwnd,umsg,wParam,lParam);
+}
+
+static BOOL RegisterGameFieldClass(void)
+{
+  static BOOL bRegistered = FALSE;
+  WNDCLASSEXW wc;
+
+  if (bRegistered)
+    return TRUE;
+  memset(&wc,0,sizeof(wc));
+  wc.cbSize = sizeof(wc);
+  wc.lpfnWndProc = GameFieldProc;
+  wc.hInstance = g_hInstance;
+  wc.hCursor = LoadCursor(NULL,IDC_ARROW);
+  wc.lpszClassName = GAME_FIELD_CLASS;
+  bRegistered = (RegisterClassExW(&wc) != 0);
+  return bRegistered;
+}
+
+static INT_PTR CALLBACK GameDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lParam)
+{
+  switch (umsg) {
+    case WM_INITDIALOG:
+      {
+        RECT rcHint;
+        RECT rcButton;
+        RECT rcClient;
+        RECT rcField;
+        int fieldWidth;
+        int fieldHeight;
+        int cell = GAME_CELL_SIZE;
+
+        srand(GetTickCount());
+
+        GetClientRect(hwnd,&rcClient);
+        GetWindowRect(GetDlgItem(hwnd,IDC_GAMEHINT),&rcHint);
+        MapWindowPoints(NULL,hwnd,(LPPOINT)&rcHint,2);
+        GetWindowRect(GetDlgItem(hwnd,IDCANCEL),&rcButton);
+        MapWindowPoints(NULL,hwnd,(LPPOINT)&rcButton,2);
+
+        rcField.left = 10;
+        rcField.right = rcClient.right - 10;
+        rcField.top = rcHint.bottom + 8;
+        rcField.bottom = rcButton.top - 8;
+        if (rcField.bottom <= rcField.top + 16) {
+          rcField.top = rcHint.bottom + 2;
+          rcField.bottom = rcButton.top - 2;
+        }
+        if (rcField.right <= rcField.left + 16) {
+          rcField.left = 4;
+          rcField.right = rcClient.right - 4;
+        }
+
+        fieldWidth = rcField.right - rcField.left;
+        fieldHeight = rcField.bottom - rcField.top;
+        if (fieldWidth < cell * 10 || fieldHeight < cell * 8)
+          cell = 10;
+        g_iGameCellSize = cell;
+        g_iGameCols = fieldWidth / cell;
+        g_iGameRows = fieldHeight / cell;
+        if (g_iGameCols < 4)
+          g_iGameCols = 4;
+        if (g_iGameRows < 4)
+          g_iGameRows = 4;
+        g_iGameOriginX = (fieldWidth - g_iGameCols * cell) / 2;
+        g_iGameOriginY = (fieldHeight - g_iGameRows * cell) / 2;
+
+        if (RegisterGameFieldClass()) {
+          g_hwndGameField = CreateWindowExW(0,GAME_FIELD_CLASS,NULL,
+            WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+            rcField.left,rcField.top,rcField.right - rcField.left,
+            rcField.bottom - rcField.top,
+            hwnd,NULL,g_hInstance,NULL);
+        }
+        if (g_hwndGameField != NULL) {
+          GameReset(hwnd);
+          SetFocus(g_hwndGameField);
+          PostMessage(hwnd,WM_GAMEFOCUS,0,0);
+        }
+        CenterDlgInParent(hwnd);
+      }
+      return TRUE;
+
+    case WM_GAMEFOCUS:
+      if (g_hwndGameField != NULL)
+        SetFocus(g_hwndGameField);
+      return TRUE;
+
+    case WM_LBUTTONDOWN:
+      if (g_hwndGameField != NULL)
+        SetFocus(g_hwndGameField);
+      return TRUE;
+
+    case WM_GETDLGCODE:
+      return DLGC_WANTARROWS | DLGC_WANTCHARS | DLGC_WANTALLKEYS;
+
+    case WM_TIMER:
+      if (wParam == GAME_TIMER_ID) {
+        GameStep(hwnd);
+        if (g_hwndGameField != NULL)
+          InvalidateRect(g_hwndGameField,NULL,FALSE);
+      }
       return TRUE;
 
     case WM_KEYDOWN:
-      {
-        BOOL bRestart = (wParam == VK_SPACE || wParam == VK_RETURN);
-
-        if (wParam == VK_ESCAPE) {
-          EndDialog(hwnd,IDOK);
-          return TRUE;
-        }
-        if (bRestart && (g_bGameOver || g_bGameWon)) {
-          GameReset(hwnd);
-          return TRUE;
-        }
-        if (!g_bGameOver && !g_bGameWon) {
-          switch (wParam) {
-            case VK_LEFT:
-            case L'A':
-              if (g_iGameDirX != 1) { g_iGameNextDirX = -1; g_iGameNextDirY = 0; }
-              break;
-            case VK_RIGHT:
-            case L'D':
-              if (g_iGameDirX != -1) { g_iGameNextDirX = 1; g_iGameNextDirY = 0; }
-              break;
-            case VK_UP:
-            case L'W':
-              if (g_iGameDirY != 1) { g_iGameNextDirX = 0; g_iGameNextDirY = -1; }
-              break;
-            case VK_DOWN:
-            case L'S':
-              if (g_iGameDirY != -1) { g_iGameNextDirX = 0; g_iGameNextDirY = 1; }
-              break;
-          }
-        }
-      }
+      GameHandleKey(hwnd,wParam);
       return TRUE;
 
     case WM_COMMAND:
@@ -537,6 +604,7 @@ static INT_PTR CALLBACK GameDlgProc(HWND hwnd,UINT umsg,WPARAM wParam,LPARAM lPa
 
     case WM_DESTROY:
       KillTimer(hwnd,GAME_TIMER_ID);
+      g_hwndGameField = NULL;
       return TRUE;
   }
   return FALSE;

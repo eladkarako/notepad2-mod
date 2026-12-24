@@ -699,7 +699,7 @@ FONT 8, "MS Shell Dlg", 0, 0, 0x0
 BEGIN
     LTEXT           "Arrow keys or WASD to move. Eat the food!",IDC_GAMEHINT,7,7,190,8
     RTEXT           "Score: 0",IDC_GAMESCORE,200,7,53,8
-    DEFPUSHBUTTON   "Close",IDCANCEL,203,139,50,14
+    CONTROL         "Close",IDCANCEL,"Button",BS_PUSHBUTTON,203,139,50,14
 END
 
 IDD_CMDLINEHELP DIALOGEX 0, 0, 360, 230
