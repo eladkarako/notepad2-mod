@@ -5,7 +5,7 @@ drive the real application. They are compiled with the same Visual Studio
 toolset and C runtime flags as the real build, then run, so a passing test means
 the code really works on this machine.
 
-The folder holds **107 test programs**: 50 focused unit tests and 57
+The folder holds **110 test programs**: 51 focused unit tests and 59
 integration tests that launch the built `notepad2.exe` (or a copied child
 process). The runner compiles and runs them sequentially, ignores `.h` helper
 headers, accepts one test name as its only argument, and writes objects and
@@ -110,9 +110,12 @@ wait for asynchronous load/save/title updates instead of sleeping.
 | `long-path-open` | Opens a file in a tree beyond `MAX_PATH` through the real app, checks it loads and closes cleanly, then removes the tree. |
 | `manifest-long-path` | Reads the embedded `RT_MANIFEST` and checks `longPathAware`, per-monitor DPI awareness, `asInvoker` and the Windows 10/11 compatibility entry. |
 | `menu-icons` | Loads the embedded `IDR_MENUICONS` resource from the built executable, verifies normal/checked/radio/disabled/submenu 32bpp bitmaps, caching, theming and disabling. |
+| `menu-ini-settings` | Checkable Settings menu entries for RTL and the `[Settings2]` toggles: menu presence, check states, live editor effects, immediate key updates and persistence across restart. |
 | `menu-main-commands` | Checks that the 17 previously accelerator-only commands are present in the main menu and that selection, number, excerpt and always-enabled entries follow editor state. |
 | `menu-scroll` | Opt-in `MENUINFO` max-height cap: no cap while disabled, 75% of the work area normally, tighter low-window cap with minimum height, submenus and clearing on disable/cleanup. |
 | `menu-scroll-owner` | `MenuScroll` NULL owner/menu arguments, disabling before apply, cleanup while disabled, deeply nested submenus and independent owner windows. |
+| `menu-scroll-wheel` | Mouse wheel scrolls a capped owner-drawn popup down by the system wheel step and back to the top without changing selection. |
+| `menu-scroll-wheel-app` | Opens the real Settings menu with `ScrollMenus` enabled and verifies wheel scrolling changes and restores the rendered menu; with `ScrollMenus` disabled the wheel leaves it unchanged. |
 | `mimalloc-override` | Compiles the static override and checks `malloc`, `calloc`, `realloc`, `_msize` and `_aligned_malloc` are served by mimalloc. |
 | `parallel-io` | Multipart mapped reader/writer, chunked UTF-16/UTF-8/DBCS/codepage conversion across 1 MiB boundaries, mapped/fallback writers and lossy-codepage preflight. |
 | `parallel-io-codepage-edges` | Codepage read conversion edge cases against reference conversions: single-byte, double-byte, UTF-8, stateful UTF-7, ACP aliases, zero padding and discarded outputs. |

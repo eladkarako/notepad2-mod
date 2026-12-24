@@ -632,6 +632,26 @@ is shown, and every entry has a Fluent icon mapping.
 </details>
 
 <details>
+<summary><b>Settings menu entries for configuration-only options</b></summary>
+
+Boolean options that previously required editing `notepad2.ini` are now
+checkable entries under `Settings`: `Right-to-Left Editing` (`RTL`), `Simple
+Indent Guides` (`SimpleIndentGuides`), `No HTML Guess` (`NoHTMLGuess`), `No CGI
+Guess` (`NoCGIGuess`), `Ignore File Variables` (`NoFileVariables`) and `Add to
+System Recent Documents` (`ShellUseSystemMRU`).
+
+* Each entry reflects the loaded value and toggles the live option. The five
+  `[Settings2]` options are written immediately; `RTL` follows the usual
+  `[Settings]` flow and is saved by Save Settings Now or on exit.
+* `Right-to-Left Editing` mirrors or unmirrors the editor immediately through
+  `EditSetRTL`. The Ctrl+Shift shortcut remains a live layout switch and never
+  rewrites the configured `RTL` value.
+* Every entry has a Fluent icon mapping, and `menu-ini-settings` checks menu
+  presence, check states, live effects and persistence across a restart.
+
+</details>
+
+<details>
 <summary><b>Opt-in Fluent UI System Icons for menus</b></summary>
 
 `Settings > Show Menu Icons` or `MenuIcons=1` in the `[Settings]` section adds
@@ -678,8 +698,17 @@ off by default.
 * Submenus get the 75% cap; context and tray popups are initialized by
   `WM_INITMENUPOPUP` as well. The cap is recomputed on each open, so it follows
   monitor size or DPI changes, and disabling or shutdown clears it.
+* While a popup is capped and has overflow, the mouse wheel scrolls it whenever
+  the pointer is over the popup. Each wheel notch moves the number of items set
+  by the Windows wheel-scrolling setting (`SPI_GETWHEELSCROLLLINES`, five items
+  for page scrolling) using the native scroll arrows, and the wheel event is
+  consumed while over the scrollable popup. When `ScrollMenus` is off the
+  wheel is left to Windows.
 * The `menu-scroll` test checks disabled, normal, low-window, submenu,
-  disable and cleanup behaviour against the live monitor metrics.
+  disable and cleanup behaviour against the live monitor metrics;
+  `menu-scroll-wheel` verifies item-step scrolling and restoration on an
+  owner-drawn popup, and `menu-scroll-wheel-app` checks wheel scrolling of the
+  real Settings menu with `ScrollMenus` on and off.
 
 </details>
 
@@ -736,7 +765,9 @@ an error message.
 `RTL=0` is the default; when enabled in `[Settings]`, the editor starts in
 right-to-left layout and `Ctrl` + right `Shift` switches to RTL while
 `Ctrl` + left `Shift` switches back to LTR. While the setting is off the
-shortcuts do nothing.
+shortcuts do nothing. `Settings > Right-to-Left Editing` toggles `RTL` and
+mirrors or unmirrors the editor immediately; Save Settings Now or exit writes
+the new value to `[Settings]`.
 
 * Only the editor area is mirrored: it uses `WS_EX_LAYOUTRTL` and the mirrored
   `SurfaceGDI`/device layout, moving the line-number margin to the right and
@@ -748,9 +779,11 @@ shortcuts do nothing.
 * The long-line marker is visually mirrored to the left of its LTR position.
 * Printing and page setup preserve the editor layout.
 * The runtime shortcut only changes the live layout; it never rewrites the
-  saved `RTL` setting. `Print.cpp` and the editor paths include the RTL handling.
+  saved `RTL` setting, while the Settings menu entry updates both the live
+  editor and the configured `RTL`. `Print.cpp` and the editor paths include the
+  RTL handling.
 * Tests: `rtl-default-off`, `rtl-layout`, `rtl-persistence`, `rtl-print`,
-  `rtl-scripts`, `rtl-toggle` and `rtl-marker-goto`.
+  `rtl-scripts`, `rtl-toggle`, `rtl-marker-goto` and `menu-ini-settings`.
 
 </details>
 
@@ -904,7 +937,7 @@ falls back to the standard directories; set `VS_INSTALL` to override it.
 
 `resources/tools/bin/test.cmd` compiles every `resources/tools/tests/*.c` with
 the product's flags (`/MT /W4 /WX /DUNICODE /D_UNICODE`), runs it, and reports
-pass/fail. The suite holds **107 test programs** (50 unit tests and 57
+pass/fail. The suite holds **110 test programs** (51 unit tests and 59
 integration tests; the full table is in
 [resources/tools/tests/readme.md](resources/tools/tests/readme.md)). Sources
 listed on a `// uses:` line are compiled alongside the test from `src/`.
@@ -932,6 +965,8 @@ Selected rows are listed below; the test folder readme documents every program.
 | `ini-discovery` | A renamed executable creates and saves its matching `.ini` from the embedded defaults; a stale `notepad2.ini` on `PATH` is ignored for the implicit settings file |
 | `menu-icons` | Loads the embedded menu icon resource from the built executable, checks semi-transparent sunken 32bpp bitmaps for normal, checked, radio, disabled and submenu entries, caching, theming and disabling |
 | `menu-scroll` | Checks the opt-in menu height cap: off by default, 75% of the monitor work area, tighter near the bottom of the screen with a minimum height, submenu cap, disable and cleanup |
+| `menu-ini-settings` | Settings menu check states, live RTL/indentation-guide changes and persistence for configuration-only toggles |
+| `menu-scroll-wheel`, `menu-scroll-wheel-app` | Mouse-wheel scrolling of a capped owner-drawn menu and of the real Settings menu with `ScrollMenus` enabled, and no scrolling with it disabled |
 | `datetime-format` | Date-time insert formats, the Date-Time Format dialog previews/validation, saving and persistence across restart |
 | `base64-codec` | Base64 encode/decode helpers: alphabets, whitespace, padding, invalid input and embedded NUL bytes |
 | `edit-base64` | Base64 commands in the real editor, selection direction, errors and large-selection worker offload |

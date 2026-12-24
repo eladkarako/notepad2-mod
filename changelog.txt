@@ -25,6 +25,8 @@ Interface
 * src/Dialogs.c, src/Notepad2.rc, src/resource.h, src/Helpers.c: Command Line Help (`?` menu and `--help`) now opens a themed read-only multiline text box with a Copy button, expanded option reference and CRLF text; ownerless dialogs center on the monitor when no parent window exists (1d3e44e)
 * src/Notepad2.rc, resources/icons/menu-icons.json, resources/icons/MenuIcons.bin: fixed Date-Time Format dialog hint labels being clipped at the bottom; added menu icons for Base64 Encode/Decode, Date-Time Format and DPI Scaling (b3c5e13)
 * src/Notepad2.rc, src/Notepad2.c, resources/icons/menu-icons.json, resources/icons/MenuIcons.bin: exposed the 17 previously accelerator-only handled commands in the main menu (Select Word/Line, Find Next/Previous Selection, Goto Selection Start/End, Increase/Decrease Number, Increase/Decrease Long Line Limit, Default/HTML/XML Scheme, Toggle Excerpt, Copy Pathname, Copy Window Position, Default Window Position), with selection-aware enabled states, persistent excerpt availability and Fluent icon mappings (63e3222)
++ src/Notepad2.c, src/Notepad2.rc, src/resource.h, resources/icons/menu-icons.json, resources/icons/MenuIcons.bin: added checkable Settings menu entries for `RTL` and the remaining boolean `[Settings2]` options (Simple Indent Guides, No HTML Guess, No CGI Guess, Ignore File Variables, Add to System Recent Documents), applying live editor changes, persisting the settings and mapping Fluent icons (6e383e8)
+* src/MenuScroll.c: mouse wheel over a capped, overflowing popup menu scrolls it by the system wheel step using the native scroll arrows and consumes the wheel event while over the menu, resetting accumulated delta when the popup changes (bc55225)
 
 Command line
 
@@ -37,11 +39,13 @@ Build and platform
 Tests
 
 + resources/tools/tests/menu-main-commands.c, resources/tools/tests/edit-find-selection.c, resources/tools/tests/edit-number.c, resources/tools/tests/file-copy-pathname.c, resources/tools/tests/view-line-limit.c, resources/tools/tests/view-lexer-scheme.c, resources/tools/tests/view-window-position.c: added 7 integration tests covering main-menu presence and enabled states, selection find/jump, number increment/decrement, long line limits, lexer scheme shortcuts, copy pathname and window position commands, plus Toggle Excerpt in title-display and selection jumps in edit-selection, raising the suite to 107 programs (63e3222)
++ resources/tools/tests/menu-ini-settings.c, resources/tools/tests/menu-scroll-wheel.c, resources/tools/tests/menu-scroll-wheel-app.c: added tests for Settings menu toggles, live RTL/indentation-guide effects and persistence, owner-drawn wheel-step scrolling, and real Settings menu scrolling with `ScrollMenus` on and off, raising the suite to 110 programs (6e383e8, bc55225)
 
 Documentation
 
 * README.md, changelog.txt, resources/tools/readme.md, resources/tools/tests/readme.md, resources/skills/: documented long options, copyable command-line help, Snake game, Date-Time dialog layout, optimized x64 Release versus portable ReleaseBaseline naming and updated test references (1d3e44e)
 * README.md, resources/tools/readme.md, resources/tools/tests/readme.md, resources/skills/testing-and-quality.md: documented full main-menu coverage for existing commands and updated the test inventory to 107 programs (63e3222)
+* README.md, changelog.txt, resources/config/readme.md, resources/tools/readme.md, resources/tools/tests/readme.md, resources/skills/testing-and-quality.md: documented Settings menu configuration toggles, mouse-wheel scrolling for long menus and updated the test inventory to 110 programs (6e383e8, bc55225)
 
 
 26.12.21
