@@ -22,9 +22,29 @@
 
 #define MENUSCROLL_MAX_PERCENT  75
 #define MENUSCROLL_MIN_HEIGHT   120
+#define MENUSCROLL_WHEEL_DELTA  WHEEL_DELTA
+#define MENUSCROLL_DEFAULT_LINES 3
+#define MENUSCROLL_MAX_NOTCHES   20
 
-static BOOL g_bEnabled = FALSE;
-static int  g_iDpiScalePercent = 100;
+#ifndef MN_GETHMENU
+#define MN_GETHMENU     0x01E1
+#endif
+#ifndef MN_BUTTONDOWN
+#define MN_BUTTONDOWN   0x01ED
+#endif
+#ifndef MN_BUTTONUP
+#define MN_BUTTONUP     0x01EF
+#endif
+#define MENUSCROLL_ARROW_UP     0xFFFFFFFDU
+#define MENUSCROLL_ARROW_DOWN   0xFFFFFFFCU
+
+static BOOL  g_bEnabled = FALSE;
+static int   g_iDpiScalePercent = 100;
+static HWND  g_hwndOwner = NULL;
+static HHOOK g_hMessageFilter = NULL;
+static BOOL  g_bInWheelScroll = FALSE;
+static HWND  g_hwndWheelMenu = NULL;
+static int   g_iWheelDelta = 0;
 
 
 static UINT GetWindowDpi(HWND hwnd)
@@ -191,6 +211,175 @@ static void ClearMenuRecursive(HMENU hMenu)
 }
 
 
+static BOOL IsMenuWindow(HWND hwnd)
+{
+  WCHAR szClass[16];
+
+  if (!hwnd || !IsWindow(hwnd))
+    return FALSE;
+  szClass[0] = L'\0';
+  if (GetClassNameW(hwnd,szClass,sizeof(szClass)/sizeof(szClass[0])) == 0)
+    return FALSE;
+  return lstrcmpW(szClass,L"#32768") == 0;
+}
+
+static HWND FindMenuWindowAtPoint(POINT pt)
+{
+  HWND hwnd = WindowFromPoint(pt);
+
+  if (!hwnd)
+    return NULL;
+  if (IsMenuWindow(hwnd))
+    return hwnd;
+  hwnd = GetAncestor(hwnd,GA_ROOT);
+  return IsMenuWindow(hwnd) ? hwnd : NULL;
+}
+
+static BOOL MenuIsScrollable(HWND hwndMenu,HMENU hMenu)
+{
+  RECT rcMenu;
+  int cItems;
+  int i;
+  BOOL bAbove = FALSE;
+  BOOL bBelow = FALSE;
+
+  if (!GetWindowRect(hwndMenu,&rcMenu))
+    return FALSE;
+
+  cItems = GetMenuItemCount(hMenu);
+  if (cItems <= 1)
+    return FALSE;
+
+  for (i = 0; i < cItems; i++) {
+    RECT rcItem;
+
+    if (!g_hwndOwner ||
+        !GetMenuItemRect(g_hwndOwner,hMenu,(UINT)i,&rcItem)) {
+      if (!GetMenuItemRect(hwndMenu,hMenu,(UINT)i,&rcItem))
+        continue;
+    }
+    if (rcItem.bottom <= rcItem.top)
+      continue;
+    if (rcItem.top < rcMenu.top)
+      bAbove = TRUE;
+    if (rcItem.bottom > rcMenu.bottom)
+      bBelow = TRUE;
+  }
+
+  return bAbove || bBelow;
+}
+
+static UINT GetWheelScrollLines(void)
+{
+  UINT lines = MENUSCROLL_DEFAULT_LINES;
+
+  if (!SystemParametersInfoW(SPI_GETWHEELSCROLLLINES,0,&lines,0))
+    return MENUSCROLL_DEFAULT_LINES;
+  if (lines == WHEEL_PAGESCROLL)
+    return 5;
+  if (lines > MENUSCROLL_MAX_NOTCHES)
+    lines = MENUSCROLL_MAX_NOTCHES;
+  return lines;
+}
+
+static BOOL HandleMenuWheel(HWND hwndMenu,const MSG *msg)
+{
+  HMENU hMenu = NULL;
+  DWORD_PTR result = 0;
+  int delta;
+  int steps;
+  int lines;
+  int count;
+  int i;
+  UINT arrow;
+
+  if (!SendMessageTimeoutW(hwndMenu,MN_GETHMENU,0,0,
+        SMTO_ABORTIFHUNG,100,&result) || result == 0)
+    return FALSE;
+
+  hMenu = (HMENU)result;
+  if (!MenuIsScrollable(hwndMenu,hMenu))
+    return FALSE;
+
+  if (g_hwndWheelMenu != hwndMenu) {
+    g_hwndWheelMenu = hwndMenu;
+    g_iWheelDelta = 0;
+  }
+
+  delta = GET_WHEEL_DELTA_WPARAM(msg->wParam);
+  if (delta == 0)
+    return TRUE;
+
+  g_iWheelDelta += delta;
+  if (g_iWheelDelta > -MENUSCROLL_WHEEL_DELTA &&
+      g_iWheelDelta < MENUSCROLL_WHEEL_DELTA)
+    return TRUE;
+
+  lines = (int)GetWheelScrollLines();
+  if (lines <= 0) {
+    g_iWheelDelta = 0;
+    return TRUE;
+  }
+
+  steps = g_iWheelDelta / MENUSCROLL_WHEEL_DELTA;
+  g_iWheelDelta -= steps * MENUSCROLL_WHEEL_DELTA;
+  if (steps > MENUSCROLL_MAX_NOTCHES)
+    steps = MENUSCROLL_MAX_NOTCHES;
+  else if (steps < -MENUSCROLL_MAX_NOTCHES)
+    steps = -MENUSCROLL_MAX_NOTCHES;
+
+  arrow = (steps > 0) ? MENUSCROLL_ARROW_UP : MENUSCROLL_ARROW_DOWN;
+  count = ((steps < 0) ? -steps : steps) * lines;
+
+  g_bInWheelScroll = TRUE;
+  for (i = 0; i < count; i++) {
+    SendMessageW(hwndMenu,MN_BUTTONDOWN,arrow,0);
+    SendMessageW(hwndMenu,MN_BUTTONUP,arrow,0);
+  }
+  g_bInWheelScroll = FALSE;
+
+  return TRUE;
+}
+
+static LRESULT CALLBACK MenuScroll_MessageHook(int nCode,WPARAM wParam,
+                                               LPARAM lParam)
+{
+  if (nCode == MSGF_MENU && g_bEnabled && !g_bInWheelScroll) {
+    const MSG *msg = (const MSG *)lParam;
+    if (msg && msg->message == WM_MOUSEWHEEL) {
+      POINT pt;
+      HWND hwndMenu;
+
+      pt.x = (int)(short)LOWORD(msg->lParam);
+      pt.y = (int)(short)HIWORD(msg->lParam);
+      hwndMenu = FindMenuWindowAtPoint(pt);
+      if (hwndMenu && HandleMenuWheel(hwndMenu,msg))
+        return 1;
+    }
+  }
+
+  return CallNextHookEx(g_hMessageFilter,nCode,wParam,lParam);
+}
+
+static void InstallMessageHook(void)
+{
+  if (!g_hMessageFilter) {
+    g_hMessageFilter = SetWindowsHookExW(WH_MSGFILTER,MenuScroll_MessageHook,
+                                         NULL,GetCurrentThreadId());
+  }
+}
+
+static void UninstallMessageHook(void)
+{
+  if (g_hMessageFilter) {
+    UnhookWindowsHookEx(g_hMessageFilter);
+    g_hMessageFilter = NULL;
+  }
+  g_hwndWheelMenu = NULL;
+  g_iWheelDelta = 0;
+}
+
+
 //=============================================================================
 //
 //  MenuScroll_SetEnabled()
@@ -200,9 +389,17 @@ void MenuScroll_SetEnabled(HWND hwndOwner,BOOL bEnable)
   BOOL bWasEnabled = g_bEnabled;
 
   g_bEnabled = bEnable ? TRUE : FALSE;
+  if (hwndOwner)
+    g_hwndOwner = hwndOwner;
 
-  if (!g_bEnabled && bWasEnabled && hwndOwner)
-    ClearMenuRecursive(GetMenu(hwndOwner));
+  if (g_bEnabled) {
+    InstallMessageHook();
+  }
+  else {
+    UninstallMessageHook();
+    if (bWasEnabled && hwndOwner)
+      ClearMenuRecursive(GetMenu(hwndOwner));
+  }
 }
 
 
@@ -242,4 +439,6 @@ void MenuScroll_Cleanup(HWND hwndOwner)
   if (hwndOwner && g_bEnabled)
     ClearMenuRecursive(GetMenu(hwndOwner));
   g_bEnabled = FALSE;
+  g_hwndOwner = NULL;
+  UninstallMessageHook();
 }
