@@ -21,7 +21,7 @@ introduced each line.
 
 Interface
 
-* src/Dialogs.c, src/Notepad2.rc, src/resource.h, resources/tools/tests/about-credits.c: replaced the About "o" click game with a simple Snake game (arrow keys/WASD, food, score, game over, Space/Enter restart, Escape/Close exit) while keeping the clickable author name trigger (1d3e44e)
+* src/Dialogs.c, src/Notepad2.rc, src/resource.h, resources/tools/tests/about-credits.c: replaced the About "o" click game with a simple Snake game (arrow keys/WASD, food, score, game over, Space/Enter restart, Escape/Close exit) while keeping the clickable author name trigger; a dedicated focusable game field receives real keyboard input in the dialog (1d3e44e, 67aa510)
 * src/Dialogs.c, src/Notepad2.rc, src/resource.h, src/Helpers.c: Command Line Help (`?` menu and `--help`) now opens a themed read-only multiline text box with a Copy button, expanded option reference and CRLF text; ownerless dialogs center on the monitor when no parent window exists (1d3e44e)
 * src/Notepad2.rc, resources/icons/menu-icons.json, resources/icons/MenuIcons.bin: fixed Date-Time Format dialog hint labels being clipped at the bottom; added menu icons for Base64 Encode/Decode, Date-Time Format and DPI Scaling (b3c5e13)
 
