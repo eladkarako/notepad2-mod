@@ -617,6 +617,21 @@ thread:
 </details>
 
 <details>
+<summary><b>Full main-menu coverage for existing commands</b></summary>
+
+Every user-facing command that previously had only an accelerator is now
+reachable from the main menu: `Select Word` and `Select Line`, `Find Next
+Selection` and `Find Previous Selection`, `Goto Selection Start` and `Goto
+Selection End`, `Increase Number` and `Decrease Number`, `Increase Long Line
+Limit` and `Decrease Long Line Limit`, `Default Scheme`, `HTML Scheme` and
+`XML Scheme`, `Toggle Excerpt` under Window Title Display, `Copy Pathname`,
+`Copy Window Position` and `Default Window Position`. Selection-dependent
+items follow the editor state, excerpt items stay available while an excerpt
+is shown, and every entry has a Fluent icon mapping.
+
+</details>
+
+<details>
 <summary><b>Opt-in Fluent UI System Icons for menus</b></summary>
 
 `Settings > Show Menu Icons` or `MenuIcons=1` in the `[Settings]` section adds
@@ -889,7 +904,7 @@ falls back to the standard directories; set `VS_INSTALL` to override it.
 
 `resources/tools/bin/test.cmd` compiles every `resources/tools/tests/*.c` with
 the product's flags (`/MT /W4 /WX /DUNICODE /D_UNICODE`), runs it, and reports
-pass/fail. The suite holds **100 test programs** (50 unit tests and 50
+pass/fail. The suite holds **107 test programs** (50 unit tests and 57
 integration tests; the full table is in
 [resources/tools/tests/readme.md](resources/tools/tests/readme.md)). Sources
 listed on a `// uses:` line are compiled alongside the test from `src/`.

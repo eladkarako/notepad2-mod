@@ -78,6 +78,33 @@ int wmain(void)
                ItEditorSelectionEnd(editor) == 18,
                L"select all selects the whole document");
 
+  ItSetEditorText(editor,"alpha beta");
+  ok &= Expect(ItWaitForEditorTextEquals(editor,"alpha beta"),
+               L"editor resets for selection jump checks");
+  ItEditorSetSelection(editor,2,8);
+  ItSendCommand(main,CMD_JUMP2SELSTART);
+  ok &= Expect(ItEditorSelectionStart(editor) == 2 &&
+               ItEditorSelectionEnd(editor) == 8 &&
+               SendMessageW(editor,SCI_GETCURRENTPOS,0,0) == 2,
+               L"goto selection start moves the caret to the selection start");
+  ItSendCommand(main,CMD_JUMP2SELEND);
+  ok &= Expect(ItEditorSelectionStart(editor) == 2 &&
+               ItEditorSelectionEnd(editor) == 8 &&
+               SendMessageW(editor,SCI_GETCURRENTPOS,0,0) == 8,
+               L"goto selection end moves the caret to the selection end");
+  ItEditorSetSelection(editor,8,2);
+  ItSendCommand(main,CMD_JUMP2SELSTART);
+  ok &= Expect(ItEditorSelectionStart(editor) == 2 &&
+               ItEditorSelectionEnd(editor) == 8 &&
+               SendMessageW(editor,SCI_GETCURRENTPOS,0,0) == 2,
+               L"goto selection start keeps the caret at a reverse start");
+  ItEditorSetSelection(editor,8,2);
+  ItSendCommand(main,CMD_JUMP2SELEND);
+  ok &= Expect(ItEditorSelectionStart(editor) == 2 &&
+               ItEditorSelectionEnd(editor) == 8 &&
+               SendMessageW(editor,SCI_GETCURRENTPOS,0,0) == 8,
+               L"goto selection end moves a reverse caret to the end");
+
   ok &= Expect(ItCloseApplicationDiscard(&process,main),
                L"application closes cleanly");
   ItRemoveTree(folder);

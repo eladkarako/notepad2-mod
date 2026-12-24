@@ -5,7 +5,7 @@ drive the real application. They are compiled with the same Visual Studio
 toolset and C runtime flags as the real build, then run, so a passing test means
 the code really works on this machine.
 
-The folder holds **100 test programs**: 50 focused unit tests and 50
+The folder holds **107 test programs**: 50 focused unit tests and 57
 integration tests that launch the built `notepad2.exe` (or a copied child
 process). The runner compiles and runs them sequentially, ignores `.h` helper
 headers, accepts one test name as its only argument, and writes objects and
@@ -75,10 +75,12 @@ wait for asynchronous load/save/title updates instead of sleeping.
 | `edit-clipboard` | Copy, paste, copy all, cut, swap and clear against the real clipboard, checking selection and clipboard state. |
 | `edit-comments` | Line and stream comment toggling in the C and Python lexers and unsupported commands in the default text lexer. |
 | `edit-enclose-dialog` | Enclose Selection dialog wrapping, preserved selection, remembered values and cancel. |
+| `edit-find-selection` | Find Next/Previous Selection with an existing selection and the word-at-caret fallback when no selection exists. |
 | `edit-indent-tabs` | Tab width 4 indent/unindent and conversion between tabs and spaces, including leading-whitespace-only variants. |
 | `edit-line-ops` | Duplicate/delete/copy/cut lines, moving lines, deleting to line start/end and joining selected lines. |
 | `edit-modify-lines-dialog` | Prefix/append text, numbering macros, document line numbers, selection normalization and cancel. |
-| `edit-selection` | Select all, word at caret (with whitespace fallback) and current line. |
+| `edit-number` | Increase/Decrease Number for zero-padded decimal, width growth, hexadecimal, selection adjustment and no-op cases. |
+| `edit-selection` | Select all, word at caret (with whitespace fallback), current line and Goto Selection Start/End caret movement. |
 | `edit-sort-dialog` | Sort dialog default/dependent controls, cancel, ascending/descending, case-insensitive and duplicate-handling modes with locale order and remembered options reset. |
 | `edit-undo-redo` | Clears history, then verifies multiple edits undo and redo in order. |
 | `edit-url-escape` | URL, C escape and hexadecimal conversion helpers, selection adjustment and preserved direction. |
@@ -89,6 +91,7 @@ wait for asynchronous load/save/title updates instead of sleeping.
 | `error-format` | Context frames, printf-style contexts, cause capture, punctuation, frame limits and buffer handling. |
 | `error-thread` | Concurrent worker threads keep independent error chains; nothing leaks into the caller. |
 | `error-truncate` | Exact buffer capacities around the trailing full stop, non-ASCII final characters, already-punctuated frames, repeated captures, format truncation and frame limits. |
+| `file-copy-pathname` | Copy Pathname copies the untitled placeholder for a new document and the full file path for an opened file. |
 | `file-revert` | Edits a file, changes it on disk and reverts: modified confirmation, cancel keeps edits, accept reloads disk text and restores selection, clean revert is prompt-free. |
 | `ini-discovery` | Renamed executable creates and saves its matching `.ini` from embedded defaults; a stale `notepad2.ini` on `PATH` is ignored. |
 | `ini-file` | `IniFile_*` round trip, defaults, quotes, case-insensitive names, key deletion, section replace/clear, UTF-16 LE BOM with CRLF, beyond-`MAX_PATH` file and equivalence with `GetPrivateProfileString`/`GetPrivateProfileSection` on the reference configuration. |
@@ -107,6 +110,7 @@ wait for asynchronous load/save/title updates instead of sleeping.
 | `long-path-open` | Opens a file in a tree beyond `MAX_PATH` through the real app, checks it loads and closes cleanly, then removes the tree. |
 | `manifest-long-path` | Reads the embedded `RT_MANIFEST` and checks `longPathAware`, per-monitor DPI awareness, `asInvoker` and the Windows 10/11 compatibility entry. |
 | `menu-icons` | Loads the embedded `IDR_MENUICONS` resource from the built executable, verifies normal/checked/radio/disabled/submenu 32bpp bitmaps, caching, theming and disabling. |
+| `menu-main-commands` | Checks that the 17 previously accelerator-only commands are present in the main menu and that selection, number, excerpt and always-enabled entries follow editor state. |
 | `menu-scroll` | Opt-in `MENUINFO` max-height cap: no cap while disabled, 75% of the work area normally, tighter low-window cap with minimum height, submenus and clearing on disable/cleanup. |
 | `menu-scroll-owner` | `MenuScroll` NULL owner/menu arguments, disabling before apply, cleanup while disabled, deeply nested submenus and independent owner windows. |
 | `mimalloc-override` | Compiles the static override and checks `malloc`, `calloc`, `realloc`, `_msize` and `_aligned_malloc` are served by mimalloc. |
@@ -145,13 +149,16 @@ wait for asynchronous load/save/title updates instead of sleeping.
 | `rtl-scripts` | UTF-8 Hebrew/Arabic text with combining marks keeps document, encoding and line structure across RTL/LTR switches. |
 | `rtl-toggle` | With RTL enabled, Ctrl+right Shift switches to RTL and Ctrl+left Shift back; both Ctrl keys work and the main window stays unmirrored. |
 | `settings-save-load` | Changes view/editor settings, saves with Save Settings Now, checks the file, restarts and verifies restoration; `SaveSettings=0` leaves unrelated settings untouched on exit. |
-| `title-display` | Four title modes (file name only, file name with path, full path, selection excerpt), read-only suffix and modified marker. |
+| `title-display` | Four title modes (file name only, file name with path, full path, selection excerpt), Toggle Excerpt, read-only suffix and modified marker. |
 | `view-alwaysontop` | Toggles topmost from Settings and checks saved `AlwaysOnTop` is applied on startup. |
 | `view-display-toggles` | Whitespace, EOL, indentation guide, current line, numbering, selection margin and brace-matching toggles check Scintilla state and menu checks. |
 | `view-dpi-scale` | DPI Scaling dialog range validation, live editor/margin scaling, saving, restart restoration, return to 100% and startup clamping of out-of-range values. |
+| `view-lexer-scheme` | Default/HTML/XML scheme commands switch the Scintilla lexer while preserving document text. |
+| `view-line-limit` | Increase/Decrease Long Line Limit enables the marker when off, advances and restores the edge column. |
 | `view-mark-occurrences` | Indicator ranges for three occurrence colours, whole-word/case matching, off clearing marks and disabled dependent options. |
 | `view-tabsasspaces` | Tabs as Spaces toggle and Tab Settings dialog initial values, cancel, invalid input, apply and reopen. |
 | `view-toolbar-status` | Toggles toolbar rebar and status bar, checking visibility and menu check marks. |
+| `view-window-position` | Copy Window Position writes the current `/pos` placement; Default Window Position moves the window from a placed location. |
 | `view-wordwrap` | Word wrap toggle, Word Wrap Settings dialog mode/indent/indicators, editor application and remembered values on reopen. |
 | `view-zoom` | Zoom In, Zoom Out and Reset Zoom update the Scintilla zoom level while the document stays intact. |
 | `worker-destroy` | Worker pool lifecycle edge cases: NULL-safe APIs, create clamping, submit validation, and Destroy discarding queued jobs while a running job finishes. |

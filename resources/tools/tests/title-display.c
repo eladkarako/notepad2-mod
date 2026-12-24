@@ -144,6 +144,16 @@ int wmain(void)
   ok &= Expect(!TitleContains(main,L"sample"),
                L"excerpt mode replaces the file name");
 
+  ItSendCommand(main,CMD_TOGGLETITLE);
+  ok &= Expect(WaitForTitleContains(main,L"\"excerpt line\""),
+               L"toggle excerpt enables the selection excerpt");
+  ItEditorSetCaret(editor,0);
+  ItSendCommand(main,CMD_TOGGLETITLE);
+  ok &= Expect(WaitForTitleContains(main,L"sample"),
+               L"toggle excerpt without a selection restores the file name");
+  ok &= Expect(WaitForTitleNotContains(main,L"excerpt line"),
+               L"toggle excerpt without a selection clears the excerpt");
+
   ItSendCommand(main,IDM_VIEW_SHOWFILENAMEONLY);
   ok &= Expect(WaitForTitleNotContains(main,L"excerpt line"),
                L"switching back clears the title excerpt");

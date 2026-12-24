@@ -127,6 +127,7 @@ BEGIN
         MENUITEM "&Print...\tCtrl+P",           IDM_FILE_PRINT
         MENUITEM SEPARATOR
         MENUITEM "Propert&ies...",              IDM_FILE_PROPERTIES
+        MENUITEM "Copy Pathna&me\tShift+F9",    CMD_COPYPATHNAME
         MENUITEM "Create &Desktop Link",        IDM_FILE_CREATELINK
         MENUITEM SEPARATOR
         MENUITEM "Browse...\tCtrl+M",           IDM_FILE_BROWSE
@@ -154,6 +155,8 @@ BEGIN
         MENUITEM "Clear\tDel",                  IDM_EDIT_CLEAR
         MENUITEM "Clear Clipboar&d",            IDM_EDIT_CLEARCLIPBOARD
         MENUITEM "&Select All\tCtrl+A",         IDM_EDIT_SELECTALL
+        MENUITEM "Select &Word\tCtrl+Space",    IDM_EDIT_SELECTWORD
+        MENUITEM "Select &Line\tCtrl+Shift+Space", IDM_EDIT_SELECTLINE
         MENUITEM SEPARATOR
         POPUP "L&ines"
         BEGIN
@@ -259,6 +262,9 @@ BEGIN
             MENUITEM "C&har To Hex\tCtrl+Alt+X",    IDM_EDIT_CHAR2HEX
             MENUITEM "Hex To Cha&r\tCtrl+Alt+C",    IDM_EDIT_HEX2CHAR
             MENUITEM SEPARATOR
+            MENUITEM "&Increase Number\tCtrl+Alt++", CMD_INCREASENUM
+            MENUITEM "Decre&ase Number\tCtrl+Alt+-", CMD_DECREASENUM
+            MENUITEM SEPARATOR
             MENUITEM "&Find Matching Brace\tCtrl+B",
                                                     IDM_EDIT_FINDMATCHINGBRACE
 
@@ -292,9 +298,13 @@ BEGIN
         MENUITEM "Sa&ve Find Text\tAlt+F3",     IDM_EDIT_SAVEFIND
         MENUITEM "Find Ne&xt\tF3",              IDM_EDIT_FINDNEXT
         MENUITEM "Find Pre&vious\tShift+F3",    IDM_EDIT_FINDPREV
+        MENUITEM "Find &Next Selection\tCtrl+F3", CMD_FINDNEXTSEL
+        MENUITEM "Find Previous &Selection\tCtrl+Shift+F3", CMD_FINDPREVSEL
         MENUITEM "R&eplace...\tCtrl+H",         IDM_EDIT_REPLACE
         MENUITEM "Replace Ne&xt\tF4",           IDM_EDIT_REPLACENEXT
         MENUITEM "&Goto...\tCtrl+G",            IDM_EDIT_GOTOLINE
+        MENUITEM "Goto Selection &Start\tCtrl+,", CMD_JUMP2SELSTART
+        MENUITEM "Goto Selection &End\tCtrl+.", CMD_JUMP2SELEND
     END
     POPUP "&View"
     BEGIN
@@ -302,9 +312,14 @@ BEGIN
         MENUITEM "&2nd Default Scheme\tShift+F12", IDM_VIEW_USE2NDDEFAULT
         MENUITEM "&Customize Schemes...\tCtrl+F12", IDM_VIEW_SCHEMECONFIG
         MENUITEM "&Default Font...\tAlt+F12",   IDM_VIEW_FONT
+        MENUITEM "Def&ault Scheme\tF11",        CMD_LEXDEFAULT
+        MENUITEM "&HTML Scheme\tCtrl+F11",      CMD_LEXHTML
+        MENUITEM "&XML Scheme\tShift+F11",      CMD_LEXXML
         MENUITEM SEPARATOR
         MENUITEM "Word W&rap\tCtrl+W",          IDM_VIEW_WORDWRAP
         MENUITEM "&Long Line Marker\tCtrl+Shift+L", IDM_VIEW_LONGLINEMARKER
+        MENUITEM "&Increase Long Line Limit\tAlt++", CMD_INCLINELIMIT
+        MENUITEM "&Decrease Long Line Limit\tAlt+-", CMD_DECLINELIMIT
         MENUITEM "Indentation &Guides\tCtrl+Shift+G",
                                                 IDM_VIEW_SHOWINDENTGUIDES
         MENUITEM SEPARATOR
@@ -360,6 +375,9 @@ BEGIN
         MENUITEM "Minimi&ze To Tray",           IDM_VIEW_MINTOTRAY
         MENUITEM "Transparent &Mode\tCtrl+0",   IDM_VIEW_TRANSPARENT
         MENUITEM SEPARATOR
+        MENUITEM "&Copy Window Position\tCtrl+Shift+K", CMD_COPYWINPOS
+        MENUITEM "&Default Window Position\tCtrl+Shift+P", CMD_DEFAULTWINPOS
+        MENUITEM SEPARATOR
         MENUITEM "Single &File Instance",       IDM_VIEW_SINGLEFILEINSTANCE
         MENUITEM "File &Change Notification...\tAlt+F5",
                                                 IDM_VIEW_CHANGENOTIFY
@@ -370,7 +388,9 @@ BEGIN
             MENUITEM "Filename and &Directory",     IDM_VIEW_SHOWFILENAMEFIRST
 
             MENUITEM "Full &Pathname",              IDM_VIEW_SHOWFULLPATH
-            MENUITEM "&Text Excerpt\tCtrl+9",       IDM_VIEW_SHOWEXCERPT
+            MENUITEM "&Text Excerpt",               IDM_VIEW_SHOWEXCERPT
+            MENUITEM SEPARATOR
+            MENUITEM "Toggle E&xcerpt\tCtrl+9",     CMD_TOGGLETITLE
         END
         POPUP "Esc &Key Function"
         BEGIN

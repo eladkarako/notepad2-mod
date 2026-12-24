@@ -2469,6 +2469,8 @@ void MsgInitMenu(HWND hwnd,WPARAM wParam,LPARAM lParam)
   EnableCmd(hmenu,IDM_EDIT_PASTE,i2 /*&& !bReadOnly*/);
   EnableCmd(hmenu,IDM_EDIT_SWAP,i || i2 /*&& !bReadOnly*/);
   EnableCmd(hmenu,IDM_EDIT_CLEAR,i /*&& !bReadOnly*/);
+  EnableCmd(hmenu,CMD_JUMP2SELSTART,i);
+  EnableCmd(hmenu,CMD_JUMP2SELEND,i);
 
   OpenClipboard(hwnd);
   EnableCmd(hmenu,IDM_EDIT_CLEARCLIPBOARD,CountClipboardFormats());
@@ -2522,10 +2524,11 @@ void MsgInitMenu(HWND hwnd,WPARAM wParam,LPARAM lParam)
   EnableCmd(hmenu,IDM_EDIT_CHAR2HEX,i /*&& !bReadOnly*/);
   EnableCmd(hmenu,IDM_EDIT_HEX2CHAR,i /*&& !bReadOnly*/);
 
-  //EnableCmd(hmenu,IDM_EDIT_INCREASENUM,i /*&& !bReadOnly*/);
-  //EnableCmd(hmenu,IDM_EDIT_DECREASENUM,i /*&& !bReadOnly*/);
+  EnableCmd(hmenu,CMD_INCREASENUM,i /*&& !bReadOnly*/);
+  EnableCmd(hmenu,CMD_DECREASENUM,i /*&& !bReadOnly*/);
 
-  EnableCmd(hmenu,IDM_VIEW_SHOWEXCERPT,i);
+  EnableCmd(hmenu,IDM_VIEW_SHOWEXCERPT,i || lstrlen(szTitleExcerpt));
+  EnableCmd(hmenu,CMD_TOGGLETITLE,i || lstrlen(szTitleExcerpt));
 
   i = (int)SendMessage(hwndEdit,SCI_GETLEXER,0,0);
   EnableCmd(hmenu,IDM_EDIT_LINECOMMENT,
@@ -2549,6 +2552,8 @@ void MsgInitMenu(HWND hwnd,WPARAM wParam,LPARAM lParam)
   EnableCmd(hmenu,IDM_EDIT_SAVEFIND,i);
   EnableCmd(hmenu,IDM_EDIT_FINDNEXT,i);
   EnableCmd(hmenu,IDM_EDIT_FINDPREV,i && lstrlenA(efrData.szFind));
+  EnableCmd(hmenu,CMD_FINDNEXTSEL,i);
+  EnableCmd(hmenu,CMD_FINDPREVSEL,i);
   EnableCmd(hmenu,IDM_EDIT_REPLACE,i /*&& !bReadOnly*/);
   EnableCmd(hmenu,IDM_EDIT_REPLACENEXT,i);
   EnableCmd(hmenu,IDM_EDIT_SELTONEXT,i && lstrlenA(efrData.szFind));
