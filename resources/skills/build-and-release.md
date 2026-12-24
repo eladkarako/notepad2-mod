@@ -13,8 +13,8 @@ Use the wrappers under `resources/tools/bin/`:
 
 ```bat
 build-all.cmd        :: x86 + x64 + arm64, Release
-build-x64.cmd        :: x64 Release
-build.cmd x64 v4     :: x64 ReleaseV4 (x86-64-v4 / AVX-512)
+build-x64.cmd        :: x64 Release (AVX-512, notepad2.exe)
+build.cmd x64 baseline :: x64 ReleaseBaseline (portable x64, notepad2_baseline.exe)
 build.cmd x64 debug  :: x64 Debug
 clean.cmd all        :: clean everything
 version.cmd          :: regenerate src\VersionRev.h
@@ -37,22 +37,28 @@ The solution lives at `build/Notepad2.sln` and the projects at
 | DEP | `/NXCOMPAT` | Hardening. |
 | Large address aware (x86) | `/LARGEADDRESSAWARE` | Use more than 2 GB on 64-bit Windows. |
 | Enhanced instruction set (x86) | SSE2 | Baseline for all supported x86 CPUs. |
+| Optimized x64 Release | `/arch:AVX512` + `/Gw` | Faster code for newer x64 CPUs; use `ReleaseBaseline` for portable x64. |
 | Manifest | static, embedded via `.rc` | DPI + long path support. |
 | Stack reserve | 2 MB (`/STACK:2097152`) | Dialog re-entry used to overflow the 1 MB default. |
 
 ARM64 does not take the x86 SSE option or large-address flag.
 
-### x86-64-v4 Release variant
+### Optimized x64 Release and portable ReleaseBaseline
 
-`ReleaseV4` is an x64-only configuration that keeps the baseline Release flags
-and adds `/arch:AVX512` and `/Gw`. It uses the same `/GL` + `/LTCG`, `/O2`
-speed optimization, `/MT` static CRT, `/OPT:REF`, `/OPT:ICF`, `/DEBUG:NONE`,
-`/DYNAMICBASE`, `/NXCOMPAT` and large-address-aware PE characteristics, and
-writes `bin\x64\ReleaseV4\notepad2.exe`. The baseline `Release` configurations
-are unchanged and remain the portable builds for x86, x64 and ARM64. Build with
-`build.cmd x64 v4` or `node tools.js build x64 v4`; the tooling accepts
-`releasev4`, `v4` and `x86-64-v4` as configuration names and rejects non-x64
-architectures for `ReleaseV4`.
+x64 `Release` (`bin\x64\Release\notepad2.exe`) is the optimized build for newer
+x64 CPUs: it adds `/arch:AVX512` and `/Gw` to the baseline Release flags. It
+uses the same `/GL` + `/LTCG`, `/O2` speed optimization, `/MT` static CRT,
+`/OPT:REF`, `/OPT:ICF`, `/DEBUG:NONE`, `/DYNAMICBASE`, `/NXCOMPAT` and
+large-address-aware PE characteristics as the other Release builds.
+
+`ReleaseBaseline|x64` is the x64-only portable configuration with the baseline
+x64 instruction set (no AVX-512). It uses the same Release profile and writes
+`bin\x64\ReleaseBaseline\notepad2_baseline.exe`. The x86 and ARM64 Release
+configurations also remain portable baseline builds. Build the portable x64
+variant with `build.cmd x64 baseline` or
+`node tools.js build x64 releasebaseline`; the tooling accepts `baseline`,
+`release-baseline` and `releasebaseline` and rejects non-x64 architectures for
+`ReleaseBaseline`.
 
 ## Release profile (Cargo analogy)
 

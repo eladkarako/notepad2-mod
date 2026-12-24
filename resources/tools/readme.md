@@ -19,8 +19,8 @@ Run the wrappers from `bin/` (double-click or from any shell):
 
 ```bat
 bin\build-all.cmd          :: build x86, x64 and arm64 Release
-bin\build-x64.cmd          :: build x64 Release
-bin\build.cmd x64 v4       :: build x64 ReleaseV4 (x86-64-v4 / AVX-512)
+bin\build-x64.cmd          :: build x64 Release (AVX-512, notepad2.exe)
+bin\build.cmd x64 baseline :: build x64 ReleaseBaseline (portable x64, notepad2_baseline.exe)
 bin\build.cmd x64 debug    :: build x64 Debug
 bin\clean.cmd all release  :: clean all Release outputs
 bin\version.cmd            :: regenerate src\VersionRev.h from version.txt
@@ -53,8 +53,9 @@ node tools.js check --strict
 | `help` | Print usage. |
 
 Architectures: `x86`, `x64`, `arm64`, `all`.
-Configurations: `Debug`, `Release`, `ReleaseV4` (`v4` / `x86-64-v4` alias),
-`all`. `ReleaseV4` is x64 only.
+Configurations: `Debug`, `Release`, `ReleaseBaseline` (`baseline` alias),
+`all`. `ReleaseBaseline` is x64 only and produces `notepad2_baseline.exe`;
+x64 `Release` produces the optimized AVX-512 `notepad2.exe`.
 Targets: `build`, `clean`, `rebuild`.
 
 ## Layout

@@ -17,6 +17,27 @@ per change, with the original release dates and the repository commit that
 introduced each line.
 
 
+26.12.24
+
+Interface
+
+* src/Dialogs.c, src/Notepad2.rc, src/resource.h, resources/tools/tests/about-credits.c: replaced the About "o" click game with a simple Snake game (arrow keys/WASD, food, score, game over, Space/Enter restart, Escape/Close exit) while keeping the clickable author name trigger (1d3e44e)
+* src/Dialogs.c, src/Notepad2.rc, src/resource.h, src/Helpers.c: Command Line Help (`?` menu and `--help`) now opens a themed read-only multiline text box with a Copy button, expanded option reference and CRLF text; ownerless dialogs center on the monitor when no parent window exists (1d3e44e)
+* src/Notepad2.rc, resources/icons/menu-icons.json, resources/icons/MenuIcons.bin: fixed Date-Time Format dialog hint labels being clipped at the bottom; added menu icons for Base64 Encode/Decode, Date-Time Format and DPI Scaling (b3c5e13)
+
+Command line
+
++ src/Notepad2.c: human-readable `--` long options for every existing switch (`--name`, `--name=value` or `--name value`, case-insensitive), covering encoding/EOL, shell integration, instance reuse, ini-file, tray, always-on-top, position, title, clipboard, source encoding, goto, match variants, auto-reload, quiet, scheme selection, default/HTML/XML schemes, elevation, Notepad replacement, multi/single-file mode and help (1d3e44e)
+
+Build and platform
+
+* src/Notepad2.vcxproj, scintilla/Scintilla.vcxproj, lexilla/Lexilla.vcxproj, build/Notepad2.sln, resources/tools/lib/build.js, resources/tools/tools.js: x64 Release now builds the optimized `/arch:AVX512` + `/Gw` notepad2.exe; the portable x64 baseline is ReleaseBaseline|x64 producing notepad2_baseline.exe, and the old Release variant naming is removed (1d3e44e)
+
+Documentation
+
+* README.md, changelog.txt, resources/tools/readme.md, resources/tools/tests/readme.md, resources/skills/: documented long options, copyable command-line help, Snake game, Date-Time dialog layout, optimized x64 Release versus portable ReleaseBaseline naming and updated test references (1d3e44e)
+
+
 26.12.21
 
 Editing
@@ -34,11 +55,11 @@ Layout and accessibility
 
 Interface
 
-+ src/Version.h, src/Dialogs.c, src/Notepad2.rc, src/resource.h: About dialog credits Elad Karako with the repository link below the name; clicking the "o" in the name opens the small "Catch the o" game (6f73aec)
++ src/Version.h, src/Dialogs.c, src/Notepad2.rc, src/resource.h: About dialog credits Elad Karako with the repository link below the name; clicking the "o" in the name opens the small Snake game (6f73aec)
 
 Build and platform
 
-+ src/Notepad2.vcxproj, scintilla/Scintilla.vcxproj, lexilla/Lexilla.vcxproj, build/Notepad2.sln, resources/tools/lib/build.js, resources/tools/tools.js: x64-only ReleaseV4 configuration targeting x86-64-v4 with `/arch:AVX512` and `/Gw` alongside the baseline Release profile (6f73aec)
++ src/Notepad2.vcxproj, scintilla/Scintilla.vcxproj, lexilla/Lexilla.vcxproj, build/Notepad2.sln, resources/tools/lib/build.js, resources/tools/tools.js: x64 Release configuration using `/arch:AVX512` and `/Gw` alongside the baseline Release profile (6f73aec)
 * scintilla/win32/PlatWin.cxx, scintilla/win32/ScintillaWin.cxx, src/Notepad2.c: replaced remaining avoidable ANSI Win32 APIs with wide/UTF-8 conversions (`SystemParametersInfoW`, `OutputDebugStringW`, `MessageBoxW`, `GetLocaleInfoW`, `AppendMenuW`) (9182fa2)
 * src/Notepad2.c: apply AlwaysOnTop after the window is shown so startup `AlwaysOnTop=1` and `/o` keep the window topmost (f113bae)
 
@@ -50,7 +71,7 @@ Tests
 
 Documentation
 
-* readme.md, resources/tools/tests/readme.md, resources/config/readme.md, resources/skills/: document date-time formats, Base64, RTL, DPI scaling, About credits, ReleaseV4, the ANSI API audit, threading behavior, settings and the full test list (6f73aec)
+* readme.md, resources/tools/tests/readme.md, resources/config/readme.md, resources/skills/: document date-time formats, Base64, RTL, DPI scaling, About credits, x64 build flags, the ANSI API audit, threading behavior, settings and the full test list (6f73aec)
 
 
 26.12.17

@@ -10,7 +10,7 @@
 |-------------|--------------------------------------------------------------------------------|
 | Editor core | Scintilla **5.7.0** + Lexilla **5.6.0**, built as static libraries             |
 | Toolchain   | Visual Studio 2026, toolset `v145` (MSVC 14.52, `_MSC_VER` 1952)               |
-| Platforms   | Windows 10 / 11 on **x86, x64 and ARM64** (Debug and Release); x64 also has an **x86-64-v4** Release variant |
+| Platforms   | Windows 10 / 11 on **x86, x64 and ARM64** (Debug and Release); x64 `Release` is optimized with AVX-512 and `ReleaseBaseline` is the portable x64 build |
 | Runtime     | None: static CRT (`/MT`), no installer, no MSI; settings in `notepad2.ini`     |
 | Settings    | `notepad2.ini` next to the executable; the name follows the exe name           |
 | Version     | Date based from `version.txt` (`YY.MM.DD`); see [changelog.txt](changelog.txt) |
@@ -38,8 +38,8 @@
 
 ```bat
 resources\tools\bin\build-all.cmd     :: x86 + x64 + ARM64, Release
-resources\tools\bin\build-x64.cmd     :: x64 Release only
-resources\tools\bin\build.cmd x64 v4  :: x64 ReleaseV4 (x86-64-v4 / AVX-512)
+resources\tools\bin\build-x64.cmd     :: x64 Release (AVX-512, notepad2.exe)
+resources\tools\bin\build.cmd x64 baseline :: x64 portable baseline (notepad2_baseline.exe)
 resources\tools\bin\test.cmd          :: compile and run the C tests
 resources\tools\bin\check.cmd         :: static code-quality scan
 ```
@@ -144,7 +144,7 @@ again as one-line entries in [changelog.txt](changelog.txt).
   `lexilla/Lexilla.vcxproj`) target toolset **`v145`** (MSVC 14.52,
   `_MSC_VER` 1952) and the Windows SDK installed with the Desktop C++ workload.
 * Configurations are `Debug|Win32`, `Release|Win32`, `Debug|x64`,
-  `Release|x64`, `Debug|ARM64`, `Release|ARM64`. The old VS2017 XP toolset
+  `Release|x64`, `ReleaseBaseline|x64`, `Debug|ARM64`, `Release|ARM64`. The old VS2017 XP toolset
   (`v141_xp`) and WDK builds are gone.
 * Both static libraries build before the application and link with the static
   CRT, so the shipped executable has no VC++ redistributable dependency.
@@ -182,12 +182,13 @@ is a larger binary (+~100 KB) for measurably faster code, exactly like
 `opt-level = 3` versus `opt-level = "s"`. The full table lives in
 `resources/skills/build-and-release.md`.
 
-An additional **x64-only `ReleaseV4`** configuration builds the same profile for
-**x86-64-v4** CPUs: it adds `/arch:AVX512` and `/Gw`, keeps the same `/GL` +
-`/LTCG`, `/O2`, `/MT`, `/OPT:REF`, `/OPT:ICF`, `/DEBUG:NONE`, `/DYNAMICBASE`,
-`/NXCOMPAT` and large-address-aware flags, and produces
-`bin\x64\ReleaseV4\notepad2.exe`. The baseline `Release` configurations are
-unchanged and still target the broad x86/x64/ARM64 baseline.
+The **x64 `Release`** build (`bin\x64\Release\notepad2.exe`) is the optimized
+build for newer x64 CPUs: it adds `/arch:AVX512` and `/Gw` while keeping the
+same `/GL` + `/LTCG`, `/O2`, `/MT`, `/OPT:REF`, `/OPT:ICF`, `/DEBUG:NONE`,
+`/DYNAMICBASE`, `/NXCOMPAT` and large-address-aware flags. The x64-only
+**`ReleaseBaseline`** configuration keeps the portable x64 baseline instruction
+set and produces `bin\x64\ReleaseBaseline\notepad2_baseline.exe`; x86 and ARM64
+Release builds remain portable baseline builds.
 
 </details>
 
@@ -760,19 +761,48 @@ changing it in the dialog.
 </details>
 
 <details>
+<summary><b>Command line: human-readable <code>--</code> options and copyable help</b></summary>
+
+Every short switch has a case-insensitive long form accepted as `--name`,
+`--name=value` or `--name value`; short switches still accept `/` or `-`.
+Unknown `--` options are ignored rather than reinterpreted as short switches.
+
+| Purpose | Short | Long |
+| --- | --- | --- |
+| Encoding | `/a`, `/unicode`, `/unicodebe`, `/utf8`, `/utf8sig` | `--ansi` (`--mbcs`), `--unicode` (`--utf16`), `--unicodebe` (`--utf16be`), `--utf8`, `--utf8sig` (`--utf8-signature`) |
+| Line endings | `/crlf`, `/lf`, `/cr` | `--crlf` (`--cr+lf`), `--lf`, `--cr` |
+| Encoding/goto | `/e NAME`, `/g LINE[,COL]` | `--encoding NAME`, `--goto LINE[,COL]` |
+| Match text | `/m`, `/m-`, `/mr`, `/mb` | `--match`, `--match-last` (`--match-up`), `--match-regex`, `--match-backslash` (modifiers combine, e.g. `--match-regex-backslash-last`) |
+| Instances | `/n`, `/ns`, `/r`, `/rs` | `--new` (`--new-instance`), `--new-single`, `--reuse`, `--reuse-single` |
+| Position/title | `/p ...`, `/t TEXT` | `--position ...`, `--position-default`, `--position-left`, `--position-right`, `--title TEXT` |
+| Editing/behaviour | `/l`, `/q`, `/s NAME`, `/d`, `/h`, `/x` | `--auto-reload`/`--no-auto-reload`, `--quiet`, `--scheme NAME`, `--default`, `--html`, `--xml` |
+| Clipboard/window | `/c`, `/b`, `/i`, `/o` | `--clipboard`, `--pasteboard`, `--tray`, `--always-on-top` (`--on-top`)/`--no-always-on-top` |
+| Settings/elevation | `/f FILE`, `/f0`, `/u` | `--ini FILE`, `--no-ini`, `--elevated` (`--admin`) |
+| Shell/files/help | `/appid=ID`, `/sysmru=1`, `+`, `-`, `/z`, `/?` | `--appid=ID` or `--appid ID`, `--sysmru=1`, `--multi-file`, `--single-file`, `--skip-next` (`--notepad-replacement`), `--help` |
+
+`? > Command Line Help` and `--help` open a themed **read-only multiline text
+box** with the full reference and a **Copy** button; the text can also be
+selected and copied directly. The dialog has a fixed monospace font and scrolls
+horizontally and vertically when needed.
+
+</details>
+
+<details>
 <summary><b>Fork credits and the <code>o</code> easter egg</b></summary>
 
 The About dialog names **Elad Karako** and shows the repository link
 <https://github.com/eladkarako/notepad2-mod> below the name; the command-line
 help also includes the fork credit. Clicking the letter `o` in the author name
-opens a tiny **"Catch the o"** game: the `o` moves every 800 ms and five hits
-finish the game. Clicking any other letter does nothing.
+opens a simple **Snake** game: move with the arrow keys or `WASD`, eat the red
+food, avoid the walls and your own tail, and watch the score grow. `Space` or
+`Enter` restarts after a game over or win, and `Escape` or Close exits.
+Clicking any other letter does nothing.
 
 * `src/Version.h` holds the fork author and repository constants, and the About
   and game dialog resources are in `src/Notepad2.rc` (`IDD_GAME`).
 * `resources/tools/tests/about-credits.c` checks the author name, repository
-  link, non-`o` click, `o` click opening the game, a five-click win and a clean
-  close.
+  link, non-`o` click, `o` click opening the Snake dialog, the starting score,
+  keyboard input, closing the game and the About dialog remaining open.
 
 </details>
 
@@ -834,12 +864,13 @@ node resources\tools\tools.js check --strict
 node resources\tools\tools.js test
 ```
 
-Outputs: `bin\x86\Release\notepad2.exe`, `bin\x64\Release\notepad2.exe`,
-`bin\ARM64\Release\notepad2.exe` (and the Debug equivalents), plus the x64
-x86-64-v4 variant at `bin\x64\ReleaseV4\notepad2.exe`
-(`node resources\tools\tools.js build x64 v4`). The Release profiles use
-`/GL` + `/LTCG`, so Release compiles are slower than Debug builds; that is
-expected.
+Outputs: `bin\x86\Release\notepad2.exe`, `bin\x64\Release\notepad2.exe`
+(optimized for newer x64 CPUs with AVX-512), `bin\ARM64\Release\notepad2.exe`
+(and the Debug equivalents), plus the portable x64 baseline at
+`bin\x64\ReleaseBaseline\notepad2_baseline.exe`
+(`node resources\tools\tools.js build x64 releasebaseline`). The Release
+profiles use `/GL` + `/LTCG`, so Release compiles are slower than Debug builds;
+that is expected.
 
 <details>
 <summary><b>Manual MSBuild invocation</b></summary>
@@ -890,7 +921,7 @@ Selected rows are listed below; the test folder readme documents every program.
 | `base64-codec` | Base64 encode/decode helpers: alphabets, whitespace, padding, invalid input and embedded NUL bytes |
 | `edit-base64` | Base64 commands in the real editor, selection direction, errors and large-selection worker offload |
 | `view-dpi-scale` | DPI Scaling dialog range validation, live scaling, persistence, restart and clamping |
-| `about-credits` | About fork credits, repository link and the "Catch the o" game click/win flow |
+| `about-credits` | About fork credits, repository link and the Snake game click/keyboard flow |
 | `rtl-default-off`, `rtl-layout`, `rtl-marker-goto`, `rtl-persistence`, `rtl-print`, `rtl-scripts`, `rtl-toggle` | RTL opt-in, shortcuts, mirrored layout/marker, selection/Goto, persistence, printing and Hebrew/Arabic script preservation |
 | `edit-sort-dialog`, `edit-modify-lines-dialog`, `edit-enclose-dialog` | Modal line-tool dialogs: options, validation, selection handling and cancel |
 | `view-zoom`, `view-wordwrap`, `view-display-toggles`, `view-toolbar-status`, `view-alwaysontop`, `view-mark-occurrences`, `view-tabsasspaces` | View commands, toggles, dialog settings, startup AlwaysOnTop, occurrence marks and tabs-as-spaces |

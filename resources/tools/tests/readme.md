@@ -59,7 +59,7 @@ wait for asynchronous load/save/title updates instead of sleeping.
 
 | Test | Covers |
 | --- | --- |
-| `about-credits` | About dialog fork credits, repository link, non-`o` click ignored, clicking the `o` opens "Catch the o", a five-click win and clean close. |
+| `about-credits` | About dialog fork credits, repository link, non-`o` click ignored, clicking the `o` opens "Snake", starting score, keyboard input and clean close. |
 | `async-open` | Three runs against the real executable: recent-list storage, loading `second.txt`, switching to short and beyond-`MAX_PATH` files through the recent-files dialog, and closing while a deep read may still be running. |
 | `async-save` | Types into the real editor, sends Save, waits for the file text and cleared modified marker, then closes without a prompt; runs on a short path and beyond `MAX_PATH`. |
 | `base64-codec` | `Base64_Encode`/`Base64_Decode`: standard and URL-safe alphabets, ignored whitespace, missing padding, invalid/post-padding/excess-padding/lone-symbol rejection, embedded NUL bytes and size helpers. |

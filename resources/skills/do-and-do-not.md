@@ -50,7 +50,7 @@ ask before making a sweeping change.
 | Thing | Value |
 | --- | --- |
 | Toolset | Visual Studio 2026 / `v145` |
-| Architectures | x86 (`Win32`), `x64`, `ARM64`; x64 also `ReleaseV4` (x86-64-v4) |
+| Architectures | x86 (`Win32`), `x64`, `ARM64`; x64 `Release` is AVX-512 optimized and `ReleaseBaseline` is the portable x64 build |
 | Runtime | static CRT (`/MT`) |
 | Config | `resources/config/notepad2.ini` |
 | Settings | `RTL=0`, `DpiScale=100`, empty `DateTimeShort`/`DateTimeLong` defaults |
@@ -59,6 +59,6 @@ ask before making a sweeping change.
 | Tooling | `resources/tools/` (`bin/*.cmd`, `lib/*.js`) |
 | Version file | `version.txt` (YY.MM.DD, tracked) |
 | Generated version | `src/VersionRev.h` (ignored) |
-| Executable | `notepad2.exe` |
+| Executable | `notepad2.exe` (x64 Release optimized); `notepad2_baseline.exe` (ReleaseBaseline) |
 | Config file | `notepad2.ini` (matches the executable name) |
 | Solution | `build/Notepad2.sln` |

@@ -151,9 +151,9 @@ default indentation is two columns even though tab width is two.
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `StickyWindowPosition` | `0` | Freeze the window placement: it is stored once and no longer updated on exit. |
-| `ReuseWindow` | `0` | Reuse an existing window when another file is opened (`/r` on the command line). |
-| `SingleFileInstance` | `0` | Allow a single file argument only (`/rs` on the command line). |
-| `MultiFileArg` | `0` | Accept multiple file arguments without quotes (`+` on the command line). |
+| `ReuseWindow` | `0` | Reuse an existing window when another file is opened (`/r` or `--reuse` on the command line). |
+| `SingleFileInstance` | `0` | Allow a single file argument only (`/rs` or `--reuse-single` on the command line). |
+| `MultiFileArg` | `0` | Accept multiple file arguments without quotes (`+` or `--multi-file` on the command line). |
 | `RelativeFileMRU` | `1` | Store recent files relative to the application folder when possible. |
 | `PortableMyDocs` | `1` | Also store paths below the Documents folder as `%CSIDL:MYDOCUMENTS%`. Defaults to `RelativeFileMRU`. |
 | `DefaultExtension` | `txt` | Extension added by the save dialog. |

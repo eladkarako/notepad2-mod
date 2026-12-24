@@ -19,7 +19,7 @@ Read `do-and-do-not.md` first, then the topic relevant to the task.
 
 ### Build and release
 * [Build and release](build-and-release.md) - Visual Studio 2026, toolsets,
-  static CRT, linker hardening, architectures, ReleaseV4.
+  static CRT, linker hardening, architectures, optimized x64 Release and ReleaseBaseline.
 
 ### Runtime
 * [Performance and threading](performance-and-threading.md) — moving work off
