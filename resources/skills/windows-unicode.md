@@ -14,6 +14,23 @@ code must use the wide Win32 APIs so behaviour is correct for every code page.
   (e.g. `MoveFileExW`), use `ExW`.
 * Never add new `...A` calls. The `check` tool flags a known list.
 
+## Audit notes
+
+The remaining `A` imports are intentional and belong to narrow or vendored
+paths:
+
+* UTF-8/ANSI document-buffer, clipboard and command-line helpers in `src/`
+  (`GetCommandLineA`, clipboard text conversion, editor byte-buffer APIs).
+* The vendored Scintilla GDI surface and mimalloc allocator internals.
+* The Windows ANSI/Unicode code-page APIs that are called with explicit
+  `CP_UTF8`/byte buffers where a wide form would not apply.
+
+The Scintilla Windows layer itself uses the wide forms for its UI paths
+(`SystemParametersInfoW`, `GetLocaleInfoW`, `AppendMenuW` via UTF-8 conversion,
+`OutputDebugStringW`/`MessageBoxW` via UTF-8 conversion). Do not add new ANSI
+imports; if a narrow API is truly required, document it next to a
+`// check:allow` opt-out and keep the conversion explicit.
+
 The existing code often calls the generic names (`lstrcpy`, `CreateFile`,
 `GetPrivateProfileString`) which resolve to the wide version because `UNICODE`
 and `_UNICODE` are defined. Prefer the explicit `W` name in new code so the

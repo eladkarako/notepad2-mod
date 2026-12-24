@@ -20,6 +20,7 @@ Run the wrappers from `bin/` (double-click or from any shell):
 ```bat
 bin\build-all.cmd          :: build x86, x64 and arm64 Release
 bin\build-x64.cmd          :: build x64 Release
+bin\build.cmd x64 v4       :: build x64 ReleaseV4 (x86-64-v4 / AVX-512)
 bin\build.cmd x64 debug    :: build x64 Debug
 bin\clean.cmd all release  :: clean all Release outputs
 bin\version.cmd            :: regenerate src\VersionRev.h from version.txt
@@ -47,12 +48,13 @@ node tools.js check --strict
 | `check` | Scan `src/` for ANSI APIs, `MAX_PATH`, trailing whitespace and mixed line endings, the whole tree for text-format problems, and version.txt/changelog.txt for a matching version heading and a commit hash on every change line, including the upstream history. `--strict` fails on findings. |
 | `normalize [--dry-run]` | Rewrite text files as UTF-8 without a BOM with CRLF line endings and one final newline. `--dry-run` only reports. |
 | `lexlink` | Enable only the Scintilla lexers used by Notepad2. `--check` is a dry run. |
-| `test [name]` | Compile and run the C helper tests in `tests/`. Pass a test name to run just one. |
+| `test [name]` | Compile and run the 100 C test programs in `tests/` (50 unit and 50 integration); pass one test name to run just it. |
 | `info` | Print Node.js and Visual Studio details. |
 | `help` | Print usage. |
 
 Architectures: `x86`, `x64`, `arm64`, `all`.
-Configurations: `Debug`, `Release`, `all`.
+Configurations: `Debug`, `Release`, `ReleaseV4` (`v4` / `x86-64-v4` alias),
+`all`. `ReleaseV4` is x64 only.
 Targets: `build`, `clean`, `rebuild`.
 
 ## Layout

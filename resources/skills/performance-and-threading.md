@@ -61,6 +61,12 @@ the look and feel come first.
   `SC_MOD_DELETETEXT`) at the snapshot and only move the save point and clear
   the modified marker when it is unchanged at completion; otherwise the text
   changed while it was written and must stay marked unsaved.
+* **Large Base64 edits**: selections of 64 KiB or more are snapshotted on the
+  UI thread and encoded/decoded on the shared worker pool. The posted result is
+  applied only when the document change counter and selection/caret/anchor are
+  unchanged; a second Base64 command is ignored while a job is active, and the
+  job is joined at window destruction or session end. Smaller selections stay
+  synchronous on the UI thread.
 * **Large searches / replace-all**: run the scan on a worker, post progress,
   and apply edits in batches on the UI thread.
 * **Syntax / word counts**: compute off-thread, publish immutable results.

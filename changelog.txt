@@ -17,6 +17,42 @@ per change, with the original release dates and the repository commit that
 introduced each line.
 
 
+26.12.21
+
+Editing
+
++ src/Helpers.c, src/Helpers.h, src/Dialogs.c, src/Dialogs.h, src/Notepad2.c, src/Notepad2.rc, src/resource.h, resources/config/full/notepad2.ini, resources/config/minimal/notepad2.ini: Settings > Date-Time Format dialog with short/long picture formats, syntax hints, live previews, locale-equivalent defaults and legacy `%`/strftime support; Insert Time/Date uses the configured formats from `[Settings2] DateTimeShort`/`DateTimeLong` (6f73aec)
++ src/Base64.c, src/Base64.h, src/Edit.c, src/Edit.h, src/Notepad2.rc, src/resource.h: Edit > Special Base64 Encode/Decode with lookup tables, byte-oriented selection handling, standard and URL-safe decoding with ignored whitespace, embedded NUL support, error reporting and Ctrl+Alt+B/D shortcuts (6f73aec)
+* src/Edit.c, src/Notepad2.c: large Base64 selections (64 KiB and above) run on the shared worker pool with change and selection validation before the result is applied, while small edits stay synchronous (9182fa2)
+* src/Edit.c: EditMarkAll marks every byte of each occurrence; removed the off-by-one selection length (704ab12)
+
+Layout and accessibility
+
++ src/Edit.c, src/Edit.h, src/Print.cpp, src/Notepad2.c, src/Styles.c, src/Dialogs.c, scintilla/win32/SurfaceGDI.cxx, resources/config: opt-in `RTL` setting with Ctrl+right Shift / Ctrl+left Shift toggling, mirrored editor layout, line-number margin and scrollbars, printable RTL output and preserved document, encoding and selection behavior (6f73aec)
+* resources/tools/tests/rtl-marker-goto.c: confirms the long-line marker is visually mirrored in RTL and selection/Goto remain unmirrored and correct (6212541)
++ src/Helpers.c, src/Helpers.h, src/Dialogs.c, src/Notepad2.c, src/Styles.c, src/MenuIcons.c, src/MenuScroll.c, scintilla/win32/PlatWin.cxx, scintilla/win32/ScintillaWin.cxx, resources/config: Settings > DPI Scaling dialog and `[Settings2] DpiScale` scale the whole program from 50% to 300%, defaulting to 100% and keeping baseline layout unchanged (6f73aec)
+
+Interface
+
++ src/Version.h, src/Dialogs.c, src/Notepad2.rc, src/resource.h: About dialog credits Elad Karako with the repository link below the name; clicking the "o" in the name opens the small "Catch the o" game (6f73aec)
+
+Build and platform
+
++ src/Notepad2.vcxproj, scintilla/Scintilla.vcxproj, lexilla/Lexilla.vcxproj, build/Notepad2.sln, resources/tools/lib/build.js, resources/tools/tools.js: x64-only ReleaseV4 configuration targeting x86-64-v4 with `/arch:AVX512` and `/Gw` alongside the baseline Release profile (6f73aec)
+* scintilla/win32/PlatWin.cxx, scintilla/win32/ScintillaWin.cxx, src/Notepad2.c: replaced remaining avoidable ANSI Win32 APIs with wide/UTF-8 conversions (`SystemParametersInfoW`, `OutputDebugStringW`, `MessageBoxW`, `GetLocaleInfoW`, `AppendMenuW`) (9182fa2)
+* src/Notepad2.c: apply AlwaysOnTop after the window is shown so startup `AlwaysOnTop=1` and `/o` keep the window topmost (f113bae)
+
+Tests
+
+* resources/tools/tests/: expanded coverage to 100 programs, including date-time formats, Base64 codec/editor/worker offload, DPI scaling, About credits, RTL layout/marker/Goto/print/scripts/persistence/toggle, dialog and settings persistence, command-line flags, file revert, title display, view toggles, zoom, word wrap, toolbar/status bar, mark occurrences, tabs-as-spaces, sort/modify/enclose dialogs, and encoding/EOL handling (389c65e, 6f73aec, 12f7df1, 6212541, c9d3ca5, f113bae, 704ab12, 5d80e16, 9fb7451, 5eee4c0, 27fd34d, 434e2d1)
++ resources/tools/tests/: added focused unit coverage for Base64, date-time and DPI helpers and the expanded path/INI/worker/parallel I/O helpers, reaching 50 unit programs (389c65e, 6f73aec)
+* resources/tools/tests/edit-sort-dialog.c, resources/tools/tests/edit-modify-lines-dialog.c: reset remembered dialog options and align expectations with locale sort order and single-macro line numbering (c9d3ca5)
+
+Documentation
+
+* readme.md, resources/tools/tests/readme.md, resources/config/readme.md, resources/skills/: document date-time formats, Base64, RTL, DPI scaling, About credits, ReleaseV4, the ANSI API audit, threading behavior, settings and the full test list (6f73aec)
+
+
 26.12.17
 
 Threading

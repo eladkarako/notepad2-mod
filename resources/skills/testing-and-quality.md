@@ -27,12 +27,18 @@ same toolset and flags as the product (`/W4 /WX /MT`) and runs it. Never leave
 ad-hoc `.c`/`.cmd` probes in a temp folder once the check is worth keeping.
 
 Integration tests are ordinary test programs that launch the built
-`notepad2.exe` and drive it with Win32 messages. The runner exports
-`NP2_TEST_EXE` (the x64 Release or Debug executable); a test returns `77` when
-it has to skip because the application has not been built. Prefer an
-integration test for anything that only manifests in the real window procedure
-or the embedded manifest, such as dialog lifetime, error message boxes,
-`longPathAware` and loading a file beyond `MAX_PATH`.
+`notepad2.exe` and drive it with Win32 messages; shared helpers live in
+`resources/tools/tests/integration_test.h`. The runner exports `NP2_TEST_EXE`
+(the x64 Release or Debug executable); a test returns `77` when it has to skip
+because the application has not been built. Prefer an integration test for
+anything that only manifests in the real window procedure or the embedded
+manifest, such as dialog lifetime, error message boxes, `longPathAware`, DPI
+scaling, RTL layout, date-time dialogs, Base64 editor commands and loading a
+file beyond `MAX_PATH`.
+
+The folder currently holds 100 test programs (50 unit and 50 integration). The
+runner compiles and runs them sequentially, ignores `.h` headers, writes
+objects to `bin/tests/`, and accepts one test name as its only argument.
 
 ## Build gate
 

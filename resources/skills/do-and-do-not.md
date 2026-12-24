@@ -50,9 +50,10 @@ ask before making a sweeping change.
 | Thing | Value |
 | --- | --- |
 | Toolset | Visual Studio 2026 / `v145` |
-| Architectures | x86 (`Win32`), `x64`, `ARM64` |
+| Architectures | x86 (`Win32`), `x64`, `ARM64`; x64 also `ReleaseV4` (x86-64-v4) |
 | Runtime | static CRT (`/MT`) |
 | Config | `resources/config/notepad2.ini` |
+| Settings | `RTL=0`, `DpiScale=100`, empty `DateTimeShort`/`DateTimeLong` defaults |
 | Manifest | `resources/manifest/app.manifest` |
 | Icons | `resources/icons/` |
 | Tooling | `resources/tools/` (`bin/*.cmd`, `lib/*.js`) |

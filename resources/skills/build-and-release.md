@@ -14,6 +14,7 @@ Use the wrappers under `resources/tools/bin/`:
 ```bat
 build-all.cmd        :: x86 + x64 + arm64, Release
 build-x64.cmd        :: x64 Release
+build.cmd x64 v4     :: x64 ReleaseV4 (x86-64-v4 / AVX-512)
 build.cmd x64 debug  :: x64 Debug
 clean.cmd all        :: clean everything
 version.cmd          :: regenerate src\VersionRev.h
@@ -40,6 +41,18 @@ The solution lives at `build/Notepad2.sln` and the projects at
 | Stack reserve | 2 MB (`/STACK:2097152`) | Dialog re-entry used to overflow the 1 MB default. |
 
 ARM64 does not take the x86 SSE option or large-address flag.
+
+### x86-64-v4 Release variant
+
+`ReleaseV4` is an x64-only configuration that keeps the baseline Release flags
+and adds `/arch:AVX512` and `/Gw`. It uses the same `/GL` + `/LTCG`, `/O2`
+speed optimization, `/MT` static CRT, `/OPT:REF`, `/OPT:ICF`, `/DEBUG:NONE`,
+`/DYNAMICBASE`, `/NXCOMPAT` and large-address-aware PE characteristics, and
+writes `bin\x64\ReleaseV4\notepad2.exe`. The baseline `Release` configurations
+are unchanged and remain the portable builds for x86, x64 and ARM64. Build with
+`build.cmd x64 v4` or `node tools.js build x64 v4`; the tooling accepts
+`releasev4`, `v4` and `x86-64-v4` as configuration names and rejects non-x64
+architectures for `ReleaseV4`.
 
 ## Release profile (Cargo analogy)
 

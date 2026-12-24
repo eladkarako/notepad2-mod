@@ -102,7 +102,7 @@ appear in a file.
 | `ViewWhiteSpace` | `0` | Show spaces and tabs. |
 | `ViewEOLs` | `0` | Show line ending characters. |
 | `DefaultEncoding` | `0` | Encoding for new files and for files without a signature: `0` system default, `1` UTF-16 LE with BOM, `2` UTF-16 BE with BOM, `3` UTF-8, `4` UTF-8 with signature, `5` OEM, `6` UTF-16 LE, `7` UTF-16 BE, `8` UTF-7, or a Windows code page number such as `1252`. |
-| `RTL` | `0` | Start the editor in right-to-left layout and enable `Ctrl` + right `Shift` (RTL) / `Ctrl` + left `Shift` (LTR) switching. Off by default; while off, the shortcuts do nothing. Only the editor area is mirrored: the line-number margin moves to the right and the scrollbars move to the left. |
+| `RTL` | `0` | Start the editor in right-to-left layout and enable `Ctrl` + right `Shift` (RTL) / `Ctrl` + left `Shift` (LTR) switching. Off by default; while off, the shortcuts do nothing. Only the editor area is mirrored: the line-number margin moves to the right and the scrollbars move to the left; the long-line marker is mirrored too, and selection/Goto keep document positions. |
 | `SkipUnicodeDetection` | `0` | Do not guess the encoding of unidentified files. |
 | `LoadASCIIasUTF8` | `0` | Open 7-bit ASCII files in UTF-8 mode. |
 | `LoadNFOasOEM` | `1` | Open 8-bit `.nfo` and `.diz` files in DOS-437 mode. |
@@ -170,8 +170,9 @@ default indentation is two columns even though tab width is two.
 | `NoCGIGuess` | `0` | Do not guess the Perl scheme for `.cgi` and `.fcgi` files or from a shebang line. |
 | `NoFileVariables` | `0` | Ignore editor modelines such as `-*- coding: utf-8 -*-`. |
 | `filebrowser.exe` | *(empty)* | Program started by the "Browse" command, optionally with arguments. Empty looks for `metapath.exe` next to the executable. |
-| `DateTimeShort` | *(empty)* | Windows date/time picture format for Insert Short Date and the short preview in Settings > Date-Time Format; empty uses the locale short date and time without seconds. |
-| `DateTimeLong` | *(empty)* | Windows date/time picture format for Insert Long Date and the long preview; empty uses the locale long date and time without seconds. |
+| `DateTimeShort` | *(empty)* | Windows date/time picture format for Insert Short Date and the short preview in Settings > Date-Time Format; empty uses the locale short date and time without seconds. Legacy `%`/strftime specifiers are accepted. |
+| `DateTimeLong` | *(empty)* | Windows date/time picture format for Insert Long Date and the long preview; empty uses the locale long date and time without seconds. Legacy `%`/strftime specifiers are accepted. |
+| `DpiScale` | `100` | Program-wide DPI scale percentage, clamped to `50`..`300`. `100` keeps the baseline layout; changing it in Settings > DPI Scaling scales the editor, margins, dialogs, bars, menu icons and status panes immediately. |
 | `TimeStamp` | `\$Date:[^\$]+\$ &#124; $Date: %Y/%m/%d %H:%M:%S $` | Regular expression and replacement used by the "Time Stamps" command, separated by `&#124;`. |
 | `WebTemplate1` | *(empty)* | Command started by "Web Action 1"; `%s` is replaced by the current single-line selection (up to 500 characters). |
 | `WebTemplate2` | *(empty)* | Command started by "Web Action 2". |

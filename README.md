@@ -10,7 +10,7 @@
 |-------------|--------------------------------------------------------------------------------|
 | Editor core | Scintilla **5.7.0** + Lexilla **5.6.0**, built as static libraries             |
 | Toolchain   | Visual Studio 2026, toolset `v145` (MSVC 14.52, `_MSC_VER` 1952)               |
-| Platforms   | Windows 10 / 11 on **x86, x64 and ARM64** (Debug and Release)                  |
+| Platforms   | Windows 10 / 11 on **x86, x64 and ARM64** (Debug and Release); x64 also has an **x86-64-v4** Release variant |
 | Runtime     | None: static CRT (`/MT`), no installer, no MSI; settings in `notepad2.ini`     |
 | Settings    | `notepad2.ini` next to the executable; the name follows the exe name           |
 | Version     | Date based from `version.txt` (`YY.MM.DD`); see [changelog.txt](changelog.txt) |
@@ -39,6 +39,7 @@
 ```bat
 resources\tools\bin\build-all.cmd     :: x86 + x64 + ARM64, Release
 resources\tools\bin\build-x64.cmd     :: x64 Release only
+resources\tools\bin\build.cmd x64 v4  :: x64 ReleaseV4 (x86-64-v4 / AVX-512)
 resources\tools\bin\test.cmd          :: compile and run the C tests
 resources\tools\bin\check.cmd         :: static code-quality scan
 ```
@@ -120,6 +121,10 @@ CMake (3efd9b4); Markdown (390832d); YAML (0dfd129); VHDL (1dead66); AviSynth
 | <kbd>Alt+F2</kbd> | Clear all bookmarks |
 | <kbd>Ctrl+Shift+F</kbd> | Toggle all folds |
 | <kbd>Ctrl+Shift+Alt+F</kbd> | Toggle code folding |
+| <kbd>Ctrl+Alt+B</kbd> | Base64 encode selection |
+| <kbd>Ctrl+Alt+D</kbd> | Base64 decode selection |
+| <kbd>Ctrl+right Shift</kbd> | Switch the editor to RTL layout (when `RTL` is enabled) |
+| <kbd>Ctrl+left Shift</kbd> | Switch the editor back to LTR layout (when `RTL` is enabled) |
 
 </details>
 
@@ -176,6 +181,13 @@ Additional flags kept on: `/Oi` (intrinsics), `/GF` (string pooling), `/Gy`
 is a larger binary (+~100 KB) for measurably faster code, exactly like
 `opt-level = 3` versus `opt-level = "s"`. The full table lives in
 `resources/skills/build-and-release.md`.
+
+An additional **x64-only `ReleaseV4`** configuration builds the same profile for
+**x86-64-v4** CPUs: it adds `/arch:AVX512` and `/Gw`, keeps the same `/GL` +
+`/LTCG`, `/O2`, `/MT`, `/OPT:REF`, `/OPT:ICF`, `/DEBUG:NONE`, `/DYNAMICBASE`,
+`/NXCOMPAT` and large-address-aware flags, and produces
+`bin\x64\ReleaseV4\notepad2.exe`. The baseline `Release` configurations are
+unchanged and still target the broad x86/x64/ARM64 baseline.
 
 </details>
 
@@ -383,7 +395,7 @@ Fixes:
 * Long-path buffers in those helpers are heap-copied instead of living on the
   stack, and the reserve is 2 MB as a safety margin.
 * `resources/tools/tests/dialog-lifecycle.c` reproduces the original scenario:
-  it launches the real executable and opens/dismisses 17 modal dialogs,
+  it launches the real executable and opens/dismisses 21 modal dialog cases,
   checking after each one that the process is still alive.
 
 </details>
@@ -584,6 +596,11 @@ thread:
   cancelled, so the close prompt, autosave and the single-instance handover join
   a running save before they act; `WM_DESTROY` and `WM_ENDSESSION` join it as a
   last resort. `FileSaveComplete` publishes a successful save for both paths.
+* Large Base64 selections (64 KiB and above) use the same pool: the UI thread
+  snapshots the selection and change counter, the worker encodes or decodes it,
+  and a posted completion applies the replacement only if the document and
+  selection are still unchanged. The job is joined at window destruction or
+  session end; smaller selections remain synchronous.
 * `resources/tools/tests/worker-pool.c` proves parallel execution, a full drain,
   orderly shutdown, parallel-for task accounting over repeated jobs, zero-task
   calls and shutdown/restart; `parallel-io.c` verifies the mapped/chunked
@@ -650,6 +667,129 @@ off by default.
 
 </details>
 
+<details>
+<summary><b>Date-time formats: configurable short and long insert formats</b></summary>
+
+`Settings > Date-Time Format...` opens a dialog with separate short and long
+format fields, syntax hints and live previews. Empty fields use the locale
+short/long date combined with the locale time without seconds, preserving the
+old insertion behaviour. Both Windows picture-format syntax (`yyyy`, `MM`, `dd`,
+`HH`, `mm`, ...) and legacy `%`/`strftime` specifiers are accepted, and the
+result is formatted as time, a space and date.
+
+* Custom formats are stored in `[Settings2] DateTimeShort` and
+  `DateTimeLong`, and `Edit > Insert > Time/Date (Short Form)` /
+  `(Long Form)` use them instead of the built-in locale strings.
+* `src/Helpers.c` / `src/Helpers.h` provide the shared
+  `GetDateTimeDefaultFormat()` and `FormatDateTime()` helpers used by both the
+  dialog previews and the insert commands.
+* `resources/tools/tests/datetime-format.c` covers locale defaults, custom
+  picture formats loaded from the settings file, the dialog previews,
+  validation, Save Settings Now and persistence across a restart.
+
+</details>
+
+<details>
+<summary><b>Base64 encode and decode</b></summary>
+
+`Edit > Special > Base64 Encode` and `Base64 Decode` (`Ctrl+Alt+B` /
+`Ctrl+Alt+D`) transform the current selection as raw bytes, so arbitrary
+encodings and embedded NUL bytes survive. The selection direction is preserved,
+empty or rectangular selections are ignored, and invalid decode input reports
+an error message.
+
+* `src/Base64.c` / `src/Base64.h` implement the codec with static encoding and
+  decoding lookup tables. The decoder accepts the standard and URL-safe
+  alphabets, ignores space/tab/CR/LF, accepts missing padding, and rejects
+  invalid characters, data after padding, excess padding and lone symbols.
+* Small selections are transformed synchronously on the UI thread. Selections
+  of 64 KiB or more are snapshotted and encoded/decoded on the shared worker
+  pool; the result is posted back and applied only when the document change
+  counter and selection/caret/anchor still match. A second Base64 command is
+  ignored while a job is active, and the job is joined at window destruction or
+  session end.
+* `resources/tools/tests/base64-codec.c` covers the helpers and
+  `resources/tools/tests/edit-base64.c` drives the real editor, including a
+  70,000-byte background encode/decode round trip.
+
+</details>
+
+<details>
+<summary><b>Right-to-left editing (opt-in)</b></summary>
+
+`RTL=0` is the default; when enabled in `[Settings]`, the editor starts in
+right-to-left layout and `Ctrl` + right `Shift` switches to RTL while
+`Ctrl` + left `Shift` switches back to LTR. While the setting is off the
+shortcuts do nothing.
+
+* Only the editor area is mirrored: it uses `WS_EX_LAYOUTRTL` and the mirrored
+  `SurfaceGDI`/device layout, moving the line-number margin to the right and
+  the scrollbars to the left while the main window stays unmirrored.
+* Hebrew and Arabic text, combining marks, line endings and encodings are
+  preserved across layout switches. Selection ranges, caret movement and
+  `Edit > Goto` continue to use document positions; the Goto dialog itself
+  stays unmirrored.
+* The long-line marker is visually mirrored to the left of its LTR position.
+* Printing and page setup preserve the editor layout.
+* The runtime shortcut only changes the live layout; it never rewrites the
+  saved `RTL` setting. `Print.cpp` and the editor paths include the RTL handling.
+* Tests: `rtl-default-off`, `rtl-layout`, `rtl-persistence`, `rtl-print`,
+  `rtl-scripts`, `rtl-toggle` and `rtl-marker-goto`.
+
+</details>
+
+<details>
+<summary><b>Program-wide DPI scaling</b></summary>
+
+`Settings > DPI Scaling...` adjusts the entire program scale as a percentage
+from `50` to `300`, defaulting to `100` (the current level). The value is saved
+as `DpiScale` in `[Settings2]`, clamped on load, and applied immediately after
+changing it in the dialog.
+
+* Scintilla, editor margins, themed dialog fonts, toolbar/rebar/status bar
+  metrics and images, menu icons and scroll caps, status-pane widths, encoding
+  icon strips and the font-dialog preview all follow the scale. At 100% the
+  baseline layout is unchanged.
+* `src/Helpers.c` / `src/Helpers.h` provide `GetDpiScale()`, `SetDpiScale()`
+  and `ScaleDpi()`; `RefreshDpiScale()` in `src/Notepad2.c` recreates the bars
+  and refreshes the editor and menus.
+* `resources/tools/tests/view-dpi-scale.c` covers dialog cancel/accept, invalid
+  input, live margin/text scaling, persistence and restart, returning to 100%
+  and startup clamping of out-of-range values.
+
+</details>
+
+<details>
+<summary><b>Fork credits and the <code>o</code> easter egg</b></summary>
+
+The About dialog names **Elad Karako** and shows the repository link
+<https://github.com/eladkarako/notepad2-mod> below the name; the command-line
+help also includes the fork credit. Clicking the letter `o` in the author name
+opens a tiny **"Catch the o"** game: the `o` moves every 800 ms and five hits
+finish the game. Clicking any other letter does nothing.
+
+* `src/Version.h` holds the fork author and repository constants, and the About
+  and game dialog resources are in `src/Notepad2.rc` (`IDD_GAME`).
+* `resources/tools/tests/about-credits.c` checks the author name, repository
+  link, non-`o` click, `o` click opening the game, a five-click win and a clean
+  close.
+
+</details>
+
+<details>
+<summary><b>Windows Unicode API audit</b></summary>
+
+Remaining avoidable ANSI Win32 calls in the editor and Scintilla Windows
+layers were replaced with wide or explicit UTF-8 conversions:
+`SystemParametersInfoA` -> `SystemParametersInfoW`, `OutputDebugStringA` ->
+`OutputDebugStringW`, `MessageBoxA` -> `MessageBoxW`,
+`GetLocaleInfoA` -> `GetLocaleInfoW` and `AppendMenuA` -> `AppendMenuW`.
+The remaining `A` imports are intentional UTF-8/ANSI document-buffer,
+clipboard, command-line or vendored/mimalloc paths and are documented by the
+`check` allow-list.
+
+</details>
+
 ---
 
 ## Repository layout
@@ -659,6 +799,7 @@ Notepad2-mod/
   build/Notepad2.sln          solution (VS2026, v145)
   src/                        application sources (C, plus two C++ units)
     PathHelper.c/.h           long-path wrappers
+    Base64.c/.h               byte-oriented Base64 codec
     Error.c/.h                thread-local error chain
     Worker.c/.h               bounded worker pool and parallel team
     ParallelIO.c/.h           multipart mapped reader/writer and text conversion
@@ -694,9 +835,11 @@ node resources\tools\tools.js test
 ```
 
 Outputs: `bin\x86\Release\notepad2.exe`, `bin\x64\Release\notepad2.exe`,
-`bin\ARM64\Release\notepad2.exe` (and the Debug equivalents). The Release
-profiles use `/GL` + `/LTCG`, so Release compiles are slower than Debug builds;
-that is expected.
+`bin\ARM64\Release\notepad2.exe` (and the Debug equivalents), plus the x64
+x86-64-v4 variant at `bin\x64\ReleaseV4\notepad2.exe`
+(`node resources\tools\tools.js build x64 v4`). The Release profiles use
+`/GL` + `/LTCG`, so Release compiles are slower than Debug builds; that is
+expected.
 
 <details>
 <summary><b>Manual MSBuild invocation</b></summary>
@@ -715,9 +858,14 @@ falls back to the standard directories; set `VS_INSTALL` to override it.
 
 `resources/tools/bin/test.cmd` compiles every `resources/tools/tests/*.c` with
 the product's flags (`/MT /W4 /WX /DUNICODE /D_UNICODE`), runs it, and reports
-pass/fail. Sources listed on a `// uses:` line are compiled alongside the test
-from `src/`. Integration tests receive `NP2_TEST_EXE` (the built x64 executable)
-and return exit code `77` to skip when the application has not been built.
+pass/fail. The suite holds **100 test programs** (50 unit tests and 50
+integration tests; the full table is in
+[resources/tools/tests/readme.md](resources/tools/tests/readme.md)). Sources
+listed on a `// uses:` line are compiled alongside the test from `src/`.
+Integration tests receive `NP2_TEST_EXE` (the built x64 executable) and return
+exit code `77` to skip when the application has not been built.
+
+Selected rows are listed below; the test folder readme documents every program.
 
 | Test | Covers |
 | --- | --- |
@@ -726,7 +874,7 @@ and return exit code `77` to skip when the application has not been built.
 | `path-helper-process` | Copies the test program beyond `MAX_PATH` and launches it with `PathCreateProcessLong`, checking the child's exit code |
 | `path-helper-shell` | `PathShellExecuteEx` launches a deep executable through the fallback while a short path still goes through the shell |
 | `ini-file` | Settings engine beyond `MAX_PATH`: round trip, defaults, quotes, key deletion, section replace/clear, UTF-16 LE BOM/CRLF, and equivalence with the profile API on the reference configuration |
-| `dialog-lifecycle` | 17 modal dialogs opened and dismissed against the real executable; regression test for the stack overflow |
+| `dialog-lifecycle` | 21 modal dialogs opened and dismissed against the real executable; regression test for the stack overflow |
 | `error-chain` | Error capture, code retrieval, context ordering, unknown codes, truncation, clearing, thread isolation |
 | `error-dialog` | Message box for an uncreatable file: names the file, appends the cause, process survives dismissal |
 | `worker-pool` | Two blocking jobs run on two different threads, `WorkerPool_Wait` drains the queue, 100 counting jobs complete, shutdown joins the threads; parallel-for runs every task once across repeated jobs, handles zero tasks and restarts after shutdown |
@@ -738,6 +886,15 @@ and return exit code `77` to skip when the application has not been built.
 | `ini-discovery` | A renamed executable creates and saves its matching `.ini` from the embedded defaults; a stale `notepad2.ini` on `PATH` is ignored for the implicit settings file |
 | `menu-icons` | Loads the embedded menu icon resource from the built executable, checks semi-transparent sunken 32bpp bitmaps for normal, checked, radio, disabled and submenu entries, caching, theming and disabling |
 | `menu-scroll` | Checks the opt-in menu height cap: off by default, 75% of the monitor work area, tighter near the bottom of the screen with a minimum height, submenu cap, disable and cleanup |
+| `datetime-format` | Date-time insert formats, the Date-Time Format dialog previews/validation, saving and persistence across restart |
+| `base64-codec` | Base64 encode/decode helpers: alphabets, whitespace, padding, invalid input and embedded NUL bytes |
+| `edit-base64` | Base64 commands in the real editor, selection direction, errors and large-selection worker offload |
+| `view-dpi-scale` | DPI Scaling dialog range validation, live scaling, persistence, restart and clamping |
+| `about-credits` | About fork credits, repository link and the "Catch the o" game click/win flow |
+| `rtl-default-off`, `rtl-layout`, `rtl-marker-goto`, `rtl-persistence`, `rtl-print`, `rtl-scripts`, `rtl-toggle` | RTL opt-in, shortcuts, mirrored layout/marker, selection/Goto, persistence, printing and Hebrew/Arabic script preservation |
+| `edit-sort-dialog`, `edit-modify-lines-dialog`, `edit-enclose-dialog` | Modal line-tool dialogs: options, validation, selection handling and cancel |
+| `view-zoom`, `view-wordwrap`, `view-display-toggles`, `view-toolbar-status`, `view-alwaysontop`, `view-mark-occurrences`, `view-tabsasspaces` | View commands, toggles, dialog settings, startup AlwaysOnTop, occurrence marks and tabs-as-spaces |
+| `title-display`, `cmd-goto-line`, `cmd-match-text`, `cmd-encoding-eol`, `file-revert`, `settings-save-load` | Window title modes, Goto validation/landing, command-line match/goto, encoding/EOL flags, revert and settings persistence |
 
 ## Configuration and portability
 
@@ -765,9 +922,14 @@ and return exit code `77` to skip when the application has not been built.
 * The UI is intentionally unchanged: same theme, colours, fonts, icons, toolbar
   bitmaps, dialog layouts and menu structure as Notepad2-mod before this pass.
   The opt-in `MenuIcons=1` setting (Settings > Show Menu Icons) adds
-  Fluent-style icons to menu entries, and `ScrollMenus=1` (Settings > Scroll
-  Long Menus) caps long menus so native scroll arrows appear only when needed;
-  both are off by default.
+  Fluent-style icons to menu entries, `ScrollMenus=1` (Settings > Scroll Long
+  Menus) caps long menus so native scroll arrows appear only when needed,
+  `RTL=0` keeps right-to-left editing off until enabled, and `DpiScale=100`
+  keeps the baseline scale; all are off/neutral by default.
+* `Edit > Special > Base64 Encode/Decode`, `Settings > Date-Time Format...` and
+  `Settings > DPI Scaling...` are additive commands; the date-time insert
+  formats default to the previous locale strings and DPI scaling defaults to
+  the current 100% level.
 * Supported systems are Windows 10 and 11 on x86, x64 and ARM64. The manifest
   keeps older `supportedOS` IDs for correctness, but older systems are not
   tested or supported.
@@ -785,6 +947,8 @@ and return exit code `77` to skip when the application has not been built.
 * [Florian Balmer](http://www.flos-freeware.ch) — original Notepad2
 * [Kai Liu](http://code.kliu.org/misc/notepad2/) — patches that shaped this fork
 * [RL Vision](http://www.rlvision.com/notepad2/about.asp) — Bookmark Edition
+* [Elad Karako](https://github.com/eladkarako/notepad2-mod) — fork maintenance,
+  modernization, RTL/DPI/Base64/date-time features and the 2026 changes
 * Aleksandar Lekov, Bruno Barbieri and everyone else on
   [GitHub](https://github.com/XhmikosR/notepad2-mod/graphs/contributors)
 * The Scintilla and Lexilla projects

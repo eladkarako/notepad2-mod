@@ -18,8 +18,8 @@ Read `do-and-do-not.md` first, then the topic relevant to the task.
   strings, `MAX_PATH`, portability of paths.
 
 ### Build and release
-* [Build and release](build-and-release.md) — Visual Studio 2026, toolsets,
-  static CRT, linker hardening, architectures.
+* [Build and release](build-and-release.md) - Visual Studio 2026, toolsets,
+  static CRT, linker hardening, architectures, ReleaseV4.
 
 ### Runtime
 * [Performance and threading](performance-and-threading.md) — moving work off
