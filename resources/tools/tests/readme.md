@@ -5,7 +5,7 @@ drive the real application. They are compiled with the same Visual Studio
 toolset and C runtime flags as the real build, then run, so a passing test means
 the code really works on this machine.
 
-The folder holds **110 test programs**: 51 focused unit tests and 59
+The folder holds **112 test programs**: 51 focused unit tests and 61
 integration tests that launch the built `notepad2.exe` (or a copied child
 process). The runner compiles and runs them sequentially, ignores `.h` helper
 headers, accepts one test name as its only argument, and writes objects and
@@ -93,6 +93,8 @@ wait for asynchronous load/save/title updates instead of sleeping.
 | `error-truncate` | Exact buffer capacities around the trailing full stop, non-ASCII final characters, already-punctuated frames, repeated captures, format truncation and frame limits. |
 | `file-copy-pathname` | Copy Pathname copies the untitled placeholder for a new document and the full file path for an opened file. |
 | `file-revert` | Edits a file, changes it on disk and reverts: modified confirmation, cancel keeps edits, accept reloads disk text and restores selection, clean revert is prompt-free. |
+| `hebrew-input` | Typing, pasting, untitled documents and selection swap on default ANSI files with RTL on and off: Hebrew text is preserved, the document is promoted to UTF-8, selection/caret and Encoding menu state follow, and saving writes UTF-8 without a signature. |
+| `hebrew-insert` | Short/long date-time formats with Hebrew locale names and Hebrew filename/pathname insertion on default ANSI documents promote to UTF-8 instead of replacing characters with `?`, and save round-trips the Hebrew text. |
 | `ini-discovery` | Renamed executable creates and saves its matching `.ini` from embedded defaults; a stale `notepad2.ini` on `PATH` is ignored. |
 | `ini-file` | `IniFile_*` round trip, defaults, quotes, case-insensitive names, key deletion, section replace/clear, UTF-16 LE BOM with CRLF, beyond-`MAX_PATH` file and equivalence with `GetPrivateProfileString`/`GetPrivateProfileSection` on the reference configuration. |
 | `ini-file-case` | Section/key names are case-insensitive, surrounding whitespace is ignored and updates preserve file spelling. |

@@ -26,9 +26,14 @@ behaviour.
 
 ### Local patches
 
-* `scintilla/src/Editor.cxx` — `Editor::KeyDefault` sends `SCN_KEY` for
+* `scintilla/src/Editor.cxx` - `Editor::KeyDefault` sends `SCN_KEY` for
   Alt+Arrow so the application can handle fold navigation. The block is marked
   `notepad2-mod custom code`; keep it when syncing.
+* `scintilla/win32/ScintillaWin.cxx`, `scintilla/include/Scintilla*.h` and
+  `Scintilla.iface` - the `SCN_NEEDENCODING` (2033) notification lets the host
+  promote an unrepresentable ANSI document to UTF-8 before `AddWString`, inline
+  IME and `EncodeWString` (Paste/OLE Drop) insert text; re-apply it when syncing
+  Scintilla and keep `CanEncodeWString`/`EnsureEncodingForInput` together.
 * `lexilla/lexers/LexAHK.cxx` + `lexilla/include/Notepad2Lexers.h` — the
   AutoHotkey lexer, which Lexilla does not ship. Language id and style ids must
   stay stable because they are stored in user `.ini` files.

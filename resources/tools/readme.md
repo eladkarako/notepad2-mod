@@ -48,7 +48,7 @@ node tools.js check --strict
 | `check` | Scan `src/` for ANSI APIs, `MAX_PATH`, trailing whitespace and mixed line endings, the whole tree for text-format problems, and version.txt/changelog.txt for a matching version heading and a commit hash on every change line, including the upstream history. `--strict` fails on findings. |
 | `normalize [--dry-run]` | Rewrite text files as UTF-8 without a BOM with CRLF line endings and one final newline. `--dry-run` only reports. |
 | `lexlink` | Enable only the Scintilla lexers used by Notepad2. `--check` is a dry run. |
-| `test [name]` | Compile and run the 110 C test programs in `tests/` (51 unit and 59 integration); pass one test name to run just it. |
+| `test [name]` | Compile and run the 112 C test programs in `tests/` (51 unit and 61 integration); pass one test name to run just it. |
 | `info` | Print Node.js and Visual Studio details. |
 | `help` | Print usage. |
 

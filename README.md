@@ -782,8 +782,11 @@ the new value to `[Settings]`.
   saved `RTL` setting, while the Settings menu entry updates both the live
   editor and the configured `RTL`. `Print.cpp` and the editor paths include the
   RTL handling.
+* Typing, pasting or swapping Hebrew into a default ANSI document promotes it
+  to UTF-8 rather than inserting `?` (see the Unicode input section below).
 * Tests: `rtl-default-off`, `rtl-layout`, `rtl-persistence`, `rtl-print`,
-  `rtl-scripts`, `rtl-toggle`, `rtl-marker-goto` and `menu-ini-settings`.
+  `rtl-scripts`, `rtl-toggle`, `rtl-marker-goto`, `hebrew-input`,
+  `hebrew-insert` and `menu-ini-settings`.
 
 </details>
 
@@ -851,6 +854,44 @@ Clicking any other letter does nothing.
 * `resources/tools/tests/about-credits.c` checks the author name, repository
   link, non-`o` click, `o` click opening the Snake dialog, the starting score,
   keyboard input, closing the game and the About dialog remaining open.
+
+</details>
+
+<details>
+<summary><b>Unicode input and insertion on default ANSI documents</b></summary>
+
+Reproduction before the fix: set `DefaultEncoding=0` (the system ANSI default,
+so new/untitled and signature-less files use Scintilla code page `0`, mapped to
+Windows-1252 for input conversion) with either `RTL=0` or `RTL=1`; then type or
+paste Hebrew into the document, insert a short/long date on a Hebrew locale, or
+insert a Hebrew file name/path. Every unrepresentable character became `?`, so
+an inserted Hebrew date or file name appeared as `?????`. ANSI documents remain
+ANSI for representable input and keep their existing save behavior.
+
+* Root cause: Scintilla's wide input paths (`AddWString`, inline IME,
+  `EncodeWString` for Paste/OLE Drop) converted Unicode to the document code
+  page with lossy `WideCharToMultiByte`, while Notepad2's date-time and
+  filename insertion converted through `CP_ACP`/`CP_UTF8`. Scintilla's
+  `SCI_SETCODEPAGE` only accepts `0`, UTF-8 or DBCS code pages, so an SBCS code
+  page such as 1255 cannot simply be selected.
+* Scintilla local patch: notification `SCN_NEEDENCODING` (2033) was added to
+  `Scintilla.iface` and the generated headers. Before converting wide input,
+  `EnsureEncodingForInput` runs a round-trip `CanEncodeWString` check and sends
+  `SCN_NEEDENCODING` synchronously when the document code page cannot represent
+  the text; insertion is suppressed if it is still unrepresentable afterward.
+  `Paste` and `Drop` copy the wide clipboard/OLE text before releasing the data
+  so promotion can happen safely inside `EncodeWString`.
+* Host response: `MsgNotify` handles `SCN_NEEDENCODING` with
+  `EditPromoteToUTF8`, which recodes the document through `PIO_ConvertText`,
+  preserving the anchor/caret, first visible line, horizontal scroll and save
+  point, and switches `iEncoding` to UTF-8 plus toolbar/status/title refresh.
+  Empty documents only switch code page; read-only documents are refused.
+  `EditReplaceSelectionWide` inserts date-time and filename/pathname text with
+  the same promotion, and swap uses `EditGetClipboardTextWide`;
+  `EditSciCodePage` maps code page `0` to 1252 to match Scintilla.
+* Tests: `hebrew-input` (typing, paste, untitled, swap, RTL on/off, save),
+  `hebrew-insert` (Hebrew date-time and filename/pathname insertion) and the
+  updated `datetime-format` expectations.
 
 </details>
 
@@ -937,7 +978,7 @@ falls back to the standard directories; set `VS_INSTALL` to override it.
 
 `resources/tools/bin/test.cmd` compiles every `resources/tools/tests/*.c` with
 the product's flags (`/MT /W4 /WX /DUNICODE /D_UNICODE`), runs it, and reports
-pass/fail. The suite holds **110 test programs** (51 unit tests and 59
+pass/fail. The suite holds **112 test programs** (51 unit tests and 61
 integration tests; the full table is in
 [resources/tools/tests/readme.md](resources/tools/tests/readme.md)). Sources
 listed on a `// uses:` line are compiled alongside the test from `src/`.
@@ -968,6 +1009,7 @@ Selected rows are listed below; the test folder readme documents every program.
 | `menu-ini-settings` | Settings menu check states, live RTL/indentation-guide changes and persistence for configuration-only toggles |
 | `menu-scroll-wheel`, `menu-scroll-wheel-app` | Mouse-wheel scrolling of a capped owner-drawn menu and of the real Settings menu with `ScrollMenus` enabled, and no scrolling with it disabled |
 | `datetime-format` | Date-time insert formats, the Date-Time Format dialog previews/validation, saving and persistence across restart |
+| `hebrew-input`, `hebrew-insert` | Hebrew typing/paste/untitled/swap on default ANSI documents with RTL on and off, UTF-8 promotion and save, and Hebrew date-time/filename/path insertion |
 | `base64-codec` | Base64 encode/decode helpers: alphabets, whitespace, padding, invalid input and embedded NUL bytes |
 | `edit-base64` | Base64 commands in the real editor, selection direction, errors and large-selection worker offload |
 | `view-dpi-scale` | DPI Scaling dialog range validation, live scaling, persistence, restart and clamping |

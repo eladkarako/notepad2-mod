@@ -80,6 +80,11 @@ Long-path support needs both the manifest flag and correct code:
 * Use `MultiByteToWideChar`/`WideCharToMultiByte` with explicit `CP_UTF8` where
   conversion is needed.
 * Do not use `CP_ACP` for new code.
+* Wide input that the document code page cannot represent triggers
+  `SCN_NEEDENCODING`; the host promotes the document to UTF-8 via
+  `EditPromoteToUTF8` (or `EditReplaceSelectionWide`) instead of converting
+  through a lossy code page. Scintilla code page `0` maps to Windows-1252 via
+  `EditSciCodePage`.
 
 ## Migration strategy
 
