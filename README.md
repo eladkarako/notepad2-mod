@@ -1,10 +1,31 @@
 # ![](resources/icons/app.png) Notepad2-mod
 
-> A portable, Scintilla-based text editor for Windows. This is a maintained fork
-> of Florian Balmer's **Notepad2 4.2.25**, with Kai Liu's and other contributors'
-> patches, modernized for **Visual Studio 2026** and **long paths**.
+a text editor for Windows OS. portable. Scintilla-based.
+
 
 <br/>
+<hr/>
+
+## 👇 download
+- [![](resources/icons/windows.png)![](resources/icons/64.png)notepad2_x64.exe](https://github.com/eladkarako/notepad2-mod/releases/latest/download/notepad2_x64.exe) - x64 optimized for new CPUs.
+- [![](resources/icons/windows.png)![](resources/icons/64.png)notepad2_baseline_x64.exe](https://github.com/eladkarako/notepad2-mod/releases/latest/download/notepad2_baseline_x64.exe) - x64 unoptimized for newer CPUs (use for old CPUs).
+- [![](resources/icons/windows.png)![](resources/icons/arm64.png)notepad2_arm64.exe](https://github.com/eladkarako/notepad2-mod/releases/latest/download/notepad2_arm64.exe) - a.k.a. `aarch64`.
+- [![](resources/icons/windows.png)![](resources/icons/32.png)notepad2_x86.exe](https://github.com/eladkarako/notepad2-mod/releases/latest/download/notepad2_x86.exe) - 32bit exe for old machines (can still allocate more than 2GB on newer OS, due to removal of safety flag limitation).
+
+<br/>
+<hr/>
+
+a modernized maintained fork of Florian Balmer's `Notepad2 4.2.25` (with Kai Liu's and other contributors' patches),  
+with deep code migration, to Visual Studio 2026, a lot of bug fixed,  
+Windows 11 manifest, long paths, in-program DPI scale control, right-to-left (RTL) support,  
+base64 encode/decode, moving most work out of main thread to avoid program freeze when opening/saving large files,  
+adding new entries for settings previously only were exposed as `ini` settings (such as date-time timestamp),  
+migrating to newest Scintilla and Lexilla (to date), carefully adjusted,  
+backward compatibility with old `ini` settings file,  
+preserving hot-keys, dialogs, themes, icon, and pretty much ALL the look and feel as classic notepad2,  
+one of my most reliable, used program in the last ~15 year!  
+
+### this is the upgrade it deserved.
 
 |             |                                                                                |
 |-------------|--------------------------------------------------------------------------------|
@@ -16,18 +37,23 @@
 | Version     | Date based from `version.txt` (`YY.MM.DD`); see [changelog.txt](changelog.txt) |
 
 <br/>
+
+#### please help maintain this fork, there are already a lot of tests added for previous bugs found and fixed, and all code-migrations and upgrades done. 👨‍🔬👩‍🔬🔍🔬🐛 Testers Needed!
+
+download the application, or build it yourself (all code exists in repository),  
+use your old settings `ini` file, and see if anything breaks,  
+try opening/saving files to really long paths, in your localization, see if you can still open those files (older versions used to show `file wasn't found, would you like to create a new empty file in that location`),  
+see if opening/saving very large files works for you, as most of the work is off the main thread,  
+and gracefully handled, even old multi-core CPUs would manage to open 2GB file pretty fast,  
+see if you have any changes in End-Of-Line/Encoding/BOM in one of your files,  
+all those are cases which I've already added tests for,  
+and please free to add your own (you can suggest features, and open bugs in the repository's issues section above).
+
+
+<br/>
 <hr/>
 <br/>
 
-# 👨‍🔬👩‍🔬🔍🔬🐛 Testers Needed!
-
-<br/>
-<hr/>
-
-## 👇 download
-- [![](resources/icons/windows.png)![](resources/icons/64.png)notepad2_release_x64.exe](https://github.com/eladkarako/notepad2-mod/releases/latest/download/notepad2_release_x64.exe)
-- [![](resources/icons/windows.png)![](resources/icons/arm64.png)notepad2_release_arm64.exe](https://github.com/eladkarako/notepad2-mod/releases/latest/download/notepad2_release_arm64.exe)
-- [![](resources/icons/windows.png)![](resources/icons/32.png)notepad2_release_x86.exe](https://github.com/eladkarako/notepad2-mod/releases/latest/download/notepad2_release_x86.exe)
 
 <hr/>
 <br/>
