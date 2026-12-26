@@ -12,6 +12,8 @@ a text editor for Windows OS. portable. Scintilla-based.
 - [![](resources/icons/windows.png)![](resources/icons/arm64.png)notepad2_arm64.exe](https://github.com/eladkarako/notepad2-mod/releases/latest/download/notepad2_arm64.exe) - a.k.a. `aarch64`.
 - [![](resources/icons/windows.png)![](resources/icons/32.png)notepad2_x86.exe](https://github.com/eladkarako/notepad2-mod/releases/latest/download/notepad2_x86.exe) - 32bit exe for old machines (can still allocate more than 2GB on newer OS, due to removal of safety flag limitation).
 
+you can rename those to anything you'll like (if you provide your own settings file - make sure the filename matches the exe filename).
+
 <br/>
 <hr/>
 
