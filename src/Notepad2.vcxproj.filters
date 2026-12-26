@@ -18,6 +18,9 @@
     <ClCompile Include="Base64.c">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="BitmapScale.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Dialogs.c">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -60,6 +63,9 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Base64.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="BitmapScale.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Dialogs.h">
