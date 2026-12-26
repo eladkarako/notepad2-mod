@@ -42,6 +42,7 @@ static BOOL  g_bEnabled = FALSE;
 static int   g_iDpiScalePercent = 100;
 static HWND  g_hwndOwner = NULL;
 static HHOOK g_hMessageFilter = NULL;
+static HHOOK g_hMouseHook = NULL;
 static BOOL  g_bInWheelScroll = FALSE;
 static HWND  g_hwndWheelMenu = NULL;
 static int   g_iWheelDelta = 0;
@@ -226,13 +227,21 @@ static BOOL IsMenuWindow(HWND hwnd)
 static HWND FindMenuWindowAtPoint(POINT pt)
 {
   HWND hwnd = WindowFromPoint(pt);
+  DWORD threadId;
 
   if (!hwnd)
     return NULL;
-  if (IsMenuWindow(hwnd))
-    return hwnd;
-  hwnd = GetAncestor(hwnd,GA_ROOT);
-  return IsMenuWindow(hwnd) ? hwnd : NULL;
+
+  if (!IsMenuWindow(hwnd)) {
+    hwnd = GetAncestor(hwnd,GA_ROOT);
+    if (!IsMenuWindow(hwnd))
+      return NULL;
+  }
+
+  // A low-level mouse hook is global. Only handle menus owned by this UI
+  // thread so another application's popup menu is left alone.
+  threadId = GetWindowThreadProcessId(hwnd,NULL);
+  return (threadId == GetCurrentThreadId()) ? hwnd : NULL;
 }
 
 static BOOL MenuIsScrollable(HWND hwndMenu,HMENU hMenu)
@@ -282,11 +291,10 @@ static UINT GetWheelScrollLines(void)
   return lines;
 }
 
-static BOOL HandleMenuWheel(HWND hwndMenu,const MSG *msg)
+static BOOL HandleMenuWheel(HWND hwndMenu,int delta)
 {
   HMENU hMenu = NULL;
   DWORD_PTR result = 0;
-  int delta;
   int steps;
   int lines;
   int count;
@@ -306,7 +314,6 @@ static BOOL HandleMenuWheel(HWND hwndMenu,const MSG *msg)
     g_iWheelDelta = 0;
   }
 
-  delta = GET_WHEEL_DELTA_WPARAM(msg->wParam);
   if (delta == 0)
     return TRUE;
 
@@ -341,6 +348,12 @@ static BOOL HandleMenuWheel(HWND hwndMenu,const MSG *msg)
   return TRUE;
 }
 
+static BOOL HandleMenuWheelAtPoint(POINT pt,int delta)
+{
+  HWND hwndMenu = FindMenuWindowAtPoint(pt);
+  return hwndMenu && HandleMenuWheel(hwndMenu,delta);
+}
+
 static LRESULT CALLBACK MenuScroll_MessageHook(int nCode,WPARAM wParam,
                                                LPARAM lParam)
 {
@@ -348,12 +361,10 @@ static LRESULT CALLBACK MenuScroll_MessageHook(int nCode,WPARAM wParam,
     const MSG *msg = (const MSG *)lParam;
     if (msg && msg->message == WM_MOUSEWHEEL) {
       POINT pt;
-      HWND hwndMenu;
 
       pt.x = (int)(short)LOWORD(msg->lParam);
       pt.y = (int)(short)HIWORD(msg->lParam);
-      hwndMenu = FindMenuWindowAtPoint(pt);
-      if (hwndMenu && HandleMenuWheel(hwndMenu,msg))
+      if (HandleMenuWheelAtPoint(pt,GET_WHEEL_DELTA_WPARAM(msg->wParam)))
         return 1;
     }
   }
@@ -361,16 +372,39 @@ static LRESULT CALLBACK MenuScroll_MessageHook(int nCode,WPARAM wParam,
   return CallNextHookEx(g_hMessageFilter,nCode,wParam,lParam);
 }
 
-static void InstallMessageHook(void)
+static LRESULT CALLBACK MenuScroll_MouseHook(int nCode,WPARAM wParam,
+                                             LPARAM lParam)
+{
+  if (nCode == HC_ACTION && g_bEnabled && !g_bInWheelScroll &&
+      wParam == WM_MOUSEWHEEL) {
+    const MSLLHOOKSTRUCT *info = (const MSLLHOOKSTRUCT *)lParam;
+    if (info &&
+        HandleMenuWheelAtPoint(info->pt,
+                               (int)(short)HIWORD(info->mouseData)))
+      return 1;
+  }
+
+  return CallNextHookEx(g_hMouseHook,nCode,wParam,lParam);
+}
+
+static void InstallHooks(void)
 {
   if (!g_hMessageFilter) {
     g_hMessageFilter = SetWindowsHookExW(WH_MSGFILTER,MenuScroll_MessageHook,
                                          NULL,GetCurrentThreadId());
   }
+  if (!g_hMouseHook) {
+    g_hMouseHook = SetWindowsHookExW(WH_MOUSE_LL,MenuScroll_MouseHook,
+                                     GetModuleHandleW(NULL),0);
+  }
 }
 
-static void UninstallMessageHook(void)
+static void UninstallHooks(void)
 {
+  if (g_hMouseHook) {
+    UnhookWindowsHookEx(g_hMouseHook);
+    g_hMouseHook = NULL;
+  }
   if (g_hMessageFilter) {
     UnhookWindowsHookEx(g_hMessageFilter);
     g_hMessageFilter = NULL;
@@ -393,10 +427,10 @@ void MenuScroll_SetEnabled(HWND hwndOwner,BOOL bEnable)
     g_hwndOwner = hwndOwner;
 
   if (g_bEnabled) {
-    InstallMessageHook();
+    InstallHooks();
   }
   else {
-    UninstallMessageHook();
+    UninstallHooks();
     if (bWasEnabled && hwndOwner)
       ClearMenuRecursive(GetMenu(hwndOwner));
   }
@@ -440,5 +474,5 @@ void MenuScroll_Cleanup(HWND hwndOwner)
     ClearMenuRecursive(GetMenu(hwndOwner));
   g_bEnabled = FALSE;
   g_hwndOwner = NULL;
-  UninstallMessageHook();
+  UninstallHooks();
 }
