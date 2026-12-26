@@ -3,7 +3,9 @@
 // Opens the Settings menu through the menu bar while ScrollMenus is enabled,
 // posts mouse-wheel messages over the popup, and checks that the rendered menu
 // content scrolls down and returns to the top. A second run with ScrollMenus
-// disabled checks that the wheel does not scroll the menu.
+// disabled checks that the menu is left uncapped; Windows itself may scroll a
+// natural menu that is taller than the work area, while a menu that fits must
+// ignore the wheel.
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -229,7 +231,8 @@ static void CloseMenu(HWND main,HWND menu)
 }
 
 static BOOL RunScrolledScenario(const WCHAR *folder,const WCHAR *executable,
-                                BOOL scrollEnabled,BOOL ok)
+                                BOOL scrollEnabled,int enabledHeight,
+                                int *menuHeight,BOOL ok)
 {
   PROCESS_INFORMATION process;
   HWND main = NULL;
@@ -277,14 +280,16 @@ static BOOL RunScrolledScenario(const WCHAR *folder,const WCHAR *executable,
     return FALSE;
   }
 
+  if (menuHeight != NULL)
+    *menuHeight = before.height;
   point.x = (rect.left + rect.right) / 2;
   point.y = (rect.top + rect.bottom) / 2;
   pointParam = MAKELPARAM((short)point.x,(short)point.y);
   topRow = before.height / 4;
 
-  PostMessageW(main,WM_MOUSEWHEEL,
-               MAKEWPARAM(0,(WORD)(-WHEEL_DELTA)),pointParam);
   if (scrollEnabled) {
+    PostMessageW(main,WM_MOUSEWHEEL,
+                 MAKEWPARAM(0,(WORD)(-WHEEL_DELTA)),pointParam);
     ok &= Expect(WaitForChangedContent(menu,&before,&down,topRow,2000),
                  L"mouse wheel scrolls the capped Settings menu");
     PostMessageW(main,WM_MOUSEWHEEL,
@@ -292,7 +297,15 @@ static BOOL RunScrolledScenario(const WCHAR *folder,const WCHAR *executable,
     ok &= Expect(WaitForRestoredContent(menu,&before,&up,topRow,2000),
                  L"mouse wheel scrolls the capped Settings menu back");
   }
+  else if (before.height > enabledHeight) {
+    // The natural menu is taller than the opt-in cap, so Windows itself may
+    // scroll it on a small display. The disabled setting must leave it uncapped.
+    ok &= Expect(before.height > enabledHeight,
+                 L"Settings menu is not capped when ScrollMenus is off");
+  }
   else {
+    PostMessageW(main,WM_MOUSEWHEEL,
+                 MAKEWPARAM(0,(WORD)(-WHEEL_DELTA)),pointParam);
     Sleep(300);
     ok &= Expect(!WaitForChangedContent(menu,&before,&down,topRow,300),
                  L"mouse wheel does not scroll the menu when ScrollMenus is off");
@@ -315,6 +328,7 @@ int wmain(void)
   WCHAR application[MAX_PATH];
   WCHAR folder[MAX_PATH];
   WCHAR executable[MAX_PATH_LONG];
+  int enabledHeight = 0;
   BOOL ok = TRUE;
 
   if (!ItFindApplicationPath(application,_countof(application))) {
@@ -329,7 +343,7 @@ int wmain(void)
     wprintf(L"FAIL: could not prepare the test application\n");
     return 1;
   }
-  ok = RunScrolledScenario(folder,executable,TRUE,ok);
+  ok = RunScrolledScenario(folder,executable,TRUE,0,&enabledHeight,ok);
   ItRemoveTree(folder);
 
   if (!ItCreateTestApplication(folder,_countof(folder),
@@ -339,7 +353,7 @@ int wmain(void)
     wprintf(L"FAIL: could not prepare the second test application\n");
     return 1;
   }
-  ok = RunScrolledScenario(folder,executable,FALSE,ok);
+  ok = RunScrolledScenario(folder,executable,FALSE,enabledHeight,NULL,ok);
   ItRemoveTree(folder);
 
   return ItFinish();

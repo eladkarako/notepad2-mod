@@ -172,7 +172,7 @@ int wmain(void)
                WaitForOtherDialog(process.dwProcessId,about,&game),
                L"clicking the o opens the Snake dialog");
   if (game != NULL) {
-    ok &= Expect(ItWaitForDialogText(game,L"Arrow keys or WASD to move. Eat the food."),
+    ok &= Expect(ItWaitForDialogText(game,L"Arrow keys or WASD to move. Eat the food!"),
                  L"game dialog shows its hint");
     ok &= Expect(ReadScore(game) == 0,L"game starts at zero");
     SendMessageW(game,WM_KEYDOWN,VK_UP,0);
