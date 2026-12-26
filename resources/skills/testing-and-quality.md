@@ -36,7 +36,7 @@ manifest, such as dialog lifetime, error message boxes, `longPathAware`, DPI
 scaling, RTL layout, date-time dialogs, Base64 editor commands, menu check
 states and long-menu wheel scrolling, and loading a file beyond `MAX_PATH`.
 
-The folder currently holds 112 test programs (51 unit and 61 integration). The
+The folder currently holds 113 test programs (52 unit and 61 integration). The
 runner compiles and runs them sequentially, ignores `.h` headers, writes
 objects to `bin/tests/`, and accepts one test name as its only argument.
 

@@ -31,6 +31,7 @@ Interface
 * src/Notepad2.rc, src/Notepad2.c, resources/icons/menu-icons.json, resources/icons/MenuIcons.bin: exposed the 17 previously accelerator-only handled commands in the main menu (Select Word/Line, Find Next/Previous Selection, Goto Selection Start/End, Increase/Decrease Number, Increase/Decrease Long Line Limit, Default/HTML/XML Scheme, Toggle Excerpt, Copy Pathname, Copy Window Position, Default Window Position), with selection-aware enabled states, persistent excerpt availability and Fluent icon mappings (63e3222)
 + src/Notepad2.c, src/Notepad2.rc, src/resource.h, resources/icons/menu-icons.json, resources/icons/MenuIcons.bin: added checkable Settings menu entries for `RTL` and the remaining boolean `[Settings2]` options (Simple Indent Guides, No HTML Guess, No CGI Guess, Ignore File Variables, Add to System Recent Documents), applying live editor changes, persisting the settings and mapping Fluent icons (6e383e8)
 * src/MenuScroll.c: mouse wheel over a capped, overflowing popup menu scrolls it by the system wheel step using the native scroll arrows and consumes the wheel event while over the menu, resetting accumulated delta when the popup changes (bc55225)
+* src/BitmapScale.c, src/BitmapScale.h, src/Notepad2.c, src/Notepad2.vcxproj, src/Notepad2.vcxproj.filters: fixed 300% DPI toolbar scaling to map destination edges with floor scaling inside the source bitmap instead of rounding past it and intermittently crashing at startup (9ff272e)
 
 Command line
 
@@ -46,6 +47,7 @@ Tests
 + resources/tools/tests/menu-ini-settings.c, resources/tools/tests/menu-scroll-wheel.c, resources/tools/tests/menu-scroll-wheel-app.c: added tests for Settings menu toggles, live RTL/indentation-guide effects and persistence, owner-drawn wheel-step scrolling, and real Settings menu scrolling with `ScrollMenus` on and off, raising the suite to 110 programs (6e383e8, bc55225)
 + resources/tools/tests/hebrew-input.c, resources/tools/tests/hebrew-insert.c, resources/tools/tests/integration_test.h, resources/tools/tests/datetime-format.c: added Hebrew typing/paste/untitled/swap and Hebrew date-time/filename insertion tests on default ANSI documents with RTL on and off, checking UTF-8 promotion, selection, encoding menu state and save round-trip, raising the suite to 112 programs (7527843)
 * resources/tools/tests/about-credits.c, resources/tools/tests/menu-scroll-wheel-app.c: matched the full Snake hint with its trailing exclamation mark and changed the `ScrollMenus`-off scenario to verify the menu is uncapped, since Windows may natively scroll a natural menu taller than the work area (f455c35)
++ resources/tools/tests/bitmap-scale.c: added a unit test for 300% nearest-neighbour bitmap scaling checking every pixel mapping, edge pixels, alpha preservation and invalid input, raising the suite to 113 programs (9ff272e)
 
 Documentation
 
@@ -53,6 +55,7 @@ Documentation
 * README.md, resources/tools/readme.md, resources/tools/tests/readme.md, resources/skills/testing-and-quality.md: documented full main-menu coverage for existing commands and updated the test inventory to 107 programs (63e3222)
 * README.md, changelog.txt, resources/config/readme.md, resources/tools/readme.md, resources/tools/tests/readme.md, resources/skills/testing-and-quality.md: documented Settings menu configuration toggles, mouse-wheel scrolling for long menus and updated the test inventory to 110 programs (6e383e8, bc55225)
 * README.md, changelog.txt, resources/tools/readme.md, resources/tools/tests/readme.md, resources/skills/scintilla-and-lexers.md, resources/skills/testing-and-quality.md, resources/skills/windows-unicode.md: documented the `SCN_NEEDENCODING` local Scintilla patch, ANSI-to-UTF-8 promotion for Hebrew input and insertion, reproduction steps, and the test inventory at 112 programs (7527843, f455c35)
+* README.md, changelog.txt, resources/tools/readme.md, resources/tools/tests/readme.md, resources/skills/testing-and-quality.md: documented the 300% toolbar scaling fix, the `BitmapScale` helper, the `bitmap-scale` test and the test inventory at 113 programs (9ff272e)
 
 
 26.12.21

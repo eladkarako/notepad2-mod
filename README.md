@@ -807,9 +807,13 @@ changing it in the dialog.
 * `src/Helpers.c` / `src/Helpers.h` provide `GetDpiScale()`, `SetDpiScale()`
   and `ScaleDpi()`; `RefreshDpiScale()` in `src/Notepad2.c` recreates the bars
   and refreshes the editor and menus.
+* `src/BitmapScale.c` / `src/BitmapScale.h` provide `BitmapScaleNearest()` for
+  nearest-neighbour toolbar scaling. Source coordinates use floor scaling so
+  the last output row and column stay inside the source bitmap at 300%.
 * `resources/tools/tests/view-dpi-scale.c` covers dialog cancel/accept, invalid
   input, live margin/text scaling, persistence and restart, returning to 100%
-  and startup clamping of out-of-range values.
+  and startup clamping of out-of-range values; `bitmap-scale` checks the
+  400x16-to-1200x48 pixel mapping, edge pixels, alpha and invalid input.
 
 </details>
 
@@ -921,6 +925,7 @@ Notepad2-mod/
   src/                        application sources (C, plus two C++ units)
     PathHelper.c/.h           long-path wrappers
     Base64.c/.h               byte-oriented Base64 codec
+    BitmapScale.c/.h          nearest-neighbour bitmap scaling
     Error.c/.h                thread-local error chain
     Worker.c/.h               bounded worker pool and parallel team
     ParallelIO.c/.h           multipart mapped reader/writer and text conversion
@@ -980,7 +985,7 @@ falls back to the standard directories; set `VS_INSTALL` to override it.
 
 `resources/tools/bin/test.cmd` compiles every `resources/tools/tests/*.c` with
 the product's flags (`/MT /W4 /WX /DUNICODE /D_UNICODE`), runs it, and reports
-pass/fail. The suite holds **112 test programs** (51 unit tests and 61
+pass/fail. The suite holds **113 test programs** (52 unit tests and 61
 integration tests; the full table is in
 [resources/tools/tests/readme.md](resources/tools/tests/readme.md)). Sources
 listed on a `// uses:` line are compiled alongside the test from `src/`.
@@ -1013,6 +1018,7 @@ Selected rows are listed below; the test folder readme documents every program.
 | `datetime-format` | Date-time insert formats, the Date-Time Format dialog previews/validation, saving and persistence across restart |
 | `hebrew-input`, `hebrew-insert` | Hebrew typing/paste/untitled/swap on default ANSI documents with RTL on and off, UTF-8 promotion and save, and Hebrew date-time/filename/path insertion |
 | `base64-codec` | Base64 encode/decode helpers: alphabets, whitespace, padding, invalid input and embedded NUL bytes |
+| `bitmap-scale` | Nearest-neighbour bitmap scaling: 400x16-to-1200x48 pixel mapping, bounded last row/column, alpha preservation and invalid input |
 | `edit-base64` | Base64 commands in the real editor, selection direction, errors and large-selection worker offload |
 | `view-dpi-scale` | DPI Scaling dialog range validation, live scaling, persistence, restart and clamping |
 | `about-credits` | About fork credits, repository link and the Snake game click/keyboard flow |

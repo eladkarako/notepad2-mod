@@ -5,7 +5,7 @@ drive the real application. They are compiled with the same Visual Studio
 toolset and C runtime flags as the real build, then run, so a passing test means
 the code really works on this machine.
 
-The folder holds **112 test programs**: 51 focused unit tests and 61
+The folder holds **113 test programs**: 52 focused unit tests and 61
 integration tests that launch the built `notepad2.exe` (or a copied child
 process). The runner compiles and runs them sequentially, ignores `.h` helper
 headers, accepts one test name as its only argument, and writes objects and
@@ -63,6 +63,7 @@ wait for asynchronous load/save/title updates instead of sleeping.
 | `async-open` | Three runs against the real executable: recent-list storage, loading `second.txt`, switching to short and beyond-`MAX_PATH` files through the recent-files dialog, and closing while a deep read may still be running. |
 | `async-save` | Types into the real editor, sends Save, waits for the file text and cleared modified marker, then closes without a prompt; runs on a short path and beyond `MAX_PATH`. |
 | `base64-codec` | `Base64_Encode`/`Base64_Decode`: standard and URL-safe alphabets, ignored whitespace, missing padding, invalid/post-padding/excess-padding/lone-symbol rejection, embedded NUL bytes and size helpers. |
+| `bitmap-scale` | `BitmapScaleNearest`: 400x16 strip scaled to 1200x48 at 300%, every pixel mapping including the last row/column inside the source, alpha preservation and invalid input. |
 | `cmd-encoding-eol` | Command-line encoding and EOL flags plus the matching Encoding and Line Endings menu commands on an untitled document. |
 | `cmd-goto-line` | Edit > Goto: initial line, cancel, invalid line/column validation, line/column landing, empty column and column clamping. |
 | `cmd-match-text` | Command-line `-m`, `-m-`, `-g`, `-g` + `-m`, `-mR` and `-mB` selection and caret behaviour. |
