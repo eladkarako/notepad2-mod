@@ -440,6 +440,212 @@ BOOL EditConvertText(HWND hwnd,UINT cpSource,UINT cpDest,BOOL bSetSavePoint)
 
 //=============================================================================
 //
+//  EditSciCodePage()
+//
+//  Scintilla's default style maps document code page 0 to Windows-1252.
+UINT EditSciCodePage(LRESULT sciCP)
+{
+  return (sciCP == 0) ? 1252 : (UINT)sciCP;
+}
+
+
+//=============================================================================
+//
+//  EditSourcePosToUtf8()
+//
+static int EditSourcePosToUtf8(const char *pszText,int cbText,UINT cpSource,int pos)
+{
+  int cchWide;
+  int cbUtf8;
+  WCHAR *pWide;
+
+  if (pos <= 0)
+    return 0;
+  if (pos > cbText)
+    pos = cbText;
+  if (cpSource == CP_ACP)
+    cpSource = (UINT)GetACP();
+
+  cchWide = MultiByteToWideChar(cpSource,0,pszText,pos,NULL,0);
+  if (cchWide <= 0)
+    return 0;
+  pWide = (WCHAR *)HeapAlloc(GetProcessHeap(),0,(SIZE_T)cchWide * sizeof(WCHAR));
+  if (NULL == pWide)
+    return 0;
+  cchWide = MultiByteToWideChar(cpSource,0,pszText,pos,pWide,cchWide);
+  if (cchWide <= 0) {
+    HeapFree(GetProcessHeap(),0,pWide);
+    return 0;
+  }
+  cbUtf8 = WideCharToMultiByte(CP_UTF8,0,pWide,cchWide,NULL,0,NULL,NULL);
+  HeapFree(GetProcessHeap(),0,pWide);
+  return (cbUtf8 > 0) ? cbUtf8 : 0;
+}
+
+
+//=============================================================================
+//
+//  EditPromoteToUTF8()
+//
+//  Converts an ANSI/default document to UTF-8 in place without a dialog,
+//  preserving the selection, scroll position and save point. Used when
+//  Unicode input cannot be represented in the current document encoding.
+//
+BOOL EditPromoteToUTF8(HWND hwnd)
+{
+  LRESULT sciCP;
+  UINT cpSource;
+  int length;
+  int anchor, current, newAnchor, newCurrent;
+  int firstVisible, xOffset;
+  BOOL bWasModified;
+  struct Sci_TextRange tr;
+  char *pchText = NULL;
+  char *pszOut = NULL;
+  DWORD cbText = 0;
+  DWORD dwError = 0;
+
+  sciCP = SendMessage(hwnd,SCI_GETCODEPAGE,0,0);
+  if (sciCP == SC_CP_UTF8)
+    return TRUE;
+  if (SendMessage(hwnd,SCI_GETREADONLY,0,0))
+    return FALSE;
+
+  cpSource = EditSciCodePage(sciCP);
+  length = (int)SendMessage(hwnd,SCI_GETLENGTH,0,0);
+
+  if (length <= 0) {
+    SendMessage(hwnd,SCI_SETCODEPAGE,SC_CP_UTF8,0);
+    return TRUE;
+  }
+
+  anchor = (int)SendMessage(hwnd,SCI_GETANCHOR,0,0);
+  current = (int)SendMessage(hwnd,SCI_GETCURRENTPOS,0,0);
+  firstVisible = (int)SendMessage(hwnd,SCI_GETFIRSTVISIBLELINE,0,0);
+  xOffset = (int)SendMessage(hwnd,SCI_GETXOFFSET,0,0);
+  bWasModified = (BOOL)SendMessage(hwnd,SCI_GETMODIFY,0,0);
+
+  pchText = GlobalAlloc(GPTR,(SIZE_T)length + 1);
+  if (NULL == pchText) {
+    Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+    return FALSE;
+  }
+
+  tr.chrg.cpMin = 0;
+  tr.chrg.cpMax = -1;
+  tr.lpstrText = pchText;
+  SendMessage(hwnd,SCI_GETTEXTRANGE,0,(LPARAM)&tr);
+
+  if (!PIO_ConvertText(pchText,(SIZE_T)length,cpSource,SC_CP_UTF8,
+                       &pszOut,&cbText,&dwError)) {
+    GlobalFree(pchText);
+    Err_Capture(dwError != 0 ? dwError : ERROR_GEN_FAILURE);
+    return FALSE;
+  }
+
+  if (cbText > (DWORD)INT_MAX) {
+    GlobalFree(pchText);
+    GlobalFree(pszOut);
+    Err_Capture(ERROR_FILE_TOO_LARGE);
+    return FALSE;
+  }
+
+  newAnchor = EditSourcePosToUtf8(pchText,length,cpSource,anchor);
+  newCurrent = EditSourcePosToUtf8(pchText,length,cpSource,current);
+  GlobalFree(pchText);
+
+  if ((DWORD)newAnchor > cbText)
+    newAnchor = (int)cbText;
+  if ((DWORD)newCurrent > cbText)
+    newCurrent = (int)cbText;
+
+  SendMessage(hwnd,SCI_CANCEL,0,0);
+  SendMessage(hwnd,SCI_SETUNDOCOLLECTION,0,0);
+  SendMessage(hwnd,SCI_EMPTYUNDOBUFFER,0,0);
+  SendMessage(hwnd,SCI_CLEARALL,0,0);
+  SendMessage(hwnd,SCI_MARKERDELETEALL,(WPARAM)-1,0);
+  SendMessage(hwnd,SCI_SETCODEPAGE,SC_CP_UTF8,0);
+  SendMessage(hwnd,SCI_ADDTEXT,(WPARAM)cbText,(LPARAM)pszOut);
+  GlobalFree(pszOut);
+  SendMessage(hwnd,SCI_EMPTYUNDOBUFFER,0,0);
+  SendMessage(hwnd,SCI_SETUNDOCOLLECTION,1,0);
+  if (!bWasModified)
+    SendMessage(hwnd,SCI_SETSAVEPOINT,0,0);
+  SendMessage(hwnd,SCI_SETSEL,(WPARAM)newAnchor,(LPARAM)newCurrent);
+  SendMessage(hwnd,SCI_SETFIRSTVISIBLELINE,(WPARAM)firstVisible,0);
+  SendMessage(hwnd,SCI_SETXOFFSET,(WPARAM)xOffset,0);
+  return TRUE;
+}
+
+
+//=============================================================================
+//
+//  EditReplaceSelectionWide()
+//
+//  Replaces the selection with Unicode text, promoting the document to UTF-8
+//  if the current encoding cannot represent it.
+//
+static BOOL EditTextEncodable(UINT cp,LPCWSTR pszText)
+{
+  BOOL bUsedDefault = FALSE;
+  int cchText;
+  int cbText;
+
+  if (pszText == NULL || pszText[0] == L'\0' || cp == CP_UTF8)
+    return TRUE;
+  if (cp == CP_ACP)
+    cp = (UINT)GetACP();
+  cchText = lstrlenW(pszText);
+  cbText = WideCharToMultiByte(cp,WC_NO_BEST_FIT_CHARS,pszText,cchText,
+                               NULL,0,NULL,&bUsedDefault);
+  return cbText > 0 && !bUsedDefault;
+}
+
+BOOL EditReplaceSelectionWide(HWND hwnd,LPCWSTR pszText,BOOL *pbPromoted)
+{
+  UINT cp;
+  BOOL bPromoted = FALSE;
+  int cbText;
+  char *pszBuf;
+
+  if (pbPromoted != NULL)
+    *pbPromoted = FALSE;
+  if (pszText == NULL)
+    return FALSE;
+
+  cp = EditSciCodePage(SendMessage(hwnd,SCI_GETCODEPAGE,0,0));
+  if (cp == SC_CP_UTF8)
+    cp = CP_UTF8;
+
+  if (!EditTextEncodable(cp,pszText)) {
+    if (cp == CP_UTF8)
+      return FALSE;
+    if (!EditPromoteToUTF8(hwnd))
+      return FALSE;
+    bPromoted = TRUE;
+    cp = CP_UTF8;
+  }
+
+  cbText = WideCharToMultiByte(cp,0,pszText,-1,NULL,0,NULL,NULL);
+  if (cbText <= 0)
+    return FALSE;
+  pszBuf = GlobalAlloc(GPTR,(SIZE_T)cbText);
+  if (NULL == pszBuf) {
+    Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+    return FALSE;
+  }
+  WideCharToMultiByte(cp,0,pszText,-1,pszBuf,cbText,NULL,NULL);
+  SendMessage(hwnd,SCI_REPLACESEL,0,(LPARAM)pszBuf);
+  GlobalFree(pszBuf);
+
+  if (pbPromoted != NULL)
+    *pbPromoted = bPromoted;
+  return TRUE;
+}
+
+
+//=============================================================================
+//
 //  EditSetNewEncoding()
 //
 BOOL EditSetNewEncoding(HWND hwnd,int iCurrentEncoding,int iNewEncoding,BOOL bNoUI,BOOL bSetSavePoint) {
@@ -500,17 +706,16 @@ BOOL EditSetNewEncoding(HWND hwnd,int iCurrentEncoding,int iNewEncoding,BOOL bNo
 
 //=============================================================================
 //
-//  EditGetClipboardText()
+//  EditGetClipboardTextWide()
 //
-char* EditGetClipboardText(HWND hwnd)
+//  Returns the clipboard text as Unicode with line endings normalized to the
+//  editor's current line ending mode. Caller frees the result with LocalFree.
+WCHAR* EditGetClipboardTextWide(HWND hwnd)
 {
   HANDLE hmem;
-  WCHAR *pwch;
-  char  *pmch;
-  char  *ptmp;
-  int    wlen, mlen, mlen2;
-  UINT   codepage;
-  int    eolmode;
+  const WCHAR *pwch;
+  WCHAR *pwchOut;
+  int    wlen, eolmode, i;
 
   if (!IsClipboardFormatAvailable(CF_UNICODETEXT) || !OpenClipboard(GetParent(hwnd)))
     return(NULL);
@@ -528,75 +733,71 @@ char* EditGetClipboardText(HWND hwnd)
   }
 
   wlen = lstrlenW(pwch);
-
-  codepage = (UINT)SendMessage(hwnd,SCI_GETCODEPAGE,0,0);
   eolmode  = (int)SendMessage(hwnd,SCI_GETEOLMODE,0,0);
 
-  mlen = WideCharToMultiByte(codepage,0,pwch,wlen + 1,NULL,0,0,0) - 1;
-  if (mlen < 0) {
-    GlobalUnlock(hmem);
-    CloseClipboard();
-    return(NULL);
-  }
+  pwchOut = LocalAlloc(LPTR,((SIZE_T)wlen * 2 + 1) * sizeof(WCHAR));
+  if (pwchOut) {
+    WCHAR *d = pwchOut;
 
-  pmch = LocalAlloc(LPTR,mlen + 1);
-  if (NULL == pmch) {
-    Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
-    GlobalUnlock(hmem);
-    CloseClipboard();
-    return(NULL);
-  }
-  WideCharToMultiByte(codepage,0,pwch,wlen + 1,pmch,mlen + 1,NULL,NULL);
-
-  ptmp = LocalAlloc(LPTR,mlen * 2 + 1);
-  if (ptmp) {
-    char *s = pmch;
-    char *d = ptmp;
-    int i;
-
-    for (i = 0; (i < mlen) && (*s != 0); i++) {
-      if (*s == '\n' || *s == '\r') {
+    for (i = 0; i < wlen; i++) {
+      if (pwch[i] == L'\n' || pwch[i] == L'\r') {
         if (eolmode == SC_EOL_CR) {
-          *d++ = '\r';
+          *d++ = L'\r';
         } else if (eolmode == SC_EOL_LF) {
-          *d++ = '\n';
+          *d++ = L'\n';
         } else { // eolmode == SC_EOL_CRLF
-          *d++ = '\r';
-          *d++ = '\n';
+          *d++ = L'\r';
+          *d++ = L'\n';
         }
-        if ((*s == '\r') && (i+1 < mlen) && (*(s+1) == '\n')) {
+        if ((pwch[i] == L'\r') && (i+1 < wlen) && (pwch[i+1] == L'\n'))
           i++;
-          s++;
-        }
-        s++;
       } else {
-        *d++ = *s++;
+        *d++ = pwch[i];
       }
     }
-    *d++ = 0;
-    mlen2 = (int)(d - ptmp) - 1;
-
-    {
-      char *pmch2 = LocalAlloc(LPTR,mlen2 + 1);
-      if (NULL == pmch2) {
-        Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
-        LocalFree(ptmp);
-        LocalFree(pmch);
-        GlobalUnlock(hmem);
-        CloseClipboard();
-        return(NULL);
-      }
-      lstrcpyA(pmch2,ptmp);
-      LocalFree(pmch);
-      pmch = pmch2;
-      LocalFree(ptmp);
-    }
+    *d = L'\0';
   }
   else
     Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
 
   GlobalUnlock(hmem);
   CloseClipboard();
+
+  return(pwchOut);
+}
+
+
+//=============================================================================
+//
+//  EditGetClipboardText()
+//
+char* EditGetClipboardText(HWND hwnd)
+{
+  WCHAR *pwch;
+  char  *pmch;
+  int    mlen;
+  UINT   codepage;
+
+  pwch = EditGetClipboardTextWide(hwnd);
+  if (NULL == pwch)
+    return(NULL);
+
+  codepage = EditSciCodePage(SendMessage(hwnd,SCI_GETCODEPAGE,0,0));
+
+  mlen = WideCharToMultiByte(codepage,0,pwch,-1,NULL,0,0,0) - 1;
+  if (mlen < 0) {
+    LocalFree(pwch);
+    return(NULL);
+  }
+
+  pmch = LocalAlloc(LPTR,mlen + 1);
+  if (NULL == pmch) {
+    Err_Capture(ERROR_NOT_ENOUGH_MEMORY);
+    LocalFree(pwch);
+    return(NULL);
+  }
+  WideCharToMultiByte(codepage,0,pwch,-1,pmch,mlen + 1,NULL,NULL);
+  LocalFree(pwch);
 
   return(pmch);
 }
@@ -664,7 +865,7 @@ BOOL EditCopyAppend(HWND hwnd)
     SendMessage(hwnd,SCI_GETTEXT,(int)LocalSize(pszText),(LPARAM)pszText);
   }
 
-  uCodePage = (SendMessage(hwnd,SCI_GETCODEPAGE,0,0) == SC_CP_UTF8) ? CP_UTF8 : CP_ACP;
+  uCodePage = EditSciCodePage(SendMessage(hwnd,SCI_GETCODEPAGE,0,0));
 
   cchTextW = MultiByteToWideChar(uCodePage,0,pszText,-1,NULL,0);
   if (cchTextW < 0)

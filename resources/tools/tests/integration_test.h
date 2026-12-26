@@ -746,6 +746,14 @@ static __inline void ItEditorSendText(HWND editor,const char *text)
   }
 }
 
+static __inline void ItEditorSendTextW(HWND editor,const WCHAR *text)
+{
+  while (*text != L'\0') {
+    SendMessageW(editor,WM_CHAR,(WPARAM)*text,1);
+    text++;
+  }
+}
+
 static __inline BOOL ItEditorHasLayoutRTL(HWND editor)
 {
   return (GetWindowLongPtrW(editor,GWL_EXSTYLE) & WS_EX_LAYOUTRTL) != 0;
@@ -1159,27 +1167,34 @@ static __inline void ItClearClipboard(void)
 
 static __inline BOOL ItEditorTextEqualsW(HWND editor,const WCHAR *expected)
 {
-  int length = (int)SendMessageW(editor,SCI_GETLENGTH,0,0);
-  char *buffer = (char *)malloc((size_t)length + 1);
-  int expectedBytes = WideCharToMultiByte(CP_UTF8,0,expected,-1,NULL,0,NULL,NULL);
-  char *utf8;
-  BOOL equal = FALSE;
+  int length = (int)SendMessageW(editor,WM_GETTEXTLENGTH,0,0);
+  WCHAR *buffer;
+  BOOL equal;
 
-  if (buffer == NULL || expectedBytes <= 0) {
-    free(buffer);
+  if (length < 0)
     return FALSE;
-  }
-  utf8 = (char *)malloc((size_t)expectedBytes);
-  if (utf8 == NULL) {
-    free(buffer);
+  buffer = (WCHAR *)malloc(((size_t)length + 1) * sizeof(WCHAR));
+  if (buffer == NULL)
     return FALSE;
-  }
-  WideCharToMultiByte(CP_UTF8,0,expected,-1,utf8,expectedBytes,NULL,NULL);
-  ItEditorText(editor,buffer,length + 1);
-  equal = strcmp(buffer,utf8) == 0;
-  free(utf8);
+  buffer[0] = L'\0';
+  SendMessageW(editor,WM_GETTEXT,(WPARAM)(length + 1),(LPARAM)buffer);
+  equal = wcscmp(buffer,expected) == 0;
   free(buffer);
   return equal;
+}
+
+static __inline BOOL ItWaitForEditorTextEqualsW(HWND editor,const WCHAR *expected)
+{
+  DWORD waited = 0;
+
+  for (;;) {
+    if (ItEditorTextEqualsW(editor,expected))
+      return TRUE;
+    if (waited >= IT_TIMEOUT_MS)
+      return FALSE;
+    Sleep(50);
+    waited += 50;
+  }
 }
 
 static __inline int ItEditorZoom(HWND editor)

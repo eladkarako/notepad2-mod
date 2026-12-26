@@ -38,22 +38,13 @@ static void FormatDefault(BOOL longDate,WCHAR *out,int count)
   swprintf_s(out,(size_t)count,L"%ls %ls",time,date);
 }
 
-// The application converts the formatted value to the document codepage
-// (UTF-8 or the ANSI codepage), so apply the same conversion before comparing
-// locale-specific names on an untitled ANSI document.
+// Inserting formatted text promotes an ANSI document to UTF-8 when the
+// locale-specific names cannot be represented, so the formatted value is
+// preserved verbatim instead of being converted to the ANSI code page.
 static void FormatDefaultForEditor(HWND editor,BOOL longDate,WCHAR *out,int count)
 {
-  WCHAR text[256];
-  char bytes[2048];
-  UINT codePage = (ItEditorCodepage(editor) == SC_CP_UTF8) ? CP_UTF8 : CP_ACP;
-  int length;
-
-  FormatDefault(longDate,text,_countof(text));
-  length = WideCharToMultiByte(codePage,0,text,-1,bytes,_countof(bytes),
-                               NULL,NULL);
-  if (length <= 0 ||
-      MultiByteToWideChar(codePage,0,bytes,length,out,count) <= 0)
-    lstrcpynW(out,text,count);
+  (void)editor;
+  FormatDefault(longDate,out,count);
 }
 
 static BOOL EditorTextEqualsWide(HWND editor,const WCHAR *expected)

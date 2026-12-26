@@ -610,6 +610,7 @@ class ScintillaWin :
 	void SelectionToHangul();
 	void EscapeHanja();
 	void ToggleHanja();
+	void EnsureEncodingForInput(std::wstring_view wsv);
 	void AddWString(std::wstring_view wsv, CharacterSource charSource);
 
 	[[nodiscard]] UINT CodePageOfDocument() const noexcept;
@@ -1223,6 +1224,29 @@ std::wstring StringDecode(std::string_view sv, int codePage) {
 	return sWide;
 }
 
+bool CanEncodeWString(UINT codePage, std::wstring_view wsv) {
+	if (wsv.empty() || codePage == CpUtf8) {
+		return true;
+	}
+	const int cchMulti = MultiByteLenFromWideChar(codePage, wsv);
+	if (cchMulti <= 0) {
+		return false;
+	}
+	std::string sMulti(cchMulti, 0);
+	if (MultiByteFromWideChar(codePage, wsv, sMulti.data(), cchMulti) != cchMulti) {
+		return false;
+	}
+	const int cchWide = WideCharLenFromMultiByte(codePage, sMulti);
+	if (cchWide <= 0) {
+		return false;
+	}
+	std::wstring sWide(cchWide, 0);
+	if (WideCharFromMultiByte(codePage, sMulti, sWide.data(), cchWide) != cchWide) {
+		return false;
+	}
+	return sWide == wsv;
+}
+
 std::wstring StringMapCase(std::wstring_view wsv, DWORD mapFlags) {
 	const int charsConverted = ::LCMapStringW(LOCALE_SYSTEM_DEFAULT, mapFlags,
 		wsv.data(), static_cast<int>(wsv.length()), nullptr, 0);
@@ -1487,9 +1511,26 @@ std::vector<int> MapImeIndicators(std::vector<BYTE> inputStyle) {
 
 }
 
+void ScintillaWin::EnsureEncodingForInput(std::wstring_view wsv) {
+	if (wsv.empty() || IsUnicodeMode() || pdoc->IsReadOnly() || SelectionContainsProtected()) {
+		return;
+	}
+	if (CanEncodeWString(CodePageOfDocument(), wsv)) {
+		return;
+	}
+	NotificationData scn = {};
+	scn.nmhdr.code = Notification::NeedEncoding;
+	NotifyParent(scn);
+}
+
 void ScintillaWin::AddWString(std::wstring_view wsv, CharacterSource charSource) {
 	if (wsv.empty())
 		return;
+
+	EnsureEncodingForInput(wsv);
+	if (!IsUnicodeMode() && !CanEncodeWString(CodePageOfDocument(), wsv)) {
+		return;
+	}
 
 	const int codePage = CodePageOfDocument();
 	for (size_t i = 0; i < wsv.size(); ) {
@@ -1532,6 +1573,12 @@ sptr_t ScintillaWin::HandleCompositionInline(uptr_t, sptr_t lParam) {
 	if (lParam & GCS_COMPSTR) {
 		const std::wstring wcs = imc.GetCompositionString(GCS_COMPSTR);
 		if (wcs.empty()) {
+			ShowCaretAtCurrentPosition();
+			return 0;
+		}
+
+		EnsureEncodingForInput(wcs);
+		if (!IsUnicodeMode() && !CanEncodeWString(CodePageOfDocument(), wcs)) {
 			ShowCaretAtCurrentPosition();
 			return 0;
 		}
@@ -1674,6 +1721,12 @@ UINT ScintillaWin::CodePageOfDocument() const noexcept {
 }
 
 std::string ScintillaWin::EncodeWString(std::wstring_view wsv) {
+	if (!IsUnicodeMode()) {
+		EnsureEncodingForInput(wsv);
+		if (!IsUnicodeMode() && !CanEncodeWString(CodePageOfDocument(), wsv)) {
+			return {};
+		}
+	}
 	if (IsUnicodeMode()) {
 		const size_t len = UTF8Length(wsv);
 		std::string putf(len, 0);
@@ -3076,6 +3129,7 @@ void ScintillaWin::Paste() {
 	bool isLine = false;
 	bool isRectangular = false;
 	bool hasUnicodeText = false;
+	std::wstring wtext;
 	std::string putf;
 
 	{
@@ -3101,12 +3155,16 @@ void ScintillaWin::Paste() {
 		GlobalMemory memUSelection(::GetClipboardData(CF_UNICODETEXT));
 		if (const wchar_t *uptr = static_cast<const wchar_t *>(memUSelection.ptr)) {
 			hasUnicodeText = true;
-			putf = EncodeWString(uptr);
+			wtext = uptr;
 			memUSelection.Unlock();
 		}
 	}
 
 	if (hasUnicodeText) {
+		putf = EncodeWString(wtext);
+		if (!wtext.empty() && putf.empty()) {
+			return;
+		}
 		UndoGroup ug(pdoc);
 		const PasteShape pasteShape = isRectangular ? PasteShape::rectangular : (isLine ? PasteShape::line : PasteShape::stream);
 		ClearSelection(multiPasteMode == MultiPaste::Each);
@@ -3812,7 +3870,7 @@ STDMETHODIMP ScintillaWin::Drop(LPDATAOBJECT pIDataSource, DWORD grfKeyState,
 
 		SetDragPosition(SelectionPosition(Sci::invalidPosition));
 
-		std::string putf;
+		std::wstring wtext;
 		FORMATETC fmtu = {CF_UNICODETEXT, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
 		STGMEDIUM medium{};
 		const HRESULT hr = pIDataSource->GetData(&fmtu, &medium);
@@ -3822,7 +3880,7 @@ STDMETHODIMP ScintillaWin::Drop(LPDATAOBJECT pIDataSource, DWORD grfKeyState,
 		if (medium.hGlobal) {
 			GlobalMemory memUDrop(medium.hGlobal);
 			if (const wchar_t *uptr = static_cast<const wchar_t *>(memUDrop.ptr)) {
-				putf = EncodeWString(uptr);
+				wtext = uptr;
 			}
 			memUDrop.Unlock();
 		}
@@ -3830,6 +3888,10 @@ STDMETHODIMP ScintillaWin::Drop(LPDATAOBJECT pIDataSource, DWORD grfKeyState,
 		// Free data
 		::ReleaseStgMedium(&medium);
 
+		std::string putf;
+		if (!wtext.empty()) {
+			putf = EncodeWString(wtext);
+		}
 		if (putf.empty()) {
 			return S_OK;
 		}

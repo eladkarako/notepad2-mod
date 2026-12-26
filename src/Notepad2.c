@@ -2813,13 +2813,14 @@ static void CommandFileNewWindow(HWND hwnd,BOOL bIncludeCurrentFile)
   PathShellExecuteEx(&sei);
 }
 
+static void OnEditorPromotedToUTF8(void);
+
 static void CommandEditInsertFilename(HWND hwnd,BOOL bUseFileName)
 {
   SHFILEINFO shfi;
   WCHAR *pszInsert;
   WCHAR tchUntitled[32];
-  char  mszBuf[MAX_PATH_LONG*3];
-  UINT  uCP;
+  BOOL bPromoted = FALSE;
 
   if (lstrlen(szCurFile)) {
     if (bUseFileName) {
@@ -2835,9 +2836,8 @@ static void CommandEditInsertFilename(HWND hwnd,BOOL bUseFileName)
     pszInsert = tchUntitled;
   }
 
-  uCP = (SendMessage(hwndEdit,SCI_GETCODEPAGE,0,0) == SC_CP_UTF8) ? CP_UTF8 : CP_ACP;
-  WideCharToMultiByte(uCP,0,pszInsert,-1,mszBuf,COUNTOF(mszBuf),NULL,NULL);
-  SendMessage(hwndEdit,SCI_REPLACESEL,0,(LPARAM)mszBuf);
+  if (EditReplaceSelectionWide(hwndEdit,pszInsert,&bPromoted) && bPromoted)
+    OnEditorPromotedToUTF8();
 }
 
 static void CommandFileLaunch(HWND hwnd)
@@ -3432,18 +3432,31 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
       else {
         int iPos = (int)SendMessage(hwndEdit,SCI_GETCURRENTPOS,0,0);
         int iAnchor = (int)SendMessage(hwndEdit,SCI_GETANCHOR,0,0);
-        char *pClip = EditGetClipboardText(hwndEdit);
+        WCHAR *pClip = EditGetClipboardTextWide(hwndEdit);
         if (flagPasteBoard)
           bLastCopyFromMe = TRUE;
         SendMessage(hwndEdit,SCI_BEGINUNDOACTION,0,0);
         SendMessage(hwndEdit,SCI_CUT,0,0);
-        SendMessage(hwndEdit,SCI_REPLACESEL,(WPARAM)0,(LPARAM)pClip);
-        if (iPos > iAnchor)
-          SendMessage(hwndEdit,SCI_SETSEL,iAnchor,iAnchor + lstrlenA(pClip));
-        else
-          SendMessage(hwndEdit,SCI_SETSEL,iPos + lstrlenA(pClip),iPos);
+        if (pClip) {
+          BOOL bPromoted = FALSE;
+          if (EditReplaceSelectionWide(hwndEdit,pClip,&bPromoted)) {
+            UINT uCP = EditSciCodePage(SendMessage(hwndEdit,SCI_GETCODEPAGE,0,0));
+            int cbClip, iEnd, iStart;
+            if (bPromoted)
+              OnEditorPromotedToUTF8();
+            cbClip = WideCharToMultiByte(uCP,0,pClip,-1,NULL,0,NULL,NULL) - 1;
+            if (cbClip < 0)
+              cbClip = 0;
+            iEnd = (int)SendMessage(hwndEdit,SCI_GETCURRENTPOS,0,0);
+            iStart = iEnd - cbClip;
+            if (iPos > iAnchor)
+              SendMessage(hwndEdit,SCI_SETSEL,iStart,iEnd);
+            else
+              SendMessage(hwndEdit,SCI_SETSEL,iEnd,iStart);
+          }
+          LocalFree(pClip);
+        }
         SendMessage(hwndEdit,SCI_ENDUNDOACTION,0,0);
-        LocalFree(pClip);
       }
       break;
 
@@ -3855,8 +3868,7 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
       {
         WCHAR tchDateTime[512];
         SYSTEMTIME st;
-        char  mszBuf[2048];
-        UINT  uCP;
+        BOOL  bPromoted = FALSE;
         BOOL  bLong = (LOWORD(wParam) == IDM_EDIT_INSERT_LONGDATE);
         LPCWSTR pszFormat = bLong ? tchDateTimeLong : tchDateTimeShort;
 
@@ -3866,9 +3878,8 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
               tchDateTime,COUNTOF(tchDateTime)))
           FormatDateTime(&st,NULL,bLong,tchDateTime,COUNTOF(tchDateTime));
 
-        uCP = (SendMessage(hwndEdit,SCI_GETCODEPAGE,0,0) == SC_CP_UTF8) ? CP_UTF8 : CP_ACP;
-        WideCharToMultiByte(uCP,0,tchDateTime,-1,mszBuf,COUNTOF(mszBuf),NULL,NULL);
-        SendMessage(hwndEdit,SCI_REPLACESEL,0,(LPARAM)mszBuf);
+        if (EditReplaceSelectionWide(hwndEdit,tchDateTime,&bPromoted) && bPromoted)
+          OnEditorPromotedToUTF8();
       }
       break;
 
@@ -5569,6 +5580,16 @@ LRESULT MsgCommand(HWND hwnd,WPARAM wParam,LPARAM lParam)
 }
 
 
+static void OnEditorPromotedToUTF8(void)
+{
+  iEncoding = CPI_UTF8;
+  UpdateToolbar();
+  UpdateStatusbar();
+  SetWindowTitle(hwndMain,uidsAppTitle,fIsElevated,IDS_UNTITLED,szCurFile,
+    iPathNameFormat,bModified || iEncoding != iOriginalEncoding,
+    IDS_READONLY,bReadOnly,szTitleExcerpt);
+}
+
 //=============================================================================
 //
 //  MsgNotify() - Handles WM_NOTIFY
@@ -5832,6 +5853,11 @@ LRESULT MsgNotify(HWND hwnd,WPARAM wParam,LPARAM lParam)
           SetWindowTitle(hwnd,uidsAppTitle,fIsElevated,IDS_UNTITLED,szCurFile,
             iPathNameFormat,bModified || iEncoding != iOriginalEncoding,
             IDS_READONLY,bReadOnly,szTitleExcerpt);
+          break;
+
+        case SCN_NEEDENCODING:
+          if (EditPromoteToUTF8(hwndEdit))
+            OnEditorPromotedToUTF8();
           break;
       }
       break;
