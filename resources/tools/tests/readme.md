@@ -117,7 +117,7 @@ wait for asynchronous load/save/title updates instead of sleeping.
 | `menu-scroll` | Opt-in `MENUINFO` max-height cap: no cap while disabled, 75% of the work area normally, tighter low-window cap with minimum height, submenus and clearing on disable/cleanup. |
 | `menu-scroll-owner` | `MenuScroll` NULL owner/menu arguments, disabling before apply, cleanup while disabled, deeply nested submenus and independent owner windows. |
 | `menu-scroll-wheel` | Mouse wheel scrolls a capped owner-drawn popup down by the system wheel step and back to the top without changing selection. |
-| `menu-scroll-wheel-app` | Opens the real Settings menu with `ScrollMenus` enabled and verifies wheel scrolling changes and restores the rendered menu; with `ScrollMenus` disabled the wheel leaves it unchanged. |
+| `menu-scroll-wheel-app` | Opens the real Settings menu with `ScrollMenus` enabled and verifies wheel scrolling changes and restores the rendered menu; with `ScrollMenus` disabled the menu stays uncapped (a natural menu taller than the work area may still scroll natively, while a menu that fits ignores the wheel). |
 | `mimalloc-override` | Compiles the static override and checks `malloc`, `calloc`, `realloc`, `_msize` and `_aligned_malloc` are served by mimalloc. |
 | `parallel-io` | Multipart mapped reader/writer, chunked UTF-16/UTF-8/DBCS/codepage conversion across 1 MiB boundaries, mapped/fallback writers and lossy-codepage preflight. |
 | `parallel-io-codepage-edges` | Codepage read conversion edge cases against reference conversions: single-byte, double-byte, UTF-8, stateful UTF-7, ACP aliases, zero padding and discarded outputs. |

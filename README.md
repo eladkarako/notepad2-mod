@@ -708,7 +708,9 @@ off by default.
   disable and cleanup behaviour against the live monitor metrics;
   `menu-scroll-wheel` verifies item-step scrolling and restoration on an
   owner-drawn popup, and `menu-scroll-wheel-app` checks wheel scrolling of the
-  real Settings menu with `ScrollMenus` on and off.
+  real Settings menu with `ScrollMenus` on; with it off the menu stays uncapped
+  (a natural menu taller than the work area may still scroll natively, while
+  one that fits ignores the wheel).
 
 </details>
 
@@ -1007,7 +1009,7 @@ Selected rows are listed below; the test folder readme documents every program.
 | `menu-icons` | Loads the embedded menu icon resource from the built executable, checks semi-transparent sunken 32bpp bitmaps for normal, checked, radio, disabled and submenu entries, caching, theming and disabling |
 | `menu-scroll` | Checks the opt-in menu height cap: off by default, 75% of the monitor work area, tighter near the bottom of the screen with a minimum height, submenu cap, disable and cleanup |
 | `menu-ini-settings` | Settings menu check states, live RTL/indentation-guide changes and persistence for configuration-only toggles |
-| `menu-scroll-wheel`, `menu-scroll-wheel-app` | Mouse-wheel scrolling of a capped owner-drawn menu and of the real Settings menu with `ScrollMenus` enabled, and no scrolling with it disabled |
+| `menu-scroll-wheel`, `menu-scroll-wheel-app` | Mouse-wheel scrolling of a capped owner-drawn menu and of the real Settings menu with `ScrollMenus` enabled; with it disabled the menu stays uncapped and menus that fit ignore the wheel |
 | `datetime-format` | Date-time insert formats, the Date-Time Format dialog previews/validation, saving and persistence across restart |
 | `hebrew-input`, `hebrew-insert` | Hebrew typing/paste/untitled/swap on default ANSI documents with RTL on and off, UTF-8 promotion and save, and Hebrew date-time/filename/path insertion |
 | `base64-codec` | Base64 encode/decode helpers: alphabets, whitespace, padding, invalid input and embedded NUL bytes |
