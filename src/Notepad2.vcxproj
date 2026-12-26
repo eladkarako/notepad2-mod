@@ -66,7 +66,10 @@
     <OutDir>..\bin\$(Platform)\$(Configuration)\</OutDir>
     <IntDir>..\bin\$(Platform)\$(Configuration)\obj\</IntDir>
     <TargetName>notepad2</TargetName>
-    <TargetName Condition="'$(Configuration)'=='ReleaseBaseline' and '$(Platform)'=='x64'">notepad2_baseline</TargetName>
+    <TargetName Condition="'$(Platform)'=='Win32'">notepad2_x86</TargetName>
+    <TargetName Condition="'$(Platform)'=='x64'">notepad2_x64</TargetName>
+    <TargetName Condition="'$(Platform)'=='ARM64'">notepad2_arm64</TargetName>
+    <TargetName Condition="'$(Configuration)'=='ReleaseBaseline' and '$(Platform)'=='x64'">notepad2_baseline_x64</TargetName>
     <!-- The manifest is embedded through Notepad2.rc (RT_MANIFEST). -->
     <GenerateManifest>false</GenerateManifest>
     <LinkIncremental Condition="'$(Configuration)'=='Debug'">true</LinkIncremental>

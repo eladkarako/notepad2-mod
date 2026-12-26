@@ -58,11 +58,11 @@ static __inline BOOL ItFindApplicationPath(WCHAR *buffer,size_t count)
       GetFileAttributesW(buffer) != INVALID_FILE_ATTRIBUTES)
     return TRUE;
 
-  wcscpy_s(buffer,count,L"bin\\x64\\Release\\notepad2.exe");
+  wcscpy_s(buffer,count,L"bin\\x64\\Release\\notepad2_x64.exe");
   if (GetFileAttributesW(buffer) != INVALID_FILE_ATTRIBUTES)
     return TRUE;
 
-  wcscpy_s(buffer,count,L"bin\\x64\\Debug\\notepad2.exe");
+  wcscpy_s(buffer,count,L"bin\\x64\\Debug\\notepad2_x64.exe");
   return GetFileAttributesW(buffer) != INVALID_FILE_ATTRIBUTES;
 }
 

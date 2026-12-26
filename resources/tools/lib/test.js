@@ -62,8 +62,8 @@ function findAppExecutable() {
     return process.env.NP2_TEST_EXE;
   }
   const candidates = [
-    path.join(paths.bin, 'x64', 'Release', 'notepad2.exe'),
-    path.join(paths.bin, 'x64', 'Debug', 'notepad2.exe'),
+    path.join(paths.bin, 'x64', 'Release', 'notepad2_x64.exe'),
+    path.join(paths.bin, 'x64', 'Debug', 'notepad2_x64.exe'),
   ];
   return candidates.find((candidate) => exists(candidate)) || null;
 }

@@ -22,6 +22,7 @@ function parseBuildOptions(args) {
     verbose: false,
     skipVersion: false,
   };
+  let configSpecified = false;
 
   for (const raw of args) {
     const token = String(raw);
@@ -42,17 +43,25 @@ function parseBuildOptions(args) {
       options.archs = buildLib.normalizeArch(arg || 'all');
     } else if (lower === 'config' || lower === 'configuration') {
       options.configs = buildLib.normalizeConfig(arg || 'release');
+      configSpecified = true;
     } else if (lower === 'target' || lower === 't') {
       options.target = buildLib.normalizeTarget(arg || 'build');
     } else if (['x86', 'x64', 'arm64', 'all'].includes(lower)) {
       options.archs = buildLib.normalizeArch(lower);
     } else if (['debug', 'release', 'releasebaseline', 'baseline'].includes(lower)) {
       options.configs = buildLib.normalizeConfig(lower);
+      configSpecified = true;
     } else if (['build', 'clean', 'rebuild'].includes(lower)) {
       options.target = buildLib.normalizeTarget(lower);
     } else {
       throw new Error(`Unknown build option: ${token}`);
     }
+  }
+
+  if (!configSpecified) {
+    options.configs = (options.archs.length > 1 && options.archs.includes('x64'))
+      ? ['Release', 'ReleaseBaseline']
+      : ['Release'];
   }
 
   return options;
@@ -146,7 +155,7 @@ function printHelp() {
     'Usage: node tools.js <command> [options]',
     '',
     'Commands:',
-    '  build    [arch] [config] [target]   Build the solution (default: all Release)',
+    '  build    [arch] [config] [target]   Build the solution (default: Release x86/x64/ARM64 + x64 baseline)',
     '  clean    [arch] [config]            Clean build outputs',
     '  rebuild  [arch] [config]            Clean then build',
     '  version                             Generate src/VersionRev.h from git',

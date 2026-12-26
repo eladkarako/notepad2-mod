@@ -146,38 +146,38 @@ static BOOL CapturesSameSize(const WindowCapture *a,const WindowCapture *b)
          a->width == b->width && a->height == b->height;
 }
 
-static BOOL RegionEqual(const WindowCapture *a,const WindowCapture *b,
-                        int topRow)
+static BOOL RegionEqualRows(const WindowCapture *a,const WindowCapture *b,
+                            int firstRow,int lastRow)
 {
   int width;
-  int start;
   size_t offset;
   size_t size;
 
-  if (!CapturesSameSize(a,b) || topRow < 0 || topRow >= a->height)
+  if (!CapturesSameSize(a,b) || firstRow < 0 || lastRow > a->height ||
+      firstRow >= lastRow)
     return FALSE;
   width = a->width;
-  start = topRow * width * 4;
-  offset = (size_t)start;
-  size = (size_t)(a->height - topRow) * (size_t)width * 4u;
+  offset = (size_t)firstRow * (size_t)width * 4u;
+  size = (size_t)(lastRow - firstRow) * (size_t)width * 4u;
   return memcmp(a->pixels + offset,b->pixels + offset,size) == 0;
 }
 
-static BOOL RegionDiffers(const WindowCapture *a,const WindowCapture *b,
-                          int topRow)
+static BOOL RegionDiffersRows(const WindowCapture *a,const WindowCapture *b,
+                              int firstRow,int lastRow)
 {
-  return CapturesSameSize(a,b) && !RegionEqual(a,b,topRow);
+  return CapturesSameSize(a,b) && !RegionEqualRows(a,b,firstRow,lastRow);
 }
 
 static BOOL WaitForChangedContent(HWND menu,const WindowCapture *before,
-                                  WindowCapture *current,int topRow,DWORD timeoutMs)
+                                  WindowCapture *current,int firstRow,
+                                  int lastRow,DWORD timeoutMs)
 {
   DWORD waited = 0;
 
   for (;;) {
     WindowCapture capture;
     if (CaptureWindow(menu,&capture)) {
-      if (RegionDiffers(&capture,before,topRow)) {
+      if (RegionDiffersRows(&capture,before,firstRow,lastRow)) {
         FreeCapture(current);
         *current = capture;
         return TRUE;
@@ -192,14 +192,15 @@ static BOOL WaitForChangedContent(HWND menu,const WindowCapture *before,
 }
 
 static BOOL WaitForRestoredContent(HWND menu,const WindowCapture *before,
-                                   WindowCapture *current,int topRow,DWORD timeoutMs)
+                                   WindowCapture *current,int firstRow,
+                                   int lastRow,DWORD timeoutMs)
 {
   DWORD waited = 0;
 
   for (;;) {
     WindowCapture capture;
     if (CaptureWindow(menu,&capture)) {
-      if (RegionEqual(&capture,before,topRow)) {
+      if (RegionEqualRows(&capture,before,firstRow,lastRow)) {
         FreeCapture(current);
         *current = capture;
         return TRUE;
@@ -211,6 +212,43 @@ static BOOL WaitForRestoredContent(HWND menu,const WindowCapture *before,
     Sleep(50);
     waited += 50;
   }
+}
+
+static BOOL ActivateWindow(HWND window)
+{
+  HWND foreground = GetForegroundWindow();
+  DWORD currentThread = GetCurrentThreadId();
+  DWORD foregroundThread = foreground
+    ? GetWindowThreadProcessId(foreground,NULL)
+    : 0;
+  BOOL attached = FALSE;
+  int waited;
+
+  if (foregroundThread && foregroundThread != currentThread)
+    attached = AttachThreadInput(currentThread,foregroundThread,TRUE);
+  ShowWindow(window,SW_SHOW);
+  BringWindowToTop(window);
+  SetForegroundWindow(window);
+  if (attached)
+    AttachThreadInput(currentThread,foregroundThread,FALSE);
+
+  for (waited = 0; waited < 1000; waited += 50) {
+    if (GetForegroundWindow() == window)
+      return TRUE;
+    Sleep(50);
+  }
+  return FALSE;
+}
+
+static BOOL SendMouseWheel(int delta)
+{
+  INPUT input;
+
+  ZeroMemory(&input,sizeof(input));
+  input.type = INPUT_MOUSE;
+  input.mi.dwFlags = MOUSEEVENTF_WHEEL;
+  input.mi.mouseData = (DWORD)delta;
+  return SendInput(1,&input,sizeof(input)) == 1;
 }
 
 static BOOL OpenSettingsMenu(HWND main,DWORD pid,HWND *menu)

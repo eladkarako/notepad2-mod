@@ -59,6 +59,9 @@ async function build({ target = 'Build', archs = ALL_ARCHS, configs = ['Release'
   for (const config of configs) {
     for (const arch of archs) {
       if (config === 'ReleaseBaseline' && arch !== 'x64') {
+        if (archs.includes('x64')) {
+          continue;
+        }
         throw new Error('ReleaseBaseline is only available for x64');
       }
       const platform = vs.msbuildPlatform(arch);

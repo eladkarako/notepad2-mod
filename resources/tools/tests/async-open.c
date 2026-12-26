@@ -14,7 +14,7 @@
 //      close races the background read.
 //
 // The application under test is taken from NP2_TEST_EXE, or from
-// bin/x64/Release/notepad2.exe relative to the repository root. The test exits
+// bin/x64/Release/notepad2_x64.exe relative to the repository root. The test exits
 // with 77 (skip) when no executable is available.
 
 #define WIN32_LEAN_AND_MEAN
@@ -154,11 +154,11 @@ static BOOL FindApplicationPath(WCHAR *buffer,size_t count)
       GetFileAttributesW(buffer) != INVALID_FILE_ATTRIBUTES)
     return TRUE;
 
-  wcscpy_s(buffer,count,L"bin\\x64\\Release\\notepad2.exe");
+  wcscpy_s(buffer,count,L"bin\\x64\\Release\\notepad2_x64.exe");
   if (GetFileAttributesW(buffer) != INVALID_FILE_ATTRIBUTES)
     return TRUE;
 
-  wcscpy_s(buffer,count,L"bin\\x64\\Debug\\notepad2.exe");
+  wcscpy_s(buffer,count,L"bin\\x64\\Debug\\notepad2_x64.exe");
   return GetFileAttributesW(buffer) != INVALID_FILE_ATTRIBUTES;
 }
 
